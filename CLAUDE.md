@@ -1,0 +1,38 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+"AETHER Foyer" (crate `aether-foyer`; the repo directory is still `aether-terminal`): a native, project-first desktop shell in pure Rust on GPUI + gpuicn components. Deliberately out of scope for now: agents, terminal emulation, databases, daemons, web runtime, custom renderer. Keep it that way unless asked.
+
+## Commands
+
+```sh
+cargo build --release          # shipped binary (thin LTO, strip, panic=abort)
+cargo run --release
+cargo test                     # use debug; see below
+cargo test config              # single module; or: cargo test workspace::tests::state_persists_and_restores
+AETHER_DEMO=1 cargo run --release   # sample projects, never touches the real config
+```
+
+- `cargo test --release` fails 15 generated `src/ui` tests (gpui only records `debug_bounds` selectors with `debug_assertions`). Known, unverified against pinned GPUI source; see `KNOWN_ISSUES.md`. Don't "fix" by editing assertions.
+- Release builds are slow (full GPUI dependency rebuild when profile settings change); avoid needless profile experiments.
+- Inspection env vars: `AETHER_DEMO=palette|settings|appearance|new|remove|menu|folder` opens that surface at startup; `AETHER_TIMING=1` prints first-frame time; `AETHER_CONFIG_DIR` relocates the config.
+- Performance baseline to preserve: ~180–230 ms to first frame, 0% idle CPU, ~30 MB. Idle means no timers/animation loops; work happens only on events.
+
+## Architecture
+
+- `src/main.rs` loads `Config`, builds `WindowOptions` from saved bounds (sanity-clamped), and calls `ui::app::run` with `Workspace::new`.
+- `src/workspace.rs` holds nearly everything: one `Workspace` view owns projects, search/name inputs, the command palette (`CommandState`), two `DialogHandle`s (palette, and one reusable modal switched by the `Modal` enum: Create/Rename/Remove), sidebar state, and the settings page (`Option<Section>` swaps the sidebar and main pane). Each project owns its right-click `MenuState` entity (rebuilt in `build_menu`; handlers use a `WeakEntity<Workspace>` because `MenuItem::on_click` only receives `&mut App`).
+- `src/config.rs`: dependency-free `key=value` file, atomic write (temp + rename). Persistence is driven from `render` via `persist_if_changed`: it compares `snapshot()` to `last_config` and schedules a debounced save; `on_app_quit` saves synchronously. Window bounds arrive through `observe_window_bounds`. Demo mode sets `config_path = None`.
+- `src/ui/` is **generated gpuicn v0.13.8 source** (editable, but prefer `gpuicn status|diff|add <component>`). Don't restyle it ad hoc; compose these components. `#[allow(unused_imports, dead_code)]` is applied to `mod ui` only, so warnings in your own code still show.
+
+## Gotchas learned the hard way
+
+- Dialogs and menus give focus back to nothing on close, which silently kills global shortcuts. `focus_back` (via `Dialog::on_open_change`) re-focuses the root `focus` handle; keep that wiring when touching dialogs.
+- Dialogs grab focus while mounting, so moving focus into their field must happen after the first rendered frame (`focus_modal_field` / `focus_palette_field` flags consumed in `render`), not in the open call.
+- Key bindings use `cmd-` on macOS and `ctrl-` elsewhere (`m!()` macro); `secondary-` is not valid in `KeyBinding::new` (it panics at startup) but is valid for `Kbd`/`CommandItem::shortcut`.
+- `ui::button::Button` is not the base button the `tooltip` helper expects; icon buttons with tooltips use `style_button(gpui_kit::base::Button::new(..), ..)` (see `icon_button`).
+- `Workspace` tests (`src/workspace.rs`) use GPUI's test context (`simulate_keystrokes`, `simulate_input`, mouse events) because OS-level keystroke automation is blocked in this environment; extend them rather than relying on manual launches for keyboard/focus behavior.
+- `src/ui/radio_group.rs` is installed only because `field.rs`'s generated tests import it; don't remove it.

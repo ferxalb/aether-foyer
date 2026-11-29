@@ -223,7 +223,7 @@ impl Workspace {
         // Demo data for visual inspection only: AETHER_DEMO=1.
         if std::env::var_os("AETHER_DEMO").is_some() {
             this.config_path = None;
-            for name in ["aether-terminal", "gpuicn", "karya-site", "notes", "dotfiles"] {
+            for name in ["foyer", "gpuicn", "karya-site", "notes", "dotfiles"] {
                 this.add_project(name.into(), None, cx);
             }
             this.selected = Some(1);
@@ -994,7 +994,7 @@ impl Workspace {
             }
             Section::About => div()
                 .child(row(
-                    "Aether",
+                    "AETHER Foyer",
                     "A native, project-first workspace. Built with Rust and GPUI.",
                     div()
                         .text_size(theme.text(13.))
@@ -1364,7 +1364,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn state_persists_and_restores(cx: &mut TestAppContext) {
-        let dir = std::env::temp_dir().join(format!("aether-ws-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("foyer-ws-{}", std::process::id()));
         let path = dir.join("config");
         let (view, cx) = open(cx, seeded(), Some(path.clone()));
         cx.simulate_keystrokes("cmd-b");

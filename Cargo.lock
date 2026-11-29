@@ -110,7 +110,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "aether-terminal"
+name = "aether-foyer"
 version = "0.1.0"
 dependencies = [
  "gpui-icons",

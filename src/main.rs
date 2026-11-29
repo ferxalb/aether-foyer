@@ -51,7 +51,7 @@ fn main() {
         _ => Appearance::Dark,
     };
     run(
-        AppConfig::new("Aether")
+        AppConfig::new("AETHER Foyer")
             .themes(app_theme::light(), app_theme::dark())
             .appearance(appearance)
             .window_options(options),

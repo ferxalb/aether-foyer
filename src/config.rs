@@ -74,7 +74,7 @@ impl Config {
         } else {
             home?.join(".config")
         };
-        Some(base.join("Aether").join("config"))
+        Some(base.join("AETHER Foyer").join("config"))
     }
 
     pub fn load(path: &Path) -> Self {
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn save_is_atomic_and_leaves_no_temp_file() {
-        let dir = std::env::temp_dir().join(format!("aether-cfg-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("foyer-cfg-{}", std::process::id()));
         let path = dir.join("nested").join("config");
         let config = Config { selected: None, ..Config::default() };
         config.save(&path).unwrap();
