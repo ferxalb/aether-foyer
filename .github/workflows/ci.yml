@@ -1,0 +1,53 @@
+name: CI
+
+# Manual only for now. To enable automatic runs later, add to `on:`:
+#   push: { branches: [main] }
+#   pull_request:
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Also build the release binary (slow: full GPUI rebuild)"
+        type: boolean
+        default: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config cmake clang \
+            libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
+            libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libfontconfig-dev \
+            libfreetype-dev libasound2-dev libvulkan-dev libssl-dev libdbus-1-dev
+
+      - name: Build (debug)
+        run: cargo build --locked
+
+      # Debug only: `cargo test --release` fails 15 generated ui tests by design (see KNOWN_ISSUES.md).
+      - name: Test (debug)
+        run: cargo test --locked
+
+      - name: Build (release)
+        if: ${{ inputs.release }}
+        run: cargo build --release --locked
