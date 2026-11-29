@@ -2,7 +2,7 @@
 
 use std::{path::PathBuf, time::Duration};
 
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::{
     App, AppContext as _, ClipboardItem, Context, Entity, FontWeight, InteractiveElement as _,
     IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
@@ -198,12 +198,12 @@ impl Workspace {
         let dir_for_reveal = dir.clone();
         vec![
             MenuItem::new("open-terminal", "Open terminal")
-                .icon(LucideIcon::SquareTerminal)
+                .icon(HugeIcon::SquareTerminal)
                 .disabled(!key.0)
                 .on_click(act(|t, id, cx| t.open_session_terminal(id, cx))),
             MenuItem::separator(),
             MenuItem::new("copy-id", "Copy session ID")
-                .icon(LucideIcon::Copy)
+                .icon(HugeIcon::Copy)
                 .disabled(!key.1)
                 .on_click(move |_: &_, _: &mut Window, cx: &mut App| {
                     if let Some(id) = &session_id {
@@ -211,16 +211,16 @@ impl Workspace {
                     }
                 }),
             MenuItem::new("copy-dir", "Copy working directory")
-                .icon(LucideIcon::Copy)
+                .icon(HugeIcon::Copy)
                 .on_click(move |_: &_, _: &mut Window, cx: &mut App| {
                     cx.write_to_clipboard(ClipboardItem::new_string(dir.display().to_string()));
                 }),
             MenuItem::new("reveal", "Reveal in Finder")
-                .icon(LucideIcon::ExternalLink)
+                .icon(HugeIcon::ExternalLink)
                 .on_click(move |_: &_, _: &mut Window, cx: &mut App| cx.reveal_path(&dir_for_reveal)),
             MenuItem::separator(),
             MenuItem::new("forget", "Forget session")
-                .icon(LucideIcon::Trash2)
+                .icon(HugeIcon::Trash2)
                 .on_click(act(|t, id, cx| t.forget_session(id, cx))),
         ]
     }
@@ -454,9 +454,9 @@ impl Workspace {
             .map(|id| id.chars().take(8).collect::<String>())
             .unwrap_or_else(|| "starting".to_string());
         let icon = match s.launch.kind {
-            AgentKind::Claude => LucideIcon::Sparkles,
-            AgentKind::Codex => LucideIcon::Bot,
-            AgentKind::Shell => LucideIcon::SquareTerminal,
+            AgentKind::Claude => HugeIcon::Sparkles,
+            AgentKind::Codex => HugeIcon::Bot,
+            AgentKind::Shell => HugeIcon::SquareTerminal,
         };
 
         let mut facts: Vec<String> = Vec::new();
@@ -500,7 +500,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .child(lucide(icon).size(px(16.)).text_color(c.muted_foreground))
+                    .child(hugeicon(icon).size(px(16.)).text_color(c.muted_foreground))
                     .child(
                         div()
                             .flex_1()
@@ -532,7 +532,7 @@ impl Workspace {
                     )
                     .child(
                         Menu::new(&v.menu, "Session actions")
-                            .trigger(lucide(LucideIcon::Ellipsis).size(px(16.)).text_color(c.muted_foreground)),
+                            .trigger(hugeicon(HugeIcon::Ellipsis).size(px(16.)).text_color(c.muted_foreground)),
                     ),
             )
             .child(

@@ -8,7 +8,7 @@ use super::{
         primitives::{disabled, dismiss, surface, text},
     },
 };
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::base::{Align, Button, ElementExt as _, Placement, Positioner};
 use gpui_kit::{
@@ -33,7 +33,7 @@ pub struct MenuItem {
     handler: Option<Handler>,
     children: Vec<MenuItem>,
     separator: bool,
-    icon: Option<LucideIcon>,
+    icon: Option<HugeIcon>,
     leading: Option<Slot>,
     description: Option<SharedString>,
     trailing: Option<Slot>,
@@ -60,7 +60,7 @@ impl MenuItem {
         }
     }
     /// Shows a 16px Lucide icon in muted color at the row's leading edge.
-    pub fn icon(mut self, icon: LucideIcon) -> Self {
+    pub fn icon(mut self, icon: HugeIcon) -> Self {
         self.icon = Some(icon);
         self
     }
@@ -601,7 +601,7 @@ impl Render for MenuState {
                     .when(item.description.is_some(), |b| b.h_auto().py(t.space(0.75)))
                     .rounded(t.radius.sm)
                     .when(selected, |b| b.bg(t.colors.accent).aria_active_descendant())
-                    .map(|b| disabled::dim(b, item.disabled))
+                    .when(item.disabled, |b| b.text_color(t.colors.muted_foreground))
                     .when_some(item.checked, |b, checked| {
                         b.aria_toggled(if checked {
                             gpui_kit::Toggled::True
@@ -638,7 +638,7 @@ impl Render for MenuState {
                                 .child(slot(window, cx)),
                         ),
                         (None, Some(icon)) => b.child(
-                            lucide(icon)
+                            hugeicon(icon)
                                 .flex_shrink_0()
                                 .size(t.space(4.))
                                 .text_color(t.colors.muted_foreground),
@@ -679,7 +679,7 @@ impl Render for MenuState {
                     })
                     .when(item.checked == Some(true), |b| {
                         b.child(
-                            lucide(LucideIcon::Check)
+                            hugeicon(HugeIcon::Check)
                                 .size(t.space(4.))
                                 .text_color(t.colors.popover_foreground),
                         )
@@ -698,10 +698,10 @@ impl Render for MenuState {
                     })
                     .when(submenu, |b| {
                         b.child(
-                            lucide(t.direction.icon(
+                            hugeicon(t.direction.icon(
                                 true,
-                                LucideIcon::ChevronLeft,
-                                LucideIcon::ChevronRight,
+                                HugeIcon::ChevronLeft,
+                                HugeIcon::ChevronRight,
                             ))
                             .size(t.space(4.))
                             .text_color(t.colors.popover_foreground),
@@ -941,12 +941,12 @@ mod tests {
                 MenuState::new(
                     [
                         MenuItem::new("tech", "Tech")
-                            .icon(LucideIcon::Users)
+                            .icon(HugeIcon::Users)
                             .description("karya.team")
                             .trailing(|_, _| div().child("3").into_any_element())
                             .shortcut("secondary-alt-1")
                             .radio(true),
-                        MenuItem::new("join", "Join another team…").icon(LucideIcon::Plus),
+                        MenuItem::new("join", "Join another team…").icon(HugeIcon::Plus),
                     ],
                     cx,
                 )

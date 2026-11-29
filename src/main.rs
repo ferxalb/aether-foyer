@@ -1,5 +1,6 @@
 mod agent;
 mod config;
+mod icons;
 #[allow(unused_imports, dead_code)]
 mod ui;
 mod workspace;

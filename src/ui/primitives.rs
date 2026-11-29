@@ -7,7 +7,7 @@
 //! rewrite one of these by hand. Everything takes `&UiTheme` so it works in
 //! `RenderOnce` and `Render` alike without re-reading the global.
 
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::{
     AnyElement, Axis, BoxShadow, Div, FontWeight, ImageSource, Img, InteractiveElement,
     IntoElement, MouseButton, ObjectFit, ParentElement, Pixels, Rgba, SharedString,
@@ -177,9 +177,10 @@ pub mod focus {
 pub mod disabled {
     use super::*;
 
-    /// Nova's `disabled:opacity-50` plus the blocked cursor.
+    /// Marks unavailable controls without applying group opacity, which can hide
+    /// subsequent content in GPUI.
     pub fn style<T: Styled>(element: T) -> T {
-        element.opacity(0.5).cursor_not_allowed()
+        element.cursor_not_allowed()
     }
     /// A pointer cursor when enabled, the disabled treatment otherwise.
     pub fn interactive<T: Styled>(element: T, disabled: bool) -> T {
@@ -189,11 +190,10 @@ pub mod disabled {
             element.cursor_pointer()
         }
     }
-    /// Half opacity while `dimmed`, for content that is unavailable rather than
-    /// a control that is disabled: uploading pictures, disabled list rows.
+    /// Keeps unavailable content in the layout without applying group opacity.
     pub fn dim<T: Styled>(element: T, dimmed: bool) -> T {
         if dimmed {
-            element.opacity(0.5)
+            element
         } else {
             element
         }
@@ -349,10 +349,10 @@ pub mod control {
             });
         if selected {
             element.child(
-                lucide(if indeterminate {
-                    LucideIcon::Minus
+                hugeicon(if indeterminate {
+                    HugeIcon::Minus
                 } else {
-                    LucideIcon::Check
+                    HugeIcon::Check
                 })
                 .size(icon::sm(theme))
                 .text_color(colors.primary_foreground),

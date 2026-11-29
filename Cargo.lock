@@ -113,7 +113,6 @@ dependencies = [
 name = "aether-foyer"
 version = "0.1.0"
 dependencies = [
- "gpui-icons",
  "gpui-kit",
  "gpui-pre-platform",
  "web-time",
@@ -2609,15 +2608,6 @@ dependencies = [
  "windows-core 0.62.2",
  "windows-numerics 0.3.1",
  "windows-registry 0.6.1",
-]
-
-[[package]]
-name = "gpui-icons"
-version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ebf65b76fb26085fca04b59bdb8cf73f0e212540ac8fcefab48525f9154e020e"
-dependencies = [
- "gpui-pre",
 ]
 
 [[package]]

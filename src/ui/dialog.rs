@@ -11,7 +11,7 @@ use super::{
         primitives::{dismiss, surface, text},
     },
 };
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 pub use gpui_kit::base::{Dialog, DialogChangeReason, DialogHandle};
 use gpui_kit::{
     AnyElement, App, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
@@ -326,7 +326,7 @@ pub fn dialog_close(id: impl Into<ElementId>, cx: &App) -> DialogControl {
     .top(t.space(2.))
     .inset_end(t.direction, t.space(2.))
     .child(
-        lucide(LucideIcon::X)
+        hugeicon(HugeIcon::X)
             .size(t.space(4.))
             .text_color(t.colors.popover_foreground),
     )

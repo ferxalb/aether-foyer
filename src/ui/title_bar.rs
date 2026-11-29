@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::{
     AnyElement, App, ClickEvent, Decorations, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled,
@@ -99,12 +99,12 @@ enum Control {
 }
 
 impl Control {
-    fn icon(self) -> LucideIcon {
+    fn icon(self) -> HugeIcon {
         match self {
-            Self::Minimize => LucideIcon::Minus,
-            Self::Maximize => LucideIcon::Square,
-            Self::Restore => LucideIcon::Copy,
-            Self::Close => LucideIcon::X,
+            Self::Minimize => HugeIcon::Minus,
+            Self::Maximize => HugeIcon::Square,
+            Self::Restore => HugeIcon::Copy,
+            Self::Close => HugeIcon::X,
         }
     }
     fn text(self) -> super::theme::UiText {
@@ -187,7 +187,7 @@ fn control(
             })
         })
         .child(
-            lucide(kind.icon())
+            hugeicon(kind.icon())
                 .size(if kind == Control::Close {
                     theme.space(4.)
                 } else {

@@ -2,7 +2,7 @@
 
 use std::{path::PathBuf, time::Duration};
 
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::{
     App, AppContext as _, Focusable as _, ClipboardItem, Context, Entity, FocusHandle, FontWeight, InteractiveElement as _,
     IntoElement, KeyBinding, ParentElement as _, PathPromptOptions, Pixels, Render, SharedString,
@@ -130,13 +130,13 @@ impl Section {
             Self::About => "About",
         }
     }
-    fn icon(self) -> LucideIcon {
+    fn icon(self) -> HugeIcon {
         match self {
-            Self::General => LucideIcon::SlidersHorizontal,
-            Self::Agents => LucideIcon::Bot,
-            Self::Appearance => LucideIcon::Palette,
-            Self::Shortcuts => LucideIcon::Keyboard,
-            Self::About => LucideIcon::Info,
+            Self::General => HugeIcon::SlidersHorizontal,
+            Self::Agents => HugeIcon::Bot,
+            Self::Appearance => HugeIcon::Palette,
+            Self::Shortcuts => HugeIcon::Keyboard,
+            Self::About => HugeIcon::Info,
         }
     }
 }
@@ -404,31 +404,31 @@ impl Workspace {
         let launch = |kind: AgentKind| !self.launch_ok(kind, has_path);
         vec![
             MenuItem::new("open", "Open")
-                .icon(LucideIcon::FolderOpen)
+                .icon(HugeIcon::FolderOpen)
                 .on_click(act(|t, id, _, cx| {
                     t.selected = Some(id);
                     cx.notify();
                 })),
             MenuItem::new("rename", "Rename…")
-                .icon(LucideIcon::Pencil)
+                .icon(HugeIcon::Pencil)
                 .shortcut("f2")
                 .on_click(act(|t, id, w, cx| t.open_modal(Modal::Rename(id), w, cx))),
             MenuItem::separator(),
             MenuItem::new("launch-claude", "Launch Claude Code")
-                .icon(LucideIcon::Sparkles)
+                .icon(HugeIcon::Sparkles)
                 .disabled(launch(AgentKind::Claude))
                 .on_click(act(|t, id, _, cx| t.launch_agent(AgentKind::Claude, id, cx))),
             MenuItem::new("launch-codex", "Launch Codex")
-                .icon(LucideIcon::Bot)
+                .icon(HugeIcon::Bot)
                 .disabled(launch(AgentKind::Codex))
                 .on_click(act(|t, id, _, cx| t.launch_agent(AgentKind::Codex, id, cx))),
             MenuItem::new("launch-shell", "Open shell in Terminal")
-                .icon(LucideIcon::SquareTerminal)
+                .icon(HugeIcon::SquareTerminal)
                 .disabled(launch(AgentKind::Shell))
                 .on_click(act(|t, id, _, cx| t.launch_agent(AgentKind::Shell, id, cx))),
             MenuItem::separator(),
             MenuItem::new("reveal", "Reveal in Finder")
-                .icon(LucideIcon::ExternalLink)
+                .icon(HugeIcon::ExternalLink)
                 .disabled(!has_path)
                 .on_click(act(|t, id, _, cx| {
                     if let Some(path) = t.project(id).and_then(|p| p.path.clone()) {
@@ -436,7 +436,7 @@ impl Workspace {
                     }
                 })),
             MenuItem::new("copy", "Copy path")
-                .icon(LucideIcon::Copy)
+                .icon(HugeIcon::Copy)
                 .disabled(!has_path)
                 .on_click(act(|t, id, _, cx| {
                     if let Some(path) = t.project(id).and_then(|p| p.path.clone()) {
@@ -447,7 +447,7 @@ impl Workspace {
                 })),
             MenuItem::separator(),
             MenuItem::new("remove", "Remove project")
-                .icon(LucideIcon::Trash2)
+                .icon(HugeIcon::Trash2)
                 .on_click(act(|t, id, w, cx| {
                     if t.confirm_remove {
                         t.open_modal(Modal::Remove(id), w, cx);
@@ -558,42 +558,42 @@ impl Workspace {
         let mut items = vec![
             CommandItem::new("new", "New project")
                 .group("Actions")
-                .icon(LucideIcon::FolderPlus)
+                .icon(HugeIcon::FolderPlus)
                 .shortcut("secondary-n"),
             CommandItem::new("open-folder", "Open folder…")
                 .group("Actions")
-                .icon(LucideIcon::FolderOpen)
+                .icon(HugeIcon::FolderOpen)
                 .shortcut("secondary-o"),
             CommandItem::new("sidebar", "Toggle sidebar")
                 .group("Actions")
-                .icon(LucideIcon::PanelLeft)
+                .icon(HugeIcon::PanelLeft)
                 .shortcut("secondary-b"),
             CommandItem::new("settings", "Open settings")
                 .group("Actions")
-                .icon(LucideIcon::Settings)
+                .icon(HugeIcon::Settings)
                 .shortcut("secondary-,"),
             CommandItem::new("appearance:dark", "Theme: Dark")
                 .group("Appearance")
-                .icon(LucideIcon::Moon),
+                .icon(HugeIcon::Moon),
             CommandItem::new("appearance:light", "Theme: Light")
                 .group("Appearance")
-                .icon(LucideIcon::Sun),
+                .icon(HugeIcon::Sun),
             CommandItem::new("appearance:system", "Theme: System")
                 .group("Appearance")
-                .icon(LucideIcon::Monitor),
+                .icon(HugeIcon::Monitor),
         ];
         let projects = self.projects.iter().map(|p| {
             CommandItem::new(format!("project:{}", p.id), p.name.clone())
                 .group("Projects")
-                .icon(LucideIcon::Folder)
+                .icon(HugeIcon::Folder)
                 .keywords(["project", "open"])
         });
         items.splice(0..0, projects);
         if let Some(path) = self.selected.and_then(|id| self.project(id)).map(|p| p.path.is_some()) {
             for (kind, icon) in [
-                (AgentKind::Claude, LucideIcon::Sparkles),
-                (AgentKind::Codex, LucideIcon::Bot),
-                (AgentKind::Shell, LucideIcon::SquareTerminal),
+                (AgentKind::Claude, HugeIcon::Sparkles),
+                (AgentKind::Codex, HugeIcon::Bot),
+                (AgentKind::Shell, HugeIcon::SquareTerminal),
             ] {
                 if self.launch_ok(kind, path) {
                     let label = match kind {
@@ -663,7 +663,7 @@ impl Workspace {
     fn icon_button(
         &self,
         id: &'static str,
-        icon: LucideIcon,
+        icon: HugeIcon,
         label: &'static str,
         on_click: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
         window: &mut Window,
@@ -679,7 +679,7 @@ impl Workspace {
             &theme,
         )
             .accessibility_label(label)
-            .child(lucide(icon).size(px(16.)).text_color(color))
+            .child(hugeicon(icon).size(px(16.)).text_color(color))
             .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)));
         tooltip((id, 1usize), label, button, window, cx)
     }
@@ -712,7 +712,7 @@ impl Workspace {
 
         let toggle = self.icon_button(
             "sidebar-toggle",
-            LucideIcon::PanelLeft,
+            HugeIcon::PanelLeft,
             "Toggle sidebar (⌘B)",
             |t, _, cx| t.toggle_sidebar(cx),
             window,
@@ -732,7 +732,7 @@ impl Workspace {
             sidebar = sidebar.child(
                 SidebarItem::new("settings-back", "Back to projects")
                     .size(SidebarItemSize::Small)
-                .icon(lucide(LucideIcon::ArrowLeft).size(px(16.)).text_color(muted))
+                .icon(hugeicon(HugeIcon::ArrowLeft).size(px(16.)).text_color(muted))
                     .trailing(Kbd::new("Esc"))
                     .on_activate(cx.listener(|this, _, _, cx| {
                         this.settings = None;
@@ -744,7 +744,7 @@ impl Workspace {
                 sidebar = sidebar.child(
                     SidebarItem::new(("section", section as usize), section.label())
                         .size(SidebarItemSize::Small)
-                .icon(lucide(section.icon()).size(px(16.)).text_color(muted))
+                .icon(hugeicon(section.icon()).size(px(16.)).text_color(muted))
                         .selected(current == section)
                         .on_activate(cx.listener(move |this, _, _, cx| {
                             this.settings = Some(section);
@@ -761,7 +761,7 @@ impl Workspace {
         let query = self.search.read(cx).value().to_lowercase();
         let new_button = self.icon_button(
             "new-project",
-            LucideIcon::Plus,
+            HugeIcon::Plus,
             "New project (⌘N)",
             |t, w, cx| t.open_modal(Modal::Create, w, cx),
             window,
@@ -792,10 +792,10 @@ impl Workspace {
             let id = project.id;
             let row = SidebarItem::new(("project", id), project.name.clone())
                 .size(SidebarItemSize::Small)
-                .icon(lucide(LucideIcon::Folder).size(px(16.)).text_color(muted))
+                .icon(hugeicon(HugeIcon::Folder).size(px(16.)).text_color(muted))
                 .selected(self.selected == Some(id))
                 .when(self.project_needs_input(id), |row| {
-                    row.trailing(lucide(LucideIcon::BellRing).size(px(14.)).text_color(theme.colors.warning))
+                    row.trailing(hugeicon(HugeIcon::BellRing).size(px(14.)).text_color(theme.colors.warning))
                 })
                 .on_activate(cx.listener(move |this, _, _, cx| {
                     this.selected = Some(id);
@@ -826,7 +826,7 @@ impl Workspace {
                 .child(
                     SidebarItem::new("open-settings", "Settings")
                         .size(SidebarItemSize::Small)
-                .icon(lucide(LucideIcon::Settings).size(px(16.)).text_color(muted))
+                .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))
                         .trailing(Kbd::new("⌘,"))
                         .on_activate(cx.listener(|this, _, _, cx| {
                             this.settings = Some(Section::General);
@@ -844,7 +844,7 @@ impl Workspace {
         if !self.sidebar_open {
             let toggle = self.icon_button(
                 "sidebar-open",
-                LucideIcon::PanelLeft,
+                HugeIcon::PanelLeft,
                 "Show sidebar (⌘B)",
                 |t, _, cx| t.toggle_sidebar(cx),
                 window,
@@ -915,11 +915,11 @@ impl Workspace {
         let theme = UiTheme::read(cx).clone();
         let c = &theme.colors;
         let (title, subtitle, icon) = match &project {
-            Some(name) => (name.to_string(), "This workspace is empty.".to_string(), LucideIcon::Folder),
+            Some(name) => (name.to_string(), "This workspace is empty.".to_string(), HugeIcon::Folder),
             None => (
                 "No project open".to_string(),
                 "Create a project or open a folder to get started.".to_string(),
-                LucideIcon::FolderPlus,
+                HugeIcon::FolderPlus,
             ),
         };
         let hint = |label: &'static str, keys: &'static str| {
@@ -955,7 +955,7 @@ impl Workspace {
                             .items_center()
                             .justify_center()
                             .mb(px(10.))
-                            .child(lucide(icon).size(px(20.)).text_color(c.muted_foreground)),
+                            .child(hugeicon(icon).size(px(20.)).text_color(c.muted_foreground)),
                     )
                     .child(
                         div()

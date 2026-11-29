@@ -1,6 +1,6 @@
 //! Nova-styled keyboard shortcut hints.
 
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::{
     Action, AnyElement, App, AsKeystroke as _, Div, FontWeight, IntoElement, Keystroke,
     OperatingSystem, ParentElement, RenderOnce, SharedString, Styled, Window, div,
@@ -168,19 +168,19 @@ impl RenderOnce for Kbd {
 
 /// The icon drawn for a key symbol. UI fonts such as Geist have no glyphs for
 /// most of these, and the browser build has no system font to fall back on.
-fn key_icon(symbol: char) -> Option<LucideIcon> {
+fn key_icon(symbol: char) -> Option<HugeIcon> {
     Some(match symbol {
-        '⌘' => LucideIcon::Command,
-        '⌥' => LucideIcon::Option,
-        '⇧' => LucideIcon::ArrowBigUp,
-        '⌃' => LucideIcon::ChevronUp,
-        '↩' => LucideIcon::CornerDownLeft,
-        '⌫' => LucideIcon::Delete,
-        '⇥' => LucideIcon::ArrowRightToLine,
-        '↑' => LucideIcon::ArrowUp,
-        '↓' => LucideIcon::ArrowDown,
-        '←' => LucideIcon::ArrowLeft,
-        '→' => LucideIcon::ArrowRight,
+        '⌘' => HugeIcon::Command,
+        '⌥' => HugeIcon::Option,
+        '⇧' => HugeIcon::ArrowBigUp,
+        '⌃' => HugeIcon::ChevronUp,
+        '↩' => HugeIcon::CornerDownLeft,
+        '⌫' => HugeIcon::Delete,
+        '⇥' => HugeIcon::ArrowRightToLine,
+        '↑' => HugeIcon::ArrowUp,
+        '↓' => HugeIcon::ArrowDown,
+        '←' => HugeIcon::ArrowLeft,
+        '→' => HugeIcon::ArrowRight,
         _ => return None,
     })
 }
@@ -205,7 +205,7 @@ fn key_parts(keys: &str, size: gpui_kit::Pixels, color: gpui_kit::Hsla) -> Vec<A
             if !text.is_empty() {
                 parts.push(std::mem::take(&mut text).into_any_element());
             }
-            parts.push(lucide(icon).size(size).text_color(color).into_any_element());
+            parts.push(hugeicon(icon).size(size).text_color(color).into_any_element());
         } else if symbol == '⎋' {
             text.push_str("Esc");
         } else {

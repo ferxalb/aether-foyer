@@ -7,7 +7,7 @@ use super::{
         primitives::{surface, text},
     },
 };
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::base::{
     Toast, ToastManager, ToastMotion, ToastOptions, ToastStack, ToastStackState,
     ToastTransitionStatus,
@@ -416,7 +416,7 @@ impl Render for ToastState {
                         .ok();
                 })
                 .child(
-                    lucide(LucideIcon::X)
+                    hugeicon(HugeIcon::X)
                         .size(theme.space(4.))
                         .text_color(colors.muted_foreground),
                 );

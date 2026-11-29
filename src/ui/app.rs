@@ -1,13 +1,13 @@
 //! One-call application start for gpuicn apps.
 //!
-//! `app::run` opens the platform with the Lucide icon assets, loads the
+//! `app::run` opens the platform with the Hugeicons assets, loads the
 //! bundled Geist fonts, installs the light and dark themes, follows the
 //! operating system's appearance and opens the first window, so a starter
 //! `main.rs` is a window title, a theme pair and a root view.
 
 use std::borrow::Cow;
 
-use gpui_icons::LucideAssetSource;
+use crate::icons::HugeiconsAssets;
 use gpui_kit::{
     App, AppContext as _, Context, Render, SharedString, TitlebarOptions, Window, WindowOptions,
 };
@@ -89,7 +89,7 @@ impl AppConfig {
 
 /// Starts the application and opens one window whose root view `root` builds.
 ///
-/// Opens the platform with the Lucide assets, applies `config`, follows the
+/// Opens the platform with the Hugeicons assets, applies `config`, follows the
 /// system appearance in the window and activates the application.
 pub fn run<V: Render>(
     config: AppConfig,
@@ -104,7 +104,7 @@ pub fn run<V: Render>(
         .expect("open the application window");
         cx.activate(true);
     };
-    let application = gpui_kit::platform::application().with_assets(LucideAssetSource);
+    let application = gpui_kit::platform::application().with_assets(HugeiconsAssets);
     #[cfg(target_family = "wasm")]
     {
         gpui_kit::platform::web_init();

@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::base::actions::{Cancel, Confirm, SelectDown, SelectUp};
 use gpui_kit::{
@@ -38,7 +38,7 @@ pub struct CommandItem {
     /// The heading this item is listed under.
     pub group: Option<SharedString>,
     /// An optional leading Lucide icon.
-    pub icon: Option<LucideIcon>,
+    pub icon: Option<HugeIcon>,
     /// The key binding shown at the trailing edge, such as `"secondary-k"`.
     pub shortcut: Option<SharedString>,
     /// Extra words the query matches, such as aliases.
@@ -73,7 +73,7 @@ impl CommandItem {
         self
     }
     /// Adds a leading Lucide icon.
-    pub fn icon(mut self, icon: LucideIcon) -> Self {
+    pub fn icon(mut self, icon: HugeIcon) -> Self {
         self.icon = Some(icon);
         self
     }
@@ -445,7 +445,7 @@ impl Render for CommandState {
                                         div().flex_shrink_0().flex().items_center().child(leading),
                                     ),
                                     (None, Some(icon)) => row.child(
-                                        lucide(icon)
+                                        hugeicon(icon)
                                             .size(row_theme.space(4.))
                                             .flex_shrink_0()
                                             .text_color(row_theme.colors.muted_foreground),
@@ -543,7 +543,7 @@ impl Render for CommandState {
                     .border_b_1()
                     .border_color(colors.border)
                     .child(
-                        lucide(LucideIcon::Search)
+                        hugeicon(HugeIcon::Search)
                             .size(theme.space(4.))
                             .flex_shrink_0()
                             .text_color(colors.muted_foreground),

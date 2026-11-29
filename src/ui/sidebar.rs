@@ -1207,10 +1207,10 @@ pub fn sidebar_trigger(
         .size(super::button::ButtonSize::IconSm)
         .aria_label(locale::text(cx, UiText::ToggleSidebar))
         .child(
-            gpui_icons::lucide(UiTheme::read(cx).direction.icon(
+            crate::icons::hugeicon(UiTheme::read(cx).direction.icon(
                 false,
-                gpui_icons::LucideIcon::PanelLeft,
-                gpui_icons::LucideIcon::PanelRight,
+                crate::icons::HugeIcon::PanelLeft,
+                crate::icons::HugeIcon::PanelRight,
             ))
             .size(UiTheme::read(cx).spacing.unit * 4_f32)
             .text_color(UiTheme::read(cx).colors.sidebar_foreground),

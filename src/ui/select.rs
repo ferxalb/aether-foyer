@@ -4,7 +4,7 @@ use super::{
     input::{Input, InputEvent, InputState},
     theme::{UiText, UiTheme, apply_style, locale},
 };
-use gpui_icons::{LucideIcon, lucide};
+use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::base::{
     Button, ElementExt as _, Placement, Positioner, Select as BaseSelect,
     actions::{SelectDown, SelectUp},
@@ -475,7 +475,7 @@ impl Render for SelectState {
                 .size(theme.space(6.))
                 .on_click(cx.listener(|this, _, window, cx| this.clear(window, cx)))
                 .child(
-                    lucide(LucideIcon::X)
+                    hugeicon(HugeIcon::X)
                         .size(theme.space(3.5))
                         .text_color(colors.muted_foreground),
                 );
@@ -486,7 +486,7 @@ impl Render for SelectState {
                 .size(theme.space(6.))
                 .on_click(cx.listener(|this, _, window, cx| this.set_open(!this.open, window, cx)))
                 .child(
-                    lucide(LucideIcon::ChevronDown)
+                    hugeicon(HugeIcon::ChevronDown)
                         .size(theme.space(4.))
                         .text_color(colors.muted_foreground),
                 );
@@ -561,7 +561,7 @@ impl Render for SelectState {
                 })
                 .child(text)
                 .child(
-                    lucide(LucideIcon::ChevronDown)
+                    hugeicon(HugeIcon::ChevronDown)
                         .size(theme.space(4.))
                         .text_color(colors.muted_foreground),
                 )

@@ -1,0 +1,194 @@
+//! Embedded Hugeicons core-free-icons 4.4.0 (MIT).
+use gpui_kit::{AssetSource, Result, SharedString, Svg, svg};
+use std::borrow::Cow;
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HugeIcon {
+    ArrowBigUp,
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    ArrowRightToLine,
+    ArrowUp,
+    BellRing,
+    Bot,
+    Check,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    ChevronUp,
+    Command,
+    Copy,
+    CornerDownLeft,
+    Delete,
+    Ellipsis,
+    ExternalLink,
+    Folder,
+    FolderOpen,
+    FolderPlus,
+    Info,
+    Keyboard,
+    Minus,
+    Monitor,
+    Moon,
+    Option,
+    Palette,
+    PanelLeft,
+    PanelRight,
+    Pencil,
+    Plus,
+    Search,
+    Settings,
+    SlidersHorizontal,
+    Sparkles,
+    Square,
+    SquareTerminal,
+    Sun,
+    Trash2,
+    Users,
+    X,
+}
+pub fn hugeicon(icon: HugeIcon) -> Svg {
+    svg().path(format!("icons/hugeicons/{icon:?}.svg"))
+}
+pub struct HugeiconsAssets;
+impl AssetSource for HugeiconsAssets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        Ok(match path {
+            "icons/hugeicons/ArrowBigUp.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ArrowBigUp.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ArrowDown.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ArrowDown.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ArrowLeft.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ArrowLeft.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ArrowRight.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ArrowRight.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ArrowRightToLine.svg" => Some(include_bytes!(
+                "../assets/icons/hugeicons/ArrowRightToLine.svg"
+            ) as &'static [u8]),
+            "icons/hugeicons/ArrowUp.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ArrowUp.svg") as &'static [u8])
+            }
+            "icons/hugeicons/BellRing.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/BellRing.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Bot.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Bot.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Check.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Check.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ChevronDown.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ChevronDown.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ChevronLeft.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ChevronLeft.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ChevronRight.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ChevronRight.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ChevronUp.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ChevronUp.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Command.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Command.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Copy.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Copy.svg") as &'static [u8])
+            }
+            "icons/hugeicons/CornerDownLeft.svg" => Some(include_bytes!(
+                "../assets/icons/hugeicons/CornerDownLeft.svg"
+            ) as &'static [u8]),
+            "icons/hugeicons/Delete.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Delete.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Ellipsis.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Ellipsis.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ExternalLink.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ExternalLink.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Folder.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Folder.svg") as &'static [u8])
+            }
+            "icons/hugeicons/FolderOpen.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/FolderOpen.svg") as &'static [u8])
+            }
+            "icons/hugeicons/FolderPlus.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/FolderPlus.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Info.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Info.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Keyboard.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Keyboard.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Minus.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Minus.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Monitor.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Monitor.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Moon.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Moon.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Option.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Option.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Palette.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Palette.svg") as &'static [u8])
+            }
+            "icons/hugeicons/PanelLeft.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/PanelLeft.svg") as &'static [u8])
+            }
+            "icons/hugeicons/PanelRight.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/PanelRight.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Pencil.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Pencil.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Plus.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Plus.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Search.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Search.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Settings.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Settings.svg") as &'static [u8])
+            }
+            "icons/hugeicons/SlidersHorizontal.svg" => Some(include_bytes!(
+                "../assets/icons/hugeicons/SlidersHorizontal.svg"
+            ) as &'static [u8]),
+            "icons/hugeicons/Sparkles.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Sparkles.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Square.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Square.svg") as &'static [u8])
+            }
+            "icons/hugeicons/SquareTerminal.svg" => Some(include_bytes!(
+                "../assets/icons/hugeicons/SquareTerminal.svg"
+            ) as &'static [u8]),
+            "icons/hugeicons/Sun.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Sun.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Trash2.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Trash2.svg") as &'static [u8])
+            }
+            "icons/hugeicons/Users.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/Users.svg") as &'static [u8])
+            }
+            "icons/hugeicons/X.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/X.svg") as &'static [u8])
+            }
+            _ => None,
+        }
+        .map(Cow::Borrowed))
+    }
+    fn list(&self, _path: &str) -> Result<Vec<SharedString>> {
+        Ok(Vec::new())
+    }
+}
