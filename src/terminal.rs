@@ -123,7 +123,6 @@ pub struct Core {
     exit: Arc<Mutex<Option<Exit>>>,
     /// (cols, rows, cell width px, cell height px)
     size: Mutex<(u16, u16, u16, u16)>,
-    #[cfg_attr(not(test), allow(dead_code))]
     pub pid: Option<u32>,
 }
 
@@ -328,6 +327,13 @@ pub fn agent_command(shell: &Path, exe: &Path, args: &[String]) -> (PathBuf, Vec
     a.push(exe.to_string_lossy().into_owned());
     a.extend(args.iter().cloned());
     (shell.to_path_buf(), a)
+}
+
+/// Program and arguments to run a user-written command line through the login shell. The
+/// line is the shell's to interpret (pipes, `&&`, quoting); nothing is rewritten or added.
+pub fn custom_command(shell: &Path, line: &str) -> (PathBuf, Vec<String>) {
+    let args = ["-l", "-i", "-c", line].into_iter().map(String::from).collect();
+    (shell.to_path_buf(), args)
 }
 
 #[cfg(test)]

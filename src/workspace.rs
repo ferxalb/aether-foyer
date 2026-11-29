@@ -2,10 +2,12 @@
 
 use std::{collections::HashMap, path::PathBuf, time::Duration};
 
+use crate::agent::Stamp;
+
 use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::{
     App, AppContext as _, Focusable as _, ClipboardItem, Context, Entity, FocusHandle, FontWeight, InteractiveElement as _,
-    IntoElement, KeyBinding, ParentElement as _, PathPromptOptions, Pixels, Render, SharedString,
+    IntoElement, KeyBinding, ParentElement as _, PathPromptOptions, Pixels, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, actions, div,
     prelude::FluentBuilder as _, px,
 };
@@ -50,7 +52,11 @@ actions!(
         NewTerminal,
         CloseTerminal,
         NextTab,
-        PrevTab
+        PrevTab,
+        SwitchSession,
+        ToggleInspector,
+        MoveTabLeft,
+        MoveTabRight
     ]
 );
 
@@ -86,8 +92,13 @@ fn install_menus(cx: &mut App) {
             MenuItem::action("New Shell", NewTerminal),
             MenuItem::action("Close Session", CloseTerminal),
             MenuItem::separator(),
+            MenuItem::action("Switch Session…", SwitchSession),
             MenuItem::action("Next Session", NextTab),
             MenuItem::action("Previous Session", PrevTab),
+            MenuItem::action("Move Session Left", MoveTabLeft),
+            MenuItem::action("Move Session Right", MoveTabRight),
+            MenuItem::separator(),
+            MenuItem::action("Toggle Session Inspector", ToggleInspector),
         ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", Minimize),
@@ -105,6 +116,11 @@ macro_rules! m { () => { "ctrl-" }; }
 macro_rules! tab_keys { () => { ("cmd-t", "cmd-w", "cmd-shift-]", "cmd-shift-[") }; }
 #[cfg(not(target_os = "macos"))]
 macro_rules! tab_keys { () => { ("ctrl-shift-t", "ctrl-shift-w", "ctrl-pagedown", "ctrl-pageup") }; }
+// Reordering a tab: ⌘⌥←/→ on macOS, Ctrl-Shift-PageUp/PageDown elsewhere.
+#[cfg(target_os = "macos")]
+macro_rules! move_keys { () => { ("cmd-alt-left", "cmd-alt-right") }; }
+#[cfg(not(target_os = "macos"))]
+macro_rules! move_keys { () => { ("ctrl-shift-pageup", "ctrl-shift-pagedown") }; }
 const SIDEBAR_DEFAULT: f32 = 264.;
 
 struct Project {
@@ -119,6 +135,12 @@ enum Modal {
     Create,
     Rename(usize),
     Remove(usize),
+    /// Rename a session (by session id).
+    RenameSession(usize),
+    /// Confirm terminating a session whose process is still running.
+    CloseSession(usize),
+    /// Run a custom command line in a project.
+    Command(usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -177,6 +199,10 @@ pub struct Workspace {
     confirm_remove: bool,
     show_paths: bool,
     track_claude: bool,
+    confirm_close: bool,
+    inspector_open: bool,
+    /// Custom session commands, most recent first.
+    commands: Vec<String>,
     agents: Detected,
     /// Login shell used for shell sessions and to start agents; replaced in tests.
     shell: PathBuf,
@@ -186,6 +212,20 @@ pub struct Workspace {
     active: HashMap<usize, usize>,
     /// Hook-log data of tracked Claude Code sessions (optional; empty when tracking is off).
     observed: Vec<Session>,
+    /// Last seen size/time of each tracked hook log, so quiet logs are never re-read.
+    stamps: HashMap<String, Stamp>,
+    /// Sessions that need the user right now (derived; see `sync_attention`).
+    attention: Vec<terminals::Attention>,
+    attention_menu: Entity<MenuState>,
+    new_menu: Entity<MenuState>,
+    new_menu_key: terminals::NewMenuKey,
+    tab_menu: Entity<MenuState>,
+    tabs_scroll: ScrollHandle,
+    /// Set when the active tab should be scrolled into view on the next frame.
+    scroll_tabs: bool,
+    switcher: Entity<CommandState>,
+    switcher_handle: DialogHandle,
+    focus_switcher_field: bool,
     agent_notice: Option<SharedString>,
     poll_task: Option<Task<()>>,
     /// Set when the visible terminal should take keyboard focus on the next frame.
@@ -222,6 +262,10 @@ impl Workspace {
             KeyBinding::new(tab_keys!().1, CloseTerminal, None),
             KeyBinding::new(tab_keys!().2, NextTab, None),
             KeyBinding::new(tab_keys!().3, PrevTab, None),
+            KeyBinding::new(concat!(m!(), "p"), SwitchSession, None),
+            KeyBinding::new(concat!(m!(), "shift-i"), ToggleInspector, None),
+            KeyBinding::new(move_keys!().0, MoveTabLeft, None),
+            KeyBinding::new(move_keys!().1, MoveTabRight, None),
             // Tab and Shift-Tab move focus elsewhere in the app; in a terminal they are input.
             KeyBinding::new("tab", SendTab, Some("Terminal")),
             KeyBinding::new("shift-tab", SendBackTab, Some("Terminal")),
@@ -231,12 +275,30 @@ impl Workspace {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search projects"));
         let name_input = cx.new(|cx| InputState::new(window, cx).placeholder("Project name"));
         let palette = cx.new(|cx| CommandState::new([], window, cx));
+        let switcher = cx.new(|cx| {
+            let mut state = CommandState::new([], window, cx);
+            state.set_placeholder("Switch to a session…", window, cx);
+            state
+        });
+        let attention_menu = cx.new(|cx| MenuState::new([], cx).width(px(300.)));
+        let new_menu = cx.new(|cx| MenuState::new([], cx).width(px(232.)));
+        let tab_menu = cx.new(|cx| MenuState::new([], cx).width(px(184.)));
         let mut subs = vec![
             cx.observe(&search, |_, _, cx| cx.notify()),
             cx.subscribe_in(&name_input, window, |this, _, event, window, cx| {
                 if let InputEvent::PressEnter { .. } = event {
                     this.submit_modal(window, cx);
                 }
+            }),
+            cx.subscribe_in(&switcher, window, |this, _, event, window, cx| match event {
+                CommandEvent::Confirm(value) => {
+                    this.switcher_handle.close(window, cx);
+                    if let Some(id) = value.strip_prefix("session:").and_then(|s| s.parse().ok()) {
+                        this.focus_session(id, cx);
+                    }
+                }
+                CommandEvent::Cancel => this.switcher_handle.close(window, cx),
+                CommandEvent::Query(_) => {}
             }),
             cx.subscribe_in(&palette, window, |this, _, event, window, cx| match event {
                 CommandEvent::Confirm(value) => {
@@ -302,12 +364,26 @@ impl Workspace {
             confirm_remove: config.confirm_remove,
             show_paths: config.show_paths,
             track_claude: config.track_claude,
+            confirm_close: config.confirm_close,
+            inspector_open: config.inspector_open,
+            commands: config.commands.clone(),
             agents: Detected::detect(),
             shell: crate::terminal::default_shell(),
             terminals: Vec::new(),
             next_session: 1,
             active: HashMap::new(),
             observed: Vec::new(),
+            stamps: HashMap::new(),
+            attention: Vec::new(),
+            attention_menu,
+            new_menu,
+            new_menu_key: Default::default(),
+            tab_menu,
+            tabs_scroll: ScrollHandle::new(),
+            scroll_tabs: false,
+            switcher,
+            switcher_handle: DialogHandle::new(false),
+            focus_switcher_field: false,
             agent_notice: None,
             poll_task: None,
             focus_terminal: false,
@@ -350,6 +426,12 @@ impl Workspace {
                         t.launch_agent(AgentKind::Shell, id, window, cx);
                         t.launch_agent(AgentKind::Shell, id, window, cx);
                     }
+                    "inspector" => {
+                        let id = t.projects[1].id;
+                        t.inspector_open = true;
+                        t.launch_agent(AgentKind::Shell, id, window, cx);
+                    }
+                    "switcher" => t.open_switcher(window, cx),
                     "remove" => t.open_modal(Modal::Remove(2), window, cx),
                     "menu" => {
                         let menu = t.projects[1].menu.clone();
@@ -391,6 +473,9 @@ impl Workspace {
             confirm_remove: self.confirm_remove,
             show_paths: self.show_paths,
             track_claude: self.track_claude,
+            confirm_close: self.confirm_close,
+            inspector_open: self.inspector_open,
+            commands: self.commands.clone(),
             sidebar_open: self.sidebar_open,
             sidebar_width: f32::from(self.sidebar_width),
             window: self.bounds,
@@ -491,13 +576,7 @@ impl Workspace {
             MenuItem::separator(),
             MenuItem::new("remove", "Remove project")
                 .icon(HugeIcon::Trash2)
-                .on_click(act(|t, id, w, cx| {
-                    if t.confirm_remove {
-                        t.open_modal(Modal::Remove(id), w, cx);
-                    } else {
-                        t.remove_project(id, cx);
-                    }
-                })),
+                .on_click(act(|t, id, w, cx| t.request_remove_project(id, w, cx))),
         ]
     }
 
@@ -517,14 +596,26 @@ impl Workspace {
     fn open_modal(&mut self, modal: Modal, window: &mut Window, cx: &mut Context<Self>) {
         let initial = match &modal {
             Modal::Rename(id) => self.project(*id).map(|p| p.name.clone()).unwrap_or_default(),
+            Modal::RenameSession(id) => self
+                .terminals
+                .iter()
+                .find(|t| t.id == *id)
+                .map(|t| self.session_label(t, cx))
+                .unwrap_or_default(),
             _ => SharedString::default(),
         };
+        let placeholder = match &modal {
+            Modal::RenameSession(_) => "Session name",
+            Modal::Command(_) => "Command, e.g. npm run dev",
+            _ => "Project name",
+        };
+        self.name_input.update(cx, |input, cx| input.set_placeholder(placeholder, window, cx));
         self.pending_folder = None;
         self.name_input
             .update(cx, |input, cx| input.set_value(initial, window, cx));
         self.modal = modal.clone();
         self.modal_handle.open(window, cx);
-        self.focus_modal_field = !matches!(modal, Modal::Remove(_));
+        self.focus_modal_field = !matches!(modal, Modal::Remove(_) | Modal::CloseSession(_));
         cx.notify();
     }
 
@@ -559,6 +650,14 @@ impl Workspace {
                 }
             }
             Modal::Remove(id) => self.remove_project(id, cx),
+            Modal::RenameSession(id) => self.rename_session(id, &typed, cx),
+            Modal::CloseSession(id) => self.close_session(id, window, cx),
+            Modal::Command(project) => {
+                if typed.is_empty() {
+                    return;
+                }
+                self.launch_command(&typed, project, window, cx);
+            }
         }
         self.modal_handle.close(window, cx);
         window.focus(&self.focus, cx);
@@ -626,6 +725,19 @@ impl Workspace {
                 .group("Appearance")
                 .icon(HugeIcon::Monitor),
         ];
+        items.push(
+            CommandItem::new("switch-session", "Switch session…")
+                .group("Sessions")
+                .icon(HugeIcon::Search)
+                .shortcut("secondary-p")
+                .keywords(["terminal", "tab", "jump"]),
+        );
+        items.push(
+            CommandItem::new("inspector", "Toggle session inspector")
+                .group("Sessions")
+                .icon(HugeIcon::PanelRight)
+                .shortcut("secondary-shift-i"),
+        );
         let projects = self.projects.iter().map(|p| {
             CommandItem::new(format!("project:{}", p.id), p.name.clone())
                 .group("Projects")
@@ -661,11 +773,75 @@ impl Workspace {
         self.focus_palette_field = true;
     }
 
+    fn modal_texts(&self, cx: &App) -> (&'static str, SharedString, &'static str, bool) {
+        match &self.modal {
+            Modal::Create => ("New project", "Name your project, or pick a folder to open.".into(), "Create", false),
+            Modal::Rename(_) => ("Rename project", "Choose a new name for this project.".into(), "Rename", false),
+            Modal::Remove(id) => {
+                let name = self.project(*id).map(|p| p.name.clone()).unwrap_or_default();
+                let live = self.live_sessions(*id, cx);
+                let mut text = format!("“{name}” will be removed from the sidebar. Files on disk are not touched.");
+                if live > 0 {
+                    let what = if live == 1 { "session is" } else { "sessions are" };
+                    text.push_str(&format!(" {live} running {what} still running and will be terminated."));
+                }
+                ("Remove project", text.into(), "Remove", true)
+            }
+            Modal::RenameSession(_) => {
+                ("Rename session", "Leave it empty to use the automatic name.".into(), "Rename", false)
+            }
+            Modal::CloseSession(id) => {
+                let name = self.terminals.iter().find(|t| t.id == *id).map(|t| self.session_label(t, cx)).unwrap_or_default();
+                (
+                    "Terminate session",
+                    format!("“{name}” is still running. Closing it ends its process, and anything unsaved in it is lost.").into(),
+                    "Terminate",
+                    true,
+                )
+            }
+            Modal::Command(_) => (
+                "Run a command",
+                "Runs through your login shell in the project's folder, and is remembered in the New session menu.".into(),
+                "Run",
+                false,
+            ),
+        }
+    }
+
+    fn open_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.switcher_handle.is_open() {
+            self.switcher_handle.close(window, cx);
+            return;
+        }
+        let items = self.switcher_items(cx);
+        self.switcher.update(cx, |s, cx| {
+            s.set_items(items, cx);
+            s.set_query("", window, cx);
+        });
+        self.switcher_handle.open(window, cx);
+        self.focus_switcher_field = true;
+        cx.notify();
+    }
+
+    fn toggle_inspector(&mut self, cx: &mut Context<Self>) {
+        self.inspector_open = !self.inspector_open;
+        cx.notify();
+    }
+
+    fn overlay_open(&self) -> bool {
+        self.palette_handle.is_open() || self.modal_handle.is_open() || self.switcher_handle.is_open()
+    }
+
     fn run_command(&mut self, value: &str, window: &mut Window, cx: &mut Context<Self>) {
         match value {
             "new" => self.open_modal(Modal::Create, window, cx),
             "open-folder" => self.choose_folder(true, cx),
             "sidebar" => self.toggle_sidebar(cx),
+            "switch-session" => {
+                self.palette_handle.close(window, cx);
+                self.open_switcher(window, cx);
+            }
+            "inspector" => self.toggle_inspector(cx),
             "settings" => self.settings = Some(Section::General),
             "appearance:dark" => self.set_appearance(Appearance::Dark, cx),
             "appearance:light" => self.set_appearance(Appearance::Light, cx),
@@ -687,7 +863,7 @@ impl Workspace {
 
     /// Dialogs hand focus back to nothing when they close; keep the shortcuts alive.
     fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.palette_handle.is_open() && !self.modal_handle.is_open() {
+        if !self.overlay_open() {
             // A visible terminal gets the keyboard back; its shortcuts still reach the root.
             match self.visible_terminal() {
                 Some(view) => view.read(cx).focus_handle(cx).focus(window, cx),
@@ -843,9 +1019,7 @@ impl Workspace {
                 .size(SidebarItemSize::Small)
                 .icon(hugeicon(HugeIcon::Folder).size(px(16.)).text_color(muted))
                 .selected(self.selected == Some(id))
-                .when(self.project_needs_input(id), |row| {
-                    row.trailing(hugeicon(HugeIcon::BellRing).size(px(14.)).text_color(theme.colors.warning))
-                })
+                .when_some(self.project_badge(id, cx), |row, badge| row.trailing(badge))
                 .on_activate(cx.listener(move |this, _, _, cx| {
                     this.selected = Some(id);
                     cx.notify();
@@ -902,14 +1076,32 @@ impl Workspace {
             header = header.child(toggle);
         }
 
+        // Shown only while something needs the user; it works from Settings too.
+        let bell = (!self.attention.is_empty()).then(|| {
+            let style_theme = theme.clone();
+            Menu::new(&self.attention_menu, "Needs attention")
+                .trigger(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .child(hugeicon(HugeIcon::BellRing).size(px(14.)).text_color(c.warning))
+                        .child(div().text_size(theme.text(12.)).child(self.attention.len().to_string())),
+                )
+                .trigger_style_with(move |b| style_button(b, false, ButtonVariant::Ghost, ButtonSize::Sm, &style_theme))
+        });
+
         let body;
         if let Some(section) = self.settings {
-            header = header.child(
-                div()
-                    .text_size(theme.text(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(section.label()),
-            );
+            header = header
+                .child(
+                    div()
+                        .text_size(theme.text(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(section.label()),
+                )
+                .child(div().flex_1())
+                .children(bell);
             body = self.render_settings(section, cx);
         } else {
             let project = self.selected.and_then(|id| self.project(id));
@@ -928,7 +1120,7 @@ impl Workspace {
                         }),
                 );
             }
-            header = header.child(div().flex_1()).child(
+            header = header.child(div().flex_1()).children(bell).child(
                 Button::new("palette-hint")
                     .variant(ButtonVariant::Ghost)
                     .size(ButtonSize::Sm)
@@ -1096,6 +1288,18 @@ impl Workspace {
                         .into_any_element(),
                 ))
                 .child(row(
+                    "Confirm before closing sessions".into(),
+                    "Ask before ending a session whose process is still running. Removing a project with running sessions always asks.".into(),
+                    Switch::new("confirm-close")
+                        .aria_label("Confirm before closing running sessions")
+                        .checked(self.confirm_close)
+                        .on_change(cx.listener(|this, v: &bool, _, cx| {
+                            this.confirm_close = *v;
+                            cx.notify();
+                        }))
+                        .into_any_element(),
+                ))
+                .child(row(
                     "Show project path".into(),
                     "Display the folder path next to the project name in the header.".into(),
                     Switch::new("show-paths")
@@ -1158,6 +1362,9 @@ impl Workspace {
                     ("Search projects", "⌘F"),
                     ("New shell session", if cfg!(target_os = "macos") { "⌘T" } else { "Ctrl+Shift+T" }),
                     ("Close session", if cfg!(target_os = "macos") { "⌘W" } else { "Ctrl+Shift+W" }),
+                    ("Switch session (all projects)", if cfg!(target_os = "macos") { "⌘P" } else { "Ctrl+P" }),
+                    ("Session inspector", if cfg!(target_os = "macos") { "⌘⇧I" } else { "Ctrl+Shift+I" }),
+                    ("Move session left / right", if cfg!(target_os = "macos") { "⌘⌥← / ⌘⌥→" } else { "Ctrl+Shift+PgUp / PgDn" }),
                     ("Next / previous session", if cfg!(target_os = "macos") { "⌘⇧] / ⌘⇧[" } else { "Ctrl+PgDn / PgUp" }),
                     ("Copy / paste in a terminal", if cfg!(target_os = "macos") { "⌘C / ⌘V" } else { "Ctrl+Shift+C / V" }),
                     ("Settings", "⌘,"),
@@ -1230,12 +1437,14 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.persist_if_changed(cx);
         self.ensure_polling(cx);
+        self.sync_attention(cx);
+        self.sync_new_menu(cx);
         if self.selected != self.last_selected {
             self.last_selected = self.selected;
             self.focus_terminal = true;
         }
         // The terminal takes the keyboard once it has been rendered (not while a dialog is up).
-        if self.focus_terminal && !self.palette_handle.is_open() && !self.modal_handle.is_open() {
+        if self.focus_terminal && !self.overlay_open() {
             self.focus_terminal = false;
             if let Some(view) = self.visible_terminal() {
                 window.defer(cx, move |window, cx| view.read(cx).focus_handle(cx).focus(window, cx));
@@ -1280,30 +1489,34 @@ impl Render for Workspace {
         .items_start()
         .pt(px(96.));
 
+        let switcher = self.switcher.clone();
+        let switcher_dialog = dialog_with(
+            "switcher",
+            &self.switcher_handle,
+            move |_, cx| command_dialog_popup("switcher-popup", &switcher, cx),
+            window,
+            cx,
+        )
+        .on_open_change(focus_back(cx.entity()))
+        .items_start()
+        .pt(px(96.));
+
         let modal = self.modal.clone();
         let focus_back_modal = focus_back(cx.entity());
         let name_input = self.name_input.clone();
         let folder = self.pending_folder.clone();
         let handle = self.modal_handle.clone();
-        let project_name = match &modal {
-            Modal::Remove(id) => self.project(*id).map(|p| p.name.clone()),
-            _ => None,
+        let (title, desc, action, destructive) = self.modal_texts(cx);
+        let field_label = match &modal {
+            Modal::RenameSession(_) => "Session name",
+            Modal::Command(_) => "Command",
+            _ => "Project name",
         };
         let modal_dialog = dialog_with(
             "modal",
             &self.modal_handle,
             move |_, cx| {
-                let (title, desc, action, destructive) = match &modal {
-                    Modal::Create => ("New project", "Name your project, or pick a folder to open.", "Create", false),
-                    Modal::Rename(_) => ("Rename project", "Choose a new name for this project.", "Rename", false),
-                    Modal::Remove(_) => ("Remove project", "", "Remove", true),
-                };
-                let desc: SharedString = match (&modal, &project_name) {
-                    (Modal::Remove(_), Some(name)) => {
-                        format!("“{name}” will be removed from the sidebar. Files on disk are not touched.").into()
-                    }
-                    _ => desc.into(),
-                };
+                let desc = desc.clone();
                 let t = UiTheme::read(cx).clone();
                 let submit = {
                     let this = this.clone();
@@ -1327,8 +1540,8 @@ impl Render for Workspace {
                             .child(dialog_title("modal-title", cx).child(title))
                             .child(dialog_description("modal-desc", cx).child(desc)),
                     )
-                    .when(!destructive, |el| {
-                        el.child(Input::new(&name_input).aria_label("Project name"))
+                    .when(!matches!(modal, Modal::Remove(_) | Modal::CloseSession(_)), |el| {
+                        el.child(Input::new(&name_input).aria_label(field_label))
                     })
                     .when(matches!(modal, Modal::Create), |el| {
                         el.child(
@@ -1393,6 +1606,11 @@ impl Render for Workspace {
                 focus.focus(window, cx);
             });
         }
+        if self.focus_switcher_field && self.switcher_handle.is_open() {
+            self.focus_switcher_field = false;
+            let switcher = self.switcher.clone();
+            window.defer(cx, move |window, cx| switcher.update(cx, |p, cx| p.focus(window, cx)));
+        }
         if self.focus_palette_field && self.palette_handle.is_open() {
             self.focus_palette_field = false;
             let palette = self.palette.clone();
@@ -1420,6 +1638,10 @@ impl Render for Workspace {
                 }
             }))
             .on_action(cx.listener(|this, _: &CloseTerminal, w, cx| this.close_active_session(w, cx)))
+            .on_action(cx.listener(|this, _: &SwitchSession, w, cx| this.open_switcher(w, cx)))
+            .on_action(cx.listener(|this, _: &ToggleInspector, _, cx| this.toggle_inspector(cx)))
+            .on_action(cx.listener(|this, _: &MoveTabLeft, _, cx| this.move_active_session(-1, cx)))
+            .on_action(cx.listener(|this, _: &MoveTabRight, _, cx| this.move_active_session(1, cx)))
             .on_action(cx.listener(|this, _: &NextTab, _, cx| this.cycle_session(1, cx)))
             .on_action(cx.listener(|this, _: &PrevTab, _, cx| this.cycle_session(-1, cx)))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
@@ -1441,6 +1663,7 @@ impl Render for Workspace {
             }))
             .child(div().size_full().border_color(sidebar_border).child(content))
             .child(palette_dialog)
+            .child(switcher_dialog)
             .child(modal_dialog)
     }
 }
@@ -1721,7 +1944,10 @@ mod tests {
         assert!(view.read_with(cx, |t, _| t.palette_handle.is_open()));
         assert!(!core.text().contains('\u{b}'));
         cx.simulate_keystrokes("escape");
+        // ⌘W on a running session asks first; confirming ends the process.
         view.update_in(cx, |t, w, cx| t.close_active_session(w, cx));
+        assert!(view.read_with(cx, |t, _| t.modal_handle.is_open() && matches!(t.modal, Modal::CloseSession(_))));
+        view.update_in(cx, |t, w, cx| t.submit_modal(w, cx));
         wait_for(cx, "exit", |_| core.exit().is_some());
     }
 
@@ -1836,6 +2062,214 @@ mod tests {
         wait_for(cx, "second run", |_| second.exit().is_some());
         assert!(second.text().contains("ran-and-failed"));
         view.read_with(cx, |t, _| assert_eq!(t.terminals.len(), 1, "restart reuses the tab"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn live_sessions_need_confirmation_and_exited_ones_do_not(cx: &mut TestAppContext) {
+        let dir = tmp("confirm");
+        let config = Config { projects: vec![("p".into(), Some(dir.clone())), ("q".into(), None)], selected: Some(0), ..Config::default() };
+        let (view, cx) = open(cx, config, None);
+        with_shell(&view, cx);
+        let (p, q) = view.read_with(cx, |t, _| (t.projects[0].id, t.projects[1].id));
+        launch(&view, cx, AgentKind::Shell, p);
+        let core = core_of(&view, cx, 0);
+        let id = view.read_with(cx, |t, _| t.terminals[0].id);
+
+        // A running session is not closed without asking; cancelling keeps it alive.
+        view.update_in(cx, |t, w, cx| t.request_close_session(id, w, cx));
+        view.read_with(cx, |t, _| {
+            assert!(t.modal_handle.is_open() && matches!(t.modal, Modal::CloseSession(i) if i == id));
+            assert_eq!(t.terminals.len(), 1);
+        });
+        cx.simulate_keystrokes("escape");
+        assert!(core.exit().is_none() && view.read_with(cx, |t, _| t.terminals.len()) == 1);
+
+        // Removing a project with a running process asks even when the setting is off.
+        view.update(cx, |t, _| t.confirm_remove = false);
+        view.update_in(cx, |t, w, cx| t.request_remove_project(p, w, cx));
+        view.read_with(cx, |t, _| {
+            assert!(matches!(t.modal, Modal::Remove(i) if i == p) && t.modal_handle.is_open());
+            assert_eq!(t.projects.len(), 2);
+        });
+        cx.simulate_keystrokes("escape");
+        // ...but an empty project goes straight away.
+        view.update_in(cx, |t, w, cx| t.request_remove_project(q, w, cx));
+        view.read_with(cx, |t, _| assert_eq!(t.projects.len(), 1));
+
+        // Confirming terminates the process.
+        view.update_in(cx, |t, w, cx| t.request_close_session(id, w, cx));
+        view.update_in(cx, |t, w, cx| t.submit_modal(w, cx));
+        view.read_with(cx, |t, _| assert!(t.terminals.is_empty()));
+        wait_for(cx, "terminated process", |_| core.exit().is_some());
+
+        // An exited session closes without a prompt.
+        launch(&view, cx, AgentKind::Shell, p);
+        let again = core_of(&view, cx, 0);
+        again.write(b"exit 0\r");
+        wait_for(cx, "exit", |cx| view.read_with(cx, |t, cx| t.terminals[0].view.read(cx).exited().is_some()));
+        let id = view.read_with(cx, |t, _| t.terminals[0].id);
+        view.update_in(cx, |t, w, cx| t.request_close_session(id, w, cx));
+        view.read_with(cx, |t, _| assert!(t.terminals.is_empty() && !t.modal_handle.is_open()));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn tabs_rename_reorder_and_custom_commands(cx: &mut TestAppContext) {
+        let dir = tmp("tabs");
+        let config = Config { projects: vec![("p".into(), Some(dir.clone()))], selected: Some(0), ..Config::default() };
+        let (view, cx) = open(cx, config, None);
+        with_shell(&view, cx);
+        let p = view.read_with(cx, |t, _| t.projects[0].id);
+        for _ in 0..3 {
+            launch(&view, cx, AgentKind::Shell, p);
+        }
+        let ids = |cx: &mut VisualTestContext| view.read_with(cx, |t, _| t.project_sessions(p).map(|s| s.id).collect::<Vec<_>>());
+        let [a, b, c] = ids(cx)[..] else { panic!() };
+
+        view.update(cx, |t, cx| t.move_session(c, -1, cx));
+        assert_eq!(ids(cx), [a, c, b]);
+        view.update(cx, |t, cx| t.move_session(a, -1, cx));
+        assert_eq!(ids(cx), [a, c, b], "the first tab cannot move left");
+        view.update(cx, |t, cx| t.move_session(a, 1, cx));
+        assert_eq!(ids(cx), [c, a, b]);
+
+        // Rename through the dialog; an empty name goes back to the automatic one.
+        cx.update(|w, cx| view.update(cx, |t, cx| t.open_modal(Modal::RenameSession(a), w, cx)));
+        cx.simulate_keystrokes("cmd-a");
+        cx.simulate_input("build");
+        cx.simulate_keystrokes("enter");
+        view.read_with(cx, |t, cx| {
+            let s = t.terminals.iter().find(|s| s.id == a).unwrap();
+            assert_eq!(t.session_label(s, cx).as_ref(), "build");
+        });
+        view.update(cx, |t, cx| t.rename_session(a, "  ", cx));
+        view.read_with(cx, |t, _| assert!(t.terminals.iter().find(|s| s.id == a).unwrap().name.is_none()));
+
+        // Right-click loads that tab's menu; its first entry renames that very session.
+        let (abc_a, abc_c) = (a, c);
+        view.update(cx, |t, cx| t.select_session(p, abc_a, cx));
+        view.update(cx, |t, cx| t.load_tab_menu(abc_c, cx));
+        let menu = view.read_with(cx, |t, _| t.tab_menu.clone());
+        cx.update(|w, cx| menu.update(cx, |m, cx| m.open_at(Some(point(px(300.), px(100.))), w, cx)));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        view.read_with(cx, |t, _| assert!(matches!(t.modal, Modal::RenameSession(i) if i == abc_c)));
+        cx.simulate_keystrokes("escape");
+
+        // A custom command runs through the shell and is remembered, newest first, without duplicates.
+        view.update_in(cx, |t, w, cx| t.launch_command("echo custom-$((20+22))", p, w, cx));
+        let core = core_of(&view, cx, 3);
+        wait_for(cx, "custom output", |_| core.text().contains("custom-42"));
+        view.update_in(cx, |t, w, cx| t.launch_command("echo second", p, w, cx));
+        view.update_in(cx, |t, w, cx| t.launch_command("echo custom-$((20+22))", p, w, cx));
+        view.read_with(cx, |t, _| {
+            assert_eq!(t.commands, ["echo custom-$((20+22))", "echo second"]);
+            assert_eq!(t.terminals[3].kind, AgentKind::Custom);
+        });
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn switcher_spans_projects_and_attention_navigates_from_settings(cx: &mut TestAppContext) {
+        let dir = tmp("attn");
+        let fake = script(&dir, "claude", "exec cat");
+        let config = Config {
+            projects: vec![("one".into(), Some(dir.clone())), ("two".into(), Some(dir.clone()))],
+            selected: Some(0),
+            track_claude: true,
+            ..Config::default()
+        };
+        let (view, cx) = open(cx, config, Some(dir.join("config").join("config")));
+        with_shell(&view, cx);
+        view.update(cx, |t, _| t.agents.claude = Some(fake.clone()));
+        let (one, two) = view.read_with(cx, |t, _| (t.projects[0].id, t.projects[1].id));
+        launch(&view, cx, AgentKind::Shell, one);
+        launch(&view, cx, AgentKind::Claude, two);
+        launch(&view, cx, AgentKind::Shell, two);
+        let claude = view.read_with(cx, |t, _| t.terminals[1].id);
+
+        // The switcher lists every session of every project, grouped by project.
+        let items = view.read_with(cx, |t, cx| t.switcher_items(cx).len());
+        assert_eq!(items, 3);
+        view.update(cx, |t, _| t.selected = Some(one));
+        draw(cx);
+        draw(cx);
+        cx.simulate_keystrokes("cmd-p");
+        assert!(view.read_with(cx, |t, _| t.switcher_handle.is_open()));
+        cx.simulate_input("claude");
+        cx.simulate_keystrokes("enter");
+        view.read_with(cx, |t, _| {
+            assert!(!t.switcher_handle.is_open());
+            assert_eq!((t.selected, t.active_session(two).map(|s| s.id)), (Some(two), Some(claude)));
+        });
+
+        // Nothing reported yet: no attention is invented.
+        draw(cx);
+        view.read_with(cx, |t, _| assert!(t.attention.is_empty() && !t.project_needs_input(two)));
+
+        // A real hook report arrives while Settings is open and project one is selected.
+        view.update(cx, |t, _| {
+            t.selected = Some(one);
+            t.settings = Some(Section::General);
+        });
+        let launch_id = view.read_with(cx, |t, _| t.terminals[1].launch_id.clone().unwrap());
+        let log = dir.join("config").join("sessions").join(format!("{launch_id}.log"));
+        let line = agent::event_line(r#"{"hook_event_name":"PermissionRequest","tool_name":"Bash"}"#, agent::now_ms()).unwrap();
+        use std::io::Write as _;
+        std::fs::OpenOptions::new().append(true).open(&log).unwrap().write_all(line.as_bytes()).unwrap();
+        view.update(cx, |t, cx| t.refresh_sessions(cx));
+        draw(cx);
+        view.read_with(cx, |t, cx| {
+            assert_eq!(t.attention.len(), 1);
+            assert_eq!((t.attention[0].session, t.attention[0].project), (claude, two));
+            assert_eq!(t.project_attention(two), 1);
+            assert!(t.project_badge(two, cx).is_some());
+        });
+
+        // Choosing it in the attention list leaves Settings and lands on that session.
+        view.update(cx, |t, cx| t.focus_session(claude, cx));
+        view.read_with(cx, |t, _| {
+            assert!(t.settings.is_none());
+            assert_eq!((t.selected, t.active_session(two).map(|s| s.id)), (Some(two), Some(claude)));
+        });
+
+        // A failed exit raises attention until the user has looked at it.
+        launch(&view, cx, AgentKind::Shell, one);
+        let core = core_of(&view, cx, 3);
+        let sh = view.read_with(cx, |t, _| t.terminals[3].id);
+        view.update(cx, |t, cx| t.select_session(two, claude, cx));
+        core.write(b"exit 5\r");
+        wait_for(cx, "exit", |cx| view.read_with(cx, |t, cx| t.terminals[3].view.read(cx).exited().is_some()));
+        draw(cx);
+        view.read_with(cx, |t, _| {
+            assert!(t.attention.iter().any(|a| a.session == sh && a.reason == terminals::Reason::Failed(5)));
+        });
+        view.update(cx, |t, cx| t.focus_session(sh, cx));
+        draw(cx);
+        view.read_with(cx, |t, _| assert!(!t.attention.iter().any(|a| a.session == sh)));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn tracking_failure_still_starts_the_agent_untracked(cx: &mut TestAppContext) {
+        let dir = tmp("trackfail");
+        let fake = script(&dir, "claude", "echo UNTRACKED-OK; exec cat");
+        // The config directory is a plain file, so the hooks file cannot be written.
+        let blocker = dir.join("blocked");
+        std::fs::write(&blocker, "x").unwrap();
+        let config = Config { projects: vec![("p".into(), Some(dir.clone()))], selected: Some(0), track_claude: true, ..Config::default() };
+        let (view, cx) = open(cx, config, Some(blocker.join("config")));
+        with_shell(&view, cx);
+        view.update(cx, |t, _| t.agents.claude = Some(fake));
+        let p = view.read_with(cx, |t, _| t.projects[0].id);
+        launch(&view, cx, AgentKind::Claude, p);
+        let core = core_of(&view, cx, 0);
+        wait_for(cx, "agent banner", |_| core.text().contains("UNTRACKED-OK"));
+        view.read_with(cx, |t, _| {
+            assert!(t.terminals[0].launch_id.is_none());
+            assert!(t.agent_notice.as_ref().is_some_and(|n| n.contains("without it")), "{:?}", t.agent_notice);
+        });
         std::fs::remove_dir_all(dir).ok();
     }
 }

@@ -17,6 +17,12 @@ pub struct Config {
     pub show_paths: bool,
     /// Opt-in: launch Claude Code with Foyer's lifecycle hooks.
     pub track_claude: bool,
+    /// Ask before closing a session whose process is still running.
+    pub confirm_close: bool,
+    /// Whether the session inspector is shown beside the terminal.
+    pub inspector_open: bool,
+    /// Custom session commands, most recently used first (at most [`MAX_COMMANDS`]).
+    pub commands: Vec<String>,
     pub sidebar_open: bool,
     pub sidebar_width: f32,
     /// x, y, width, height in logical pixels.
@@ -32,12 +38,17 @@ impl Default for Config {
             confirm_remove: true,
             show_paths: true,
             track_claude: false,
+            confirm_close: true,
+            inspector_open: false,
+            commands: Vec::new(),
             sidebar_open: true,
             sidebar_width: 264.,
             window: None,
         }
     }
 }
+
+pub const MAX_COMMANDS: usize = 8;
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
@@ -98,6 +109,17 @@ impl Config {
                 "confirm_remove" => config.confirm_remove = flag(),
                 "show_paths" => config.show_paths = flag(),
                 "track_claude" => config.track_claude = flag(),
+                "confirm_close" => config.confirm_close = flag(),
+                "inspector_open" => config.inspector_open = flag(),
+                "command" => {
+                    let line = unescape(value);
+                    if !line.trim().is_empty()
+                        && config.commands.len() < MAX_COMMANDS
+                        && !config.commands.contains(&line)
+                    {
+                        config.commands.push(line);
+                    }
+                }
                 "sidebar_open" => config.sidebar_open = flag(),
                 "sidebar_width" => {
                     if let Ok(w) = value.parse::<f32>() {
@@ -134,11 +156,13 @@ impl Config {
     pub fn serialize(&self) -> String {
         let b = |v: bool| if v { 1 } else { 0 };
         let mut out = format!(
-            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nsidebar_open={}\nsidebar_width={}\n",
+            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nconfirm_close={}\ninspector_open={}\nsidebar_open={}\nsidebar_width={}\n",
             self.appearance,
             b(self.confirm_remove),
             b(self.show_paths),
             b(self.track_claude),
+            b(self.confirm_close),
+            b(self.inspector_open),
             b(self.sidebar_open),
             self.sidebar_width,
         );
@@ -147,6 +171,9 @@ impl Config {
         }
         if let Some([x, y, w, h]) = self.window {
             out.push_str(&format!("window={x},{y},{w},{h}\n"));
+        }
+        for line in &self.commands {
+            out.push_str(&format!("command={}\n", escape(line)));
         }
         for (name, path) in &self.projects {
             let path = path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
@@ -182,6 +209,9 @@ mod tests {
             confirm_remove: false,
             show_paths: false,
             track_claude: true,
+            confirm_close: false,
+            inspector_open: true,
+            commands: vec!["npm run dev".into(), "tail -f\tlog".into()],
             sidebar_open: false,
             sidebar_width: 301.5,
             window: Some([10., 20., 900., 600.]),

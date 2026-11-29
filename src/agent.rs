@@ -23,6 +23,8 @@ pub enum AgentKind {
     Claude,
     Codex,
     Shell,
+    /// A user-written command line run through the login shell.
+    Custom,
 }
 
 impl AgentKind {
@@ -31,6 +33,7 @@ impl AgentKind {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
             Self::Shell => "Shell",
+            Self::Custom => "Command",
         }
     }
     pub fn key(self) -> &'static str {
@@ -38,10 +41,11 @@ impl AgentKind {
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Shell => "shell",
+            Self::Custom => "custom",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {
-        [Self::Claude, Self::Codex, Self::Shell].into_iter().find(|k| k.key() == key)
+        [Self::Claude, Self::Codex, Self::Shell, Self::Custom].into_iter().find(|k| k.key() == key)
     }
 }
 
@@ -64,12 +68,12 @@ impl Detected {
         match kind {
             AgentKind::Claude => self.claude.as_deref(),
             AgentKind::Codex => self.codex.as_deref(),
-            AgentKind::Shell => None,
+            AgentKind::Shell | AgentKind::Custom => None,
         }
     }
-    /// A shell is always launchable; agents need an executable.
+    /// A shell or custom command is always launchable; agents need an executable.
     pub fn available(&self, kind: AgentKind) -> bool {
-        kind == AgentKind::Shell || self.path(kind).is_some()
+        matches!(kind, AgentKind::Shell | AgentKind::Custom) || self.path(kind).is_some()
     }
 }
 
@@ -276,7 +280,40 @@ pub fn remove_session(base: &Path, id: &str) {
     }
 }
 
+/// Modification time and length of a hook log; compared before the file is read again.
+pub type Stamp = (SystemTime, u64);
+
+/// Re-reads only the logs of `ids` (the sessions Foyer launched with tracking) and only when
+/// their stamp changed since `stamps` last saw them; unchanged sessions are copied from `prev`.
+/// No directory scan, no read of a quiet log. Sessions whose log vanished are dropped.
+pub fn refresh_tracked(
+    base: &Path,
+    ids: &[&str],
+    prev: &[Session],
+    stamps: &mut std::collections::HashMap<String, Stamp>,
+) -> Vec<Session> {
+    stamps.retain(|k, _| ids.contains(&k.as_str()));
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        let Some(path) = log_path(base, id) else { continue };
+        let Ok(meta) = fs::metadata(&path) else { continue };
+        let stamp = (meta.modified().unwrap_or(UNIX_EPOCH), meta.len());
+        if stamps.get(*id) == Some(&stamp) {
+            if let Some(old) = prev.iter().find(|s| s.launch.id == *id) {
+                out.push(old.clone());
+                continue;
+            }
+        }
+        if let Some(session) = fs::read_to_string(&path).ok().and_then(|t| parse_session(id, &t)) {
+            stamps.insert((*id).to_string(), stamp);
+            out.push(session);
+        }
+    }
+    out
+}
+
 /// Newest first. Unreadable or malformed logs are skipped.
+#[cfg(test)]
 pub fn load_sessions(base: &Path) -> Vec<Session> {
     let Ok(rd) = fs::read_dir(sessions_dir(base)) else { return Vec::new() };
     let mut out: Vec<Session> = rd
@@ -757,6 +794,19 @@ mod tests {
         // Hooks never create logs for sessions Foyer did not launch.
         assert!(append(&log_path(&base, "nope").unwrap(), "x").is_err());
         assert!(log_path(&base, "../evil").is_none());
+        // Incremental refresh: unchanged logs are not parsed again, changed ones are.
+        let mut stamps = std::collections::HashMap::new();
+        let first = refresh_tracked(&base, &["L1", "missing"], &[], &mut stamps);
+        assert_eq!(first.len(), 1, "a session without a log is dropped");
+        let mut tampered = first.clone();
+        tampered[0].observed.model = Some("cached".into());
+        let again = refresh_tracked(&base, &["L1"], &tampered, &mut stamps);
+        assert_eq!(again[0].observed.model.as_deref(), Some("cached"), "unchanged log is served from the cache");
+        ev(1700, r#"{"hook_event_name":"SessionStart","model":"claude-new"}"#);
+        let changed = refresh_tracked(&base, &["L1"], &tampered, &mut stamps);
+        assert_eq!(changed[0].observed.model.as_deref(), Some("claude-new"));
+        assert!(refresh_tracked(&base, &[], &changed, &mut stamps).is_empty() && stamps.is_empty());
+
         remove_session(&base, "L1");
         assert!(load_sessions(&base).is_empty());
         fs::remove_dir_all(base).ok();
