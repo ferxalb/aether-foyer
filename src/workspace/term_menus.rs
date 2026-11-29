@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::WeakEntity;
 
 impl Workspace {
     pub(in crate::workspace::root) fn new_menu_key(&self) -> NewMenuKey {

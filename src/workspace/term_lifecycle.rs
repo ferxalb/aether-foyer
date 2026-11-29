@@ -127,7 +127,7 @@ impl Workspace {
         };
         let plan = self.terminals[i].plan.clone();
         let label = self.terminals[i].view.read(cx).command_label.clone();
-        match self.spawn_view(&plan, label, window, cx) {
+        match super::term_launch::spawn_view(&plan, label, window, cx) {
             Ok(view) => {
                 let sub = self.subscribe_session(&view, id, window, cx);
                 let t = &mut self.terminals[i];

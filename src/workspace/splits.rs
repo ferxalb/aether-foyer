@@ -12,12 +12,10 @@ use gpui_kit::{
 };
 
 use super::Workspace;
-use super::terminals::kind_icon;
 use crate::agent::AgentKind;
-use crate::icons::HugeIcon;
 use crate::panes::{Axis, Dir, Node, Panes};
 use crate::ui::{
-    menu::{Menu, MenuItem},
+    menu::Menu,
     resizable::{PaneLimits, Resizable},
     theme::UiTheme,
 };

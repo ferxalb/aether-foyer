@@ -262,7 +262,7 @@ impl Workspace {
         self.commands.truncate(crate::config::MAX_COMMANDS);
     }
 
-    fn subscribe_session(
+    pub(super) fn subscribe_session(
         &mut self,
         view: &Entity<TerminalView>,
         id: usize,
@@ -281,7 +281,7 @@ impl Workspace {
     }
 }
 
-fn spawn_view(
+pub(super) fn spawn_view(
     plan: &Plan,
     label: SharedString,
     window: &mut Window,

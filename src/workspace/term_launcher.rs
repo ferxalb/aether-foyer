@@ -107,7 +107,6 @@ impl Workspace {
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
-        let muted = |text: SharedString| muted_text(text, theme);
         div()
             .id("project-scroll")
             .flex_1()

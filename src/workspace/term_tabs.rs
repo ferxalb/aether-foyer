@@ -12,7 +12,7 @@ impl Workspace {
         let exited = session.view.read(cx).exited();
         let id = session.id;
         let project = session.project;
-        let dot = self.session_status_dot(session, exited, &theme, cx);
+        let dot = self.session_status_dot(session, exited, &theme);
         div()
             .id(("session-tab", id))
             .flex()
@@ -64,7 +64,6 @@ impl Workspace {
         session: &TermSession,
         exited: Option<crate::terminal::Exit>,
         theme: &UiTheme,
-        cx: &mut Context<Self>,
     ) -> Option<(Hsla, &'static str)> {
         if let Some(report) = self.reported(session).filter(|_| exited.is_none()) {
             let color = match report.activity {
@@ -86,7 +85,7 @@ impl Workspace {
         active: bool,
         shown: bool,
         theme: &UiTheme,
-    ) -> gpui_kit::Div {
+    ) -> gpui_kit::Svg {
         let icon = kind_icon(session.kind);
         let foreground = if active || shown {
             theme.colors.foreground
@@ -104,7 +103,7 @@ impl Workspace {
         id: usize,
         theme: &UiTheme,
         cx: &mut Context<Self>,
-    ) -> gpui_kit::Div {
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
         div()
             .id(("close-tab", id))
             .flex()
@@ -127,7 +126,7 @@ impl Workspace {
     }
 }
 
-fn tab_status_dot(id: usize, color: Hsla, label: &'static str) -> gpui_kit::Div {
+fn tab_status_dot(id: usize, color: Hsla, label: &'static str) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(("tab-dot", id))
         .size(px(7.))

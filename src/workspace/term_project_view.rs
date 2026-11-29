@@ -38,7 +38,7 @@ impl Workspace {
         project: usize,
         active: Option<usize>,
         cx: &mut Context<Self>,
-    ) -> gpui_kit::Div {
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
         if std::mem::take(&mut self.scroll_tabs) {
             if let Some(index) = self
                 .project_sessions(project)
@@ -77,7 +77,7 @@ impl Workspace {
     fn project_toolbar(
         &self,
         project: usize,
-        tabs: gpui_kit::Div,
+        tabs: gpui_kit::Stateful<gpui_kit::Div>,
         theme: &UiTheme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -200,7 +200,7 @@ impl Workspace {
         let title = session.view.read(cx).title().map(str::to_string);
         let exited = session.view.read(cx).exited().is_some();
         let facts = self.inspector_process_facts(session, state, pid, cols, rows, title, &theme, cx);
-        let reports = self.inspector_provider_facts(session, exited, &theme, cx);
+        let reports = self.inspector_provider_facts(session, exited, &theme);
         div()
             .id("session-inspector")
             .w(px(252.))
@@ -221,8 +221,8 @@ impl Workspace {
         session: &TermSession,
         state: String,
         pid: String,
-        cols: usize,
-        rows: usize,
+        cols: u16,
+        rows: u16,
         title: Option<String>,
         theme: &UiTheme,
         cx: &mut Context<Self>,
@@ -259,7 +259,6 @@ impl Workspace {
         session: &TermSession,
         exited: bool,
         theme: &UiTheme,
-        cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
         match (session.kind, self.reported(session)) {
             (AgentKind::Shell | AgentKind::Custom, _) => div(),
