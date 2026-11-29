@@ -12,7 +12,9 @@ use gpui_kit::{
 };
 
 use super::Workspace;
+use crate::agent::AgentKind;
 use crate::icons::HugeIcon;
+use super::terminals::kind_icon;
 use crate::panes::{Axis, Dir, Node, Panes};
 use crate::ui::{
     menu::{Menu, MenuItem},
@@ -58,12 +60,17 @@ impl Workspace {
 
     /// Splits the focused pane and starts a new shell in the new one.
     pub(super) fn split_new(&mut self, axis: Axis, window: &mut Window, cx: &mut Context<Self>) {
+        self.split_launch(axis, AgentKind::Shell, window, cx);
+    }
+
+    /// Splits the focused pane and starts a new session of `kind` (shell or agent) in it.
+    pub(super) fn split_launch(&mut self, axis: Axis, kind: AgentKind, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = self.pane_project() else { return };
         if self.active_session(project).is_none() {
             return;
         }
         self.pending_split = Some(axis);
-        self.launch_agent(crate::agent::AgentKind::Shell, project, window, cx);
+        self.launch_agent(kind, project, window, cx);
         // A launch that failed leaves nothing to place.
         self.pending_split = None;
     }
@@ -262,14 +269,8 @@ impl Workspace {
                 .shortcut(key("secondary-f", "ctrl-shift-f"))
                 .on_click(act(|t, w, cx| t.find_in_terminal(w, cx))),
             MenuItem::separator(),
-            MenuItem::new("p-right", "Split right")
-                .icon(HugeIcon::PanelRight)
-                .shortcut(key("secondary-d", "ctrl-shift-d"))
-                .on_click(act(|t, w, cx| t.split_new(Axis::Row, w, cx))),
-            MenuItem::new("p-down", "Split down")
-                .icon(HugeIcon::Minus)
-                .shortcut(key("secondary-shift-d", "ctrl-alt-d"))
-                .on_click(act(|t, w, cx| t.split_new(Axis::Column, w, cx))),
+            self.split_submenu("p-right", "Split right", Axis::Row, session, key("secondary-d", "ctrl-shift-d"), HugeIcon::PanelRight, cx),
+            self.split_submenu("p-down", "Split down", Axis::Column, session, key("secondary-shift-d", "ctrl-alt-d"), HugeIcon::Minus, cx),
         ];
         if count > 1 {
             items.push(MenuItem::separator());
@@ -310,7 +311,9 @@ impl Workspace {
                     }),
             );
         }
-        self.pane_menu.update(cx, |m, cx| m.set_items(items, cx));
+        if let Some(t) = self.terminals.iter().find(|t| t.id == session) {
+            t.pane_menu.clone().update(cx, |m, cx| m.set_items(items, cx));
+        }
     }
 
     // ---- rendering -------------------------------------------------------
@@ -401,38 +404,89 @@ impl Workspace {
         if owns_mouse {
             body.into_any_element()
         } else {
-            Menu::new(&self.pane_menu, "Pane actions").size_full().context_area(body).into_any_element()
+            Menu::new(&t.pane_menu, "Pane actions").size_full().context_area(body).into_any_element()
         }
     }
 
     // ---- tab menu --------------------------------------------------------
 
-    /// Items for a tab's menu that put the session in a pane next to the focused one.
+    /// "Split right ▸" / "Split down ▸": the user picks what goes in the new pane: a new shell,
+    /// a new agent, or any other session of the project (moved there, process untouched).
+    /// `anchor` is the session the pane menu / tab belongs to; it is never offered to itself.
+    fn split_submenu(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        axis: Axis,
+        anchor: usize,
+        shell_shortcut: &'static str,
+        icon: HugeIcon,
+        cx: &mut Context<Self>,
+    ) -> MenuItem {
+        let Some(project) = self.terminals.iter().find(|t| t.id == anchor).map(|t| t.project) else {
+            return MenuItem::new(id, label).disabled(true);
+        };
+        let weak = cx.entity().downgrade();
+        let launch = |kind: AgentKind| {
+            let weak = weak.clone();
+            move |_: &_, window: &mut Window, cx: &mut gpui_kit::App| {
+                weak.update(cx, |t, cx| t.split_launch(axis, kind, window, cx)).ok();
+            }
+        };
+        let has_path = self.project(project).is_some_and(|p| p.path.is_some());
+        let mut shell = MenuItem::new((id, 0usize), "New shell").icon(HugeIcon::SquareTerminal);
+        if !shell_shortcut.is_empty() {
+            shell = shell.shortcut(shell_shortcut);
+        }
+        let mut items = vec![shell.on_click(launch(AgentKind::Shell))];
+        for (n, kind) in [(1usize, AgentKind::Claude), (2, AgentKind::Codex)] {
+            let mut item = MenuItem::new((id, n), format!("New {}", kind.label())).icon(kind_icon(kind));
+            if !self.agents.available(kind) {
+                item = item.disabled(true).description("Not found on this Mac");
+            } else if !has_path {
+                item = item.disabled(true).description("Add a folder to this project first");
+            }
+            items.push(item.on_click(launch(kind)));
+        }
+        let others: Vec<(usize, String, HugeIcon)> = self
+            .project_sessions(project)
+            .filter(|t| t.id != anchor)
+            .map(|t| (t.id, self.session_label(t, cx).to_string(), kind_icon(t.kind)))
+            .collect();
+        if !others.is_empty() {
+            items.push(MenuItem::separator());
+            for (session, name, icon) in others {
+                let weak = weak.clone();
+                items.push(MenuItem::new((id, 100 + session), name).icon(icon).on_click(
+                    move |_: &_, _: &mut Window, cx: &mut gpui_kit::App| {
+                        weak.update(cx, |t, cx| t.split_with(project, axis, session, cx)).ok();
+                    },
+                ));
+            }
+        }
+        MenuItem::submenu(id, label, items).icon(icon)
+    }
+
+    /// Items for a tab's menu that put sessions in a pane next to the focused one.
     pub(super) fn tab_split_items(&self, id: usize, cx: &mut Context<Self>) -> Vec<MenuItem> {
         let Some(project) = self.terminals.iter().find(|t| t.id == id).map(|t| t.project) else { return Vec::new() };
         let is_current = self.active_session(project).is_some_and(|t| t.id == id);
+        if is_current {
+            // The session on screen can't be shown next to itself: choose what goes beside it.
+            return vec![
+                self.split_submenu("t-split-right", "Split right", Axis::Row, id, "", HugeIcon::PanelRight, cx),
+                self.split_submenu("t-split-down", "Split down", Axis::Column, id, "", HugeIcon::Minus, cx),
+            ];
+        }
+        // Another tab: put that very session next to the one on screen.
         let weak = cx.entity().downgrade();
-        // The tab you right-click is usually the one on screen: it can't be shown next to
-        // itself, so there the same entries split with a fresh shell instead of being disabled.
-        let labels = if is_current {
-            [("t-split-right", "Split right", Axis::Row, HugeIcon::PanelRight), ("t-split-down", "Split down", Axis::Column, HugeIcon::Minus)]
-        } else {
-            [("t-split-right", "Show to the right", Axis::Row, HugeIcon::PanelRight), ("t-split-down", "Show below", Axis::Column, HugeIcon::Minus)]
-        };
-        labels
+        [("t-split-right", "Show to the right", Axis::Row, HugeIcon::PanelRight), ("t-split-down", "Show below", Axis::Column, HugeIcon::Minus)]
             .into_iter()
             .map(|(item, label, axis, icon)| {
                 let weak = weak.clone();
                 MenuItem::new(item, label).icon(icon).on_click(
-                    move |_: &_, window: &mut Window, cx: &mut gpui_kit::App| {
-                        weak.update(cx, |t, cx| {
-                            if is_current {
-                                t.split_new(axis, window, cx)
-                            } else {
-                                t.split_with(project, axis, id, cx)
-                            }
-                        })
-                        .ok();
+                    move |_: &_, _: &mut Window, cx: &mut gpui_kit::App| {
+                        weak.update(cx, |t, cx| t.split_with(project, axis, id, cx)).ok();
                     },
                 )
             })

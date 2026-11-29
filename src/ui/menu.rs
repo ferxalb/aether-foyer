@@ -296,6 +296,10 @@ impl MenuState {
         cx.notify();
     }
     #[doc(hidden)]
+    pub fn row_bounds(&self, depth: usize, index: usize) -> Bounds<Pixels> {
+        self.row_bounds[depth][index]
+    }
+    #[doc(hidden)]
     pub fn submenu_key(&self, right: bool) -> bool {
         if !right {
             return !self.path.is_empty();

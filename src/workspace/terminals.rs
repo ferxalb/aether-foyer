@@ -22,6 +22,7 @@ use super::{Modal, Workspace};
 use crate::agent::{self, Activity, AgentKind, Launch, Session, Tracking};
 use crate::terminal::{self, Core, SpawnSpec};
 use crate::terminal_view::{TerminalEvent, TerminalView};
+use crate::ui::menu::MenuState;
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant, style_button},
     command::CommandItem,
@@ -53,6 +54,10 @@ pub(super) struct TermSession {
     pub(super) command: SharedString,
     pub(super) started_ms: u64,
     /// Whether the user has seen this session's failed exit (clears its attention).
+    /// Each session owns its menus: a menu entity drawn by several tabs or panes is rendered
+    /// (and clicked) once per copy, which broke every click as soon as a project had two sessions.
+    pub(super) tab_menu: Entity<MenuState>,
+    pub(super) pane_menu: Entity<MenuState>,
     exit_seen: bool,
     plan: Plan,
     _sub: Subscription,
@@ -299,6 +304,8 @@ impl Workspace {
             name: None,
             command: display,
             started_ms: agent::now_ms(),
+            tab_menu: cx.new(|cx| MenuState::new([], cx).width(px(200.))),
+            pane_menu: cx.new(|cx| MenuState::new([], cx).width(px(232.))),
             exit_seen: false,
             plan,
             _sub: sub,
@@ -733,6 +740,7 @@ impl Workspace {
     /// Loads the context menu of one tab; called right before it opens.
     pub(super) fn load_tab_menu(&mut self, id: usize, cx: &mut Context<Self>) {
         let Some(t) = self.terminals.iter().find(|t| t.id == id) else { return };
+        let t_menu = t.tab_menu.clone();
         let project = t.project;
         let ids: Vec<usize> = self.project_sessions(project).map(|t| t.id).collect();
         let pos = ids.iter().position(|i| *i == id).unwrap_or(0);
@@ -772,7 +780,8 @@ impl Workspace {
                 .on_click(act(|t, id, w, cx| t.request_close_session(id, w, cx))),
         ];
         items.extend(items_tail);
-        self.tab_menu.update(cx, |m, cx| m.set_items(items, cx));
+        let menu = t_menu;
+        menu.update(cx, |m, cx| m.set_items(items, cx));
     }
 
     /// Entries of the cross-project session switcher.
@@ -874,7 +883,7 @@ impl Workspace {
         for t in self.project_sessions(id) {
             let also_shown = split && shown.contains(&t.id);
             tabs = tabs.child(
-                Menu::new(&self.tab_menu, "Session actions")
+                Menu::new(&t.tab_menu, "Session actions")
                     .flex_none()
                     .context_area(self.session_tab(t, Some(t.id) == active, also_shown, cx)),
             );

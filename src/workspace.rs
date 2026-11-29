@@ -290,7 +290,6 @@ pub struct Workspace {
     layouts: HashMap<usize, Panes>,
     /// Set while a new session is launched to open in a split instead of replacing a pane.
     pending_split: Option<Axis>,
-    pane_menu: Entity<MenuState>,
     /// The tab shown per project.
     active: HashMap<usize, usize>,
     /// Hook-log data of tracked Claude Code sessions (optional; empty when tracking is off).
@@ -302,7 +301,6 @@ pub struct Workspace {
     attention_menu: Entity<MenuState>,
     new_menu: Entity<MenuState>,
     new_menu_key: terminals::NewMenuKey,
-    tab_menu: Entity<MenuState>,
     tabs_scroll: ScrollHandle,
     /// Set when the active tab should be scrolled into view on the next frame.
     scroll_tabs: bool,
@@ -381,8 +379,6 @@ impl Workspace {
         });
         let attention_menu = cx.new(|cx| MenuState::new([], cx).width(px(300.)));
         let new_menu = cx.new(|cx| MenuState::new([], cx).width(px(232.)));
-        let tab_menu = cx.new(|cx| MenuState::new([], cx).width(px(200.)));
-        let pane_menu = cx.new(|cx| MenuState::new([], cx).width(px(232.)));
         let mut subs = vec![
             cx.observe(&search, |_, _, cx| cx.notify()),
             cx.subscribe_in(&name_input, window, |this, _, event, window, cx| {
@@ -486,7 +482,6 @@ impl Workspace {
             next_session: 1,
             layouts: HashMap::new(),
             pending_split: None,
-            pane_menu,
             active: HashMap::new(),
             observed: Vec::new(),
             stamps: HashMap::new(),
@@ -494,7 +489,6 @@ impl Workspace {
             attention_menu,
             new_menu,
             new_menu_key: Default::default(),
-            tab_menu,
             tabs_scroll: ScrollHandle::new(),
             scroll_tabs: false,
             switcher,
@@ -556,7 +550,7 @@ impl Workspace {
                             "splitmenu" => {
                                 let (project, session) = (id, t.active_session(id).map(|s| s.id).unwrap_or(0));
                                 t.load_pane_menu_for_demo(project, session, cx);
-                                let menu = t.pane_menu.clone();
+                                let menu = t.terminals.iter().find(|s| s.id == session).unwrap().pane_menu.clone();
                                 window.defer(cx, move |window, cx| {
                                     menu.update(cx, |m, cx| m.open_at(Some(gpui_kit::point(px(560.), px(300.))), window, cx))
                                 });
@@ -2414,7 +2408,7 @@ mod tests {
         let (abc_a, abc_c) = (a, c);
         view.update(cx, |t, cx| t.select_session(p, abc_a, cx));
         view.update(cx, |t, cx| t.load_tab_menu(abc_c, cx));
-        let menu = view.read_with(cx, |t, _| t.tab_menu.clone());
+        let menu = view.read_with(cx, |t, _| t.terminals.iter().find(|s| s.id == abc_c).unwrap().tab_menu.clone());
         cx.update(|w, cx| menu.update(cx, |m, cx| m.open_at(Some(point(px(300.), px(100.))), w, cx)));
         cx.run_until_parked();
         cx.simulate_keystrokes("enter");
@@ -2781,6 +2775,81 @@ mod tests {
         cx.update(|window, _| assert!(focus.is_focused(window), "the terminal has the keyboard again"));
         cx.simulate_keystrokes("e c h o space z - $ ( ( 1 + 1 ) ) enter");
         wait_for(cx, "typing after find", |_| core.text().contains("z-2"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn tab_menu_split_works_from_an_agent_session(cx: &mut TestAppContext) {
+        let (view, cx, p, dir) = split_setup(cx, "tabsplit");
+        let fake = script(&dir, "codex", "exec cat");
+        view.update(cx, |t, _| t.agents.codex = Some(fake.clone()));
+        launch(&view, cx, AgentKind::Codex, p);
+        let codex = view.read_with(cx, |t, _| t.terminals[1].id);
+        view.update(cx, |t, cx| t.select_session(p, codex, cx));
+        view.update(cx, |t, cx| t.load_tab_menu(codex, cx));
+        let menu = view.read_with(cx, |t, _| t.terminals.iter().find(|s| s.id == codex).unwrap().tab_menu.clone());
+        cx.update(|w, cx| menu.update(cx, |m, cx| m.open_at(Some(point(px(300.), px(100.))), w, cx)));
+        cx.run_until_parked();
+        // Rename, Move left, (Move right disabled), Split right
+        cx.simulate_keystrokes("down down down right");
+        // Split right opens a chooser; its first entry is a new shell.
+        cx.simulate_keystrokes("enter");
+        draw(cx);
+        draw(cx);
+        view.read_with(cx, |t, _| {
+            assert_eq!(t.terminals.len(), 3, "a new shell was started");
+            assert!(t.layouts.get(&p).is_some(), "the project is split");
+        });
+        // Choosing an existing session shows it without starting anything.
+        let (shell, codex2) = view.read_with(cx, |t, _| (t.terminals[0].id, t.terminals[1].id));
+        view.update(cx, |t, cx| t.close_pane(cx));
+        view.update(cx, |t, cx| t.select_session(p, codex2, cx));
+        view.update(cx, |t, cx| t.split_with(p, crate::panes::Axis::Row, shell, cx));
+        view.read_with(cx, |t, _| {
+            assert_eq!(t.terminals.len(), 3);
+            assert!(t.layouts.get(&p).unwrap().pane_of(shell).is_some());
+        });
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Real mouse clicks on rows of a tab's menu, with several tabs on screen.
+    #[gpui_kit::test]
+    fn tab_menu_rows_react_to_mouse_clicks_with_several_tabs(cx: &mut TestAppContext) {
+        let (view, cx, p, dir) = split_setup(cx, "tabclick");
+        launch(&view, cx, AgentKind::Shell, p);
+        let second = view.read_with(cx, |t, _| t.terminals[1].id);
+        view.update(cx, |t, cx| t.select_session(p, second, cx));
+        view.update(cx, |t, cx| t.load_tab_menu(second, cx));
+        draw(cx);
+        let menu = view.read_with(cx, |t, _| t.terminals.iter().find(|s| s.id == second).unwrap().tab_menu.clone());
+        cx.update(|w, cx| menu.update(cx, |m, cx| m.open_at(Some(point(px(300.), px(100.))), w, cx)));
+        draw(cx);
+        draw(cx);
+        let rename = menu.read_with(cx, |m, _| m.row_bounds(0, 0));
+        cx.simulate_mouse_move(rename.center(), None, Default::default());
+        draw(cx);
+        cx.simulate_click(rename.center(), Default::default());
+        draw(cx);
+        let renamed = view.read_with(cx, |t, _| matches!(t.modal, Modal::RenameSession(_)));
+        assert!(renamed, "a mouse click on Rename opens its dialog with two tabs open");
+        cx.simulate_keystrokes("escape");
+        view.update(cx, |t, cx| t.load_tab_menu(second, cx));
+        cx.update(|w, cx| menu.update(cx, |m, cx| m.open_at(Some(point(px(300.), px(100.))), w, cx)));
+        draw(cx);
+        draw(cx);
+        let row = menu.read_with(cx, |m, _| m.row_bounds(0, 4));
+        cx.simulate_mouse_move(row.center(), None, Default::default());
+        draw(cx);
+        cx.simulate_click(row.center(), Default::default());
+        draw(cx);
+        let row = menu.read_with(cx, |m, _| m.row_bounds(1, 0));
+        cx.simulate_mouse_move(row.center(), None, Default::default());
+        draw(cx);
+        cx.simulate_click(row.center(), Default::default());
+        draw(cx);
+        draw(cx);
+        let n = view.read_with(cx, |t, _| t.terminals.len());
+        assert_eq!(n, 3, "clicking New shell in the submenu starts a shell");
         std::fs::remove_dir_all(dir).ok();
     }
 }
