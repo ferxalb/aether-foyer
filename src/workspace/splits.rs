@@ -412,13 +412,27 @@ impl Workspace {
         let Some(project) = self.terminals.iter().find(|t| t.id == id).map(|t| t.project) else { return Vec::new() };
         let is_current = self.active_session(project).is_some_and(|t| t.id == id);
         let weak = cx.entity().downgrade();
-        [("t-split-right", "Show to the right", Axis::Row, HugeIcon::PanelRight), ("t-split-down", "Show below", Axis::Column, HugeIcon::Minus)]
+        // The tab you right-click is usually the one on screen: it can't be shown next to
+        // itself, so there the same entries split with a fresh shell instead of being disabled.
+        let labels = if is_current {
+            [("t-split-right", "Split right", Axis::Row, HugeIcon::PanelRight), ("t-split-down", "Split down", Axis::Column, HugeIcon::Minus)]
+        } else {
+            [("t-split-right", "Show to the right", Axis::Row, HugeIcon::PanelRight), ("t-split-down", "Show below", Axis::Column, HugeIcon::Minus)]
+        };
+        labels
             .into_iter()
             .map(|(item, label, axis, icon)| {
                 let weak = weak.clone();
-                MenuItem::new(item, label).icon(icon).disabled(is_current).on_click(
-                    move |_: &_, _: &mut Window, cx: &mut gpui_kit::App| {
-                        weak.update(cx, |t, cx| t.split_with(project, axis, id, cx)).ok();
+                MenuItem::new(item, label).icon(icon).on_click(
+                    move |_: &_, window: &mut Window, cx: &mut gpui_kit::App| {
+                        weak.update(cx, |t, cx| {
+                            if is_current {
+                                t.split_new(axis, window, cx)
+                            } else {
+                                t.split_with(project, axis, id, cx)
+                            }
+                        })
+                        .ok();
                     },
                 )
             })
