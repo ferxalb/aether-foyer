@@ -448,7 +448,11 @@ impl Render for CommandState {
                                         hugeicon(icon)
                                             .size(row_theme.space(4.))
                                             .flex_shrink_0()
-                                            .text_color(crate::icons::icon_color(icon, row_theme.mode, row_theme.colors.muted_foreground)),
+                                            .text_color(crate::icons::icon_color(
+                                                icon,
+                                                row_theme.mode,
+                                                row_theme.colors.muted_foreground,
+                                            )),
                                     ),
                                     (None, None) => row,
                                 })

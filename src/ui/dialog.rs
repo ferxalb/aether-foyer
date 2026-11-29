@@ -7,7 +7,7 @@ use super::{
     theme::{
         UiText, UiTheme,
         locale::{self, DirectionalStyled as _},
-        presence,
+        presence_entrance,
         primitives::{dismiss, surface, text},
     },
 };
@@ -170,7 +170,8 @@ pub fn dialog(
     let scope = modal_focus::ModalFocus::new(id.clone());
     // Kit removes the popup when the handle closes, so only the entrance is
     // animated: a fade with a short rise, as in shadcn's `zoom-in-95`.
-    let entrance = presence((id.clone(), "presence"), open, window, cx).progress;
+    let (sample, travel) = presence_entrance((id.clone(), "presence"), open, window, cx);
+    let entrance = sample.progress;
     let t = UiTheme::read(cx).clone();
     let popup = dismiss::on_escape(scope.trap(div(), true), |window, cx| {
         window.dispatch_action(Box::new(gpui_kit::base::actions::Cancel), cx);
@@ -182,7 +183,7 @@ pub fn dialog(
     // wider sheet overrides that with its own `max_w`.
     .w_full()
     .relative()
-    .top(t.space(2.) * (1. - entrance))
+    .top(t.space(2.) * (1. - entrance) * travel)
     .opacity(entrance)
     .child(scope.boundary(false))
     .child(scope.boundary(true))

@@ -54,7 +54,9 @@ impl Default for Config {
 pub const MAX_COMMANDS: usize = 8;
 
 fn escape(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
+    s.replace('\\', "\\\\")
+        .replace('\t', "\\t")
+        .replace('\n', "\\n")
 }
 
 fn unescape(s: &str) -> String {
@@ -103,7 +105,9 @@ impl Config {
     pub fn parse(text: &str) -> Self {
         let mut config = Self::default();
         for line in text.lines() {
-            let Some((key, value)) = line.split_once('=') else { continue };
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
             let flag = || value == "1";
             match key {
                 "appearance" if matches!(value, "dark" | "light" | "system") => {
@@ -134,8 +138,7 @@ impl Config {
                 }
                 "selected" => config.selected = value.parse().ok(),
                 "window" => {
-                    let parts: Vec<f32> =
-                        value.split(',').filter_map(|p| p.parse().ok()).collect();
+                    let parts: Vec<f32> = value.split(',').filter_map(|p| p.parse().ok()).collect();
                     if parts.len() == 4 && parts.iter().all(|p| p.is_finite()) {
                         config.window = Some([parts[0], parts[1], parts[2], parts[3]]);
                     }
@@ -184,7 +187,10 @@ impl Config {
             out.push_str(&format!("command={}\n", escape(line)));
         }
         for (name, path) in &self.projects {
-            let path = path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+            let path = path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
             out.push_str(&format!("project={}\t{}\n", escape(name), escape(&path)));
         }
         out
@@ -226,8 +232,14 @@ mod tests {
             window: Some([10., 20., 900., 600.]),
         };
         assert_eq!(Config::parse(&config.serialize()), config);
-        let off = Config { remember_commands: false, ..config.clone() };
-        assert!(Config::parse(&off.serialize()).commands.is_empty(), "history is not kept while disabled");
+        let off = Config {
+            remember_commands: false,
+            ..config.clone()
+        };
+        assert!(
+            Config::parse(&off.serialize()).commands.is_empty(),
+            "history is not kept while disabled"
+        );
         let junk = Config::parse("nonsense\nselected=9\nsidebar_width=NaN\nwindow=1,2\n\u{0}=");
         assert_eq!(junk, Config::default());
     }
@@ -236,7 +248,10 @@ mod tests {
     fn save_is_atomic_and_leaves_no_temp_file() {
         let dir = std::env::temp_dir().join(format!("foyer-cfg-{}", std::process::id()));
         let path = dir.join("nested").join("config");
-        let config = Config { selected: None, ..Config::default() };
+        let config = Config {
+            selected: None,
+            ..Config::default()
+        };
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path), config);
         assert!(!path.with_extension("tmp").exists());

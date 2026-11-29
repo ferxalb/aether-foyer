@@ -527,6 +527,31 @@ pub fn presence_with(
         .sample(window, cx)
 }
 
+/// Entrance for modal surfaces: `ease-out` at the theme's `fast` duration.
+/// Returns the sample and how far the surface may travel (1 or 0). Under the
+/// platform's Reduce Motion the fade keeps its timing and the travel drops to 0,
+/// so the dialog is still legible as a state change; `motion.reduced` still snaps.
+#[doc(hidden)]
+pub fn presence_entrance(
+    id: impl Into<ElementId>,
+    present: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (gpui_kit::base::motion::PresenceSample, f32) {
+    let motion = UiTheme::read(cx).motion;
+    let gentle = cx.reduce_motion() && !motion.reduced;
+    let policy = if gentle {
+        gpui_kit::base::motion::Transition::new(motion.fast)
+            .ease(|progress| UiEasing::EaseOut.sample(progress))
+    } else {
+        motion_policy(motion.fast, UiEasing::EaseOut, cx)
+    };
+    let sample = gpui_kit::base::motion::Presence::new(id.into(), present)
+        .transition(policy)
+        .sample(window, cx);
+    (sample, if gentle { 0. } else { 1. })
+}
+
 /// The one place motion honors the theme and platform reduced-motion settings.
 fn motion_policy(
     duration: Duration,

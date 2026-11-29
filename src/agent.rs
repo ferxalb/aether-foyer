@@ -45,7 +45,9 @@ impl AgentKind {
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {
-        [Self::Claude, Self::Codex, Self::Shell, Self::Custom].into_iter().find(|k| k.key() == key)
+        [Self::Claude, Self::Codex, Self::Shell, Self::Custom]
+            .into_iter()
+            .find(|k| k.key() == key)
     }
 }
 
@@ -83,7 +85,14 @@ fn search_dirs() -> Vec<PathBuf> {
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        for rel in [".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin", ".cargo/bin"] {
+        for rel in [
+            ".local/bin",
+            ".claude/local",
+            ".npm-global/bin",
+            ".bun/bin",
+            ".volta/bin",
+            ".cargo/bin",
+        ] {
             dirs.push(home.join(rel));
         }
     }
@@ -97,7 +106,9 @@ pub fn find_in(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
 }
 
 fn is_executable(path: &Path) -> bool {
-    let Ok(meta) = fs::metadata(path) else { return false };
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -126,7 +137,10 @@ pub struct Tracking<'a> {
 /// Foyer's own hooks file is passed with `--settings`; the agent's own settings stay untouched.
 pub fn launch_args(kind: AgentKind, tracking: Option<&Tracking>) -> Vec<String> {
     match (kind, tracking) {
-        (AgentKind::Claude, Some(t)) => vec!["--settings".into(), t.settings_file.to_string_lossy().into_owned()],
+        (AgentKind::Claude, Some(t)) => vec![
+            "--settings".into(),
+            t.settings_file.to_string_lossy().into_owned(),
+        ],
         _ => Vec::new(),
     }
 }
@@ -136,7 +150,10 @@ pub fn launch_env(tracking: Option<&Tracking>) -> Vec<(String, String)> {
     match tracking {
         Some(t) => vec![
             ("AETHER_FOYER_LAUNCH".into(), t.launch_id.into()),
-            ("AETHER_FOYER_DIR".into(), t.base_dir.to_string_lossy().into_owned()),
+            (
+                "AETHER_FOYER_DIR".into(),
+                t.base_dir.to_string_lossy().into_owned(),
+            ),
         ],
         None => Vec::new(),
     }
@@ -210,12 +227,20 @@ pub struct Session {
 }
 
 pub fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 pub fn new_launch_id() -> String {
     static N: AtomicU32 = AtomicU32::new(0);
-    format!("{:x}-{:x}-{:x}", now_ms(), std::process::id(), N.fetch_add(1, Ordering::Relaxed))
+    format!(
+        "{:x}-{:x}-{:x}",
+        now_ms(),
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 fn valid_id(id: &str) -> bool {
@@ -231,7 +256,10 @@ fn log_path(base: &Path, id: &str) -> Option<PathBuf> {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n").replace('\r', "")
+    s.replace('\\', "\\\\")
+        .replace('\t', "\\t")
+        .replace('\n', "\\n")
+        .replace('\r', "")
 }
 
 fn unesc(s: &str) -> String {
@@ -295,8 +323,12 @@ pub fn refresh_tracked(
     stamps.retain(|k, _| ids.contains(&k.as_str()));
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
-        let Some(path) = log_path(base, id) else { continue };
-        let Ok(meta) = fs::metadata(&path) else { continue };
+        let Some(path) = log_path(base, id) else {
+            continue;
+        };
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
         let stamp = (meta.modified().unwrap_or(UNIX_EPOCH), meta.len());
         if stamps.get(*id) == Some(&stamp) {
             if let Some(old) = prev.iter().find(|s| s.launch.id == *id) {
@@ -304,7 +336,10 @@ pub fn refresh_tracked(
                 continue;
             }
         }
-        if let Some(session) = fs::read_to_string(&path).ok().and_then(|t| parse_session(id, &t)) {
+        if let Some(session) = fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| parse_session(id, &t))
+        {
             stamps.insert((*id).to_string(), stamp);
             out.push(session);
         }
@@ -315,7 +350,9 @@ pub fn refresh_tracked(
 /// Newest first. Unreadable or malformed logs are skipped.
 #[cfg(test)]
 pub fn load_sessions(base: &Path) -> Vec<Session> {
-    let Ok(rd) = fs::read_dir(sessions_dir(base)) else { return Vec::new() };
+    let Ok(rd) = fs::read_dir(sessions_dir(base)) else {
+        return Vec::new();
+    };
     let mut out: Vec<Session> = rd
         .filter_map(|e| e.ok())
         .filter_map(|e| {
@@ -330,7 +367,9 @@ pub fn load_sessions(base: &Path) -> Vec<Session> {
 
 /// Removes logs not touched for `max_age`.
 pub fn prune(base: &Path, max_age: Duration) {
-    let Ok(rd) = fs::read_dir(sessions_dir(base)) else { return };
+    let Ok(rd) = fs::read_dir(sessions_dir(base)) else {
+        return;
+    };
     for e in rd.filter_map(|e| e.ok()) {
         let old = e
             .metadata()
@@ -372,7 +411,10 @@ pub fn parse_session(id: &str, text: &str) -> Option<Session> {
                 });
             }
             Some("ev") if f.len() >= 9 => {
-                events.push((f[1].parse().unwrap_or(0), f[2..].iter().map(|s| unesc(s)).collect()));
+                events.push((
+                    f[1].parse().unwrap_or(0),
+                    f[2..].iter().map(|s| unesc(s)).collect(),
+                ));
             }
             _ => {}
         }
@@ -394,7 +436,10 @@ pub fn parse_session(id: &str, text: &str) -> Option<Session> {
             },
         );
     }
-    Some(Session { launch: launch?, observed })
+    Some(Session {
+        launch: launch?,
+        observed,
+    })
 }
 
 fn some(s: &str) -> Option<String> {
@@ -414,11 +459,22 @@ fn fold(o: &mut Observed, e: &Event) {
         "PreToolUse" => (Activity::Tool, some(e.tool)),
         "PermissionRequest" => (
             Activity::NeedsInput,
-            Some(if e.tool.is_empty() { "Permission requested".into() } else { format!("Permission to use {}", e.tool) }),
+            Some(if e.tool.is_empty() {
+                "Permission requested".into()
+            } else {
+                format!("Permission to use {}", e.tool)
+            }),
         ),
         "Notification" => {
             if e.ntype.contains("permission") || e.ntype.contains("elicitation") {
-                (Activity::NeedsInput, Some(if e.message.is_empty() { "Waiting for your response".into() } else { e.message.to_string() }))
+                (
+                    Activity::NeedsInput,
+                    Some(if e.message.is_empty() {
+                        "Waiting for your response".into()
+                    } else {
+                        e.message.to_string()
+                    }),
+                )
             } else if e.ntype.contains("idle") {
                 (Activity::Idle, some(e.message))
             } else {
@@ -502,7 +558,10 @@ fn hook_inner() -> Option<()> {
     let base = PathBuf::from(std::env::var_os("AETHER_FOYER_DIR")?);
     let path = log_path(&base, &id)?;
     let mut input = String::new();
-    std::io::stdin().take(1 << 20).read_to_string(&mut input).ok()?;
+    std::io::stdin()
+        .take(1 << 20)
+        .read_to_string(&mut input)
+        .ok()?;
     let line = event_line(&input, now_ms())?;
     append(&path, &line).ok()
 }
@@ -523,8 +582,16 @@ pub fn event_line(input: &str, ts: u64) -> Option<String> {
     if name.is_empty() {
         return None;
     }
-    let model = if s("model").is_empty() { s("to_model") } else { s("model") };
-    let reason = if s("reason").is_empty() { s("source") } else { s("reason") };
+    let model = if s("model").is_empty() {
+        s("to_model")
+    } else {
+        s("model")
+    };
+    let reason = if s("reason").is_empty() {
+        s("source")
+    } else {
+        s("reason")
+    };
     Some(format!(
         "ev\t{ts}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
         esc(name),
@@ -551,7 +618,11 @@ pub enum Json {
 
 impl Json {
     pub fn parse(text: &str) -> Option<Json> {
-        let mut p = Parser { b: text.as_bytes(), i: 0, depth: 0 };
+        let mut p = Parser {
+            b: text.as_bytes(),
+            i: 0,
+            depth: 0,
+        };
         let v = p.value()?;
         p.ws();
         (p.i == p.b.len()).then_some(v)
@@ -636,10 +707,18 @@ impl Parser<'_> {
             b'n' => self.lit("null", Json::Null),
             _ => {
                 let start = self.i;
-                while self.b.get(self.i).is_some_and(|c| matches!(c, b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')) {
+                while self
+                    .b
+                    .get(self.i)
+                    .is_some_and(|c| matches!(c, b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9'))
+                {
                     self.i += 1;
                 }
-                std::str::from_utf8(&self.b[start..self.i]).ok()?.parse().ok().map(Json::Num)
+                std::str::from_utf8(&self.b[start..self.i])
+                    .ok()?
+                    .parse()
+                    .ok()
+                    .map(Json::Num)
             }
         }
     }
@@ -674,10 +753,14 @@ impl Parser<'_> {
                         b'f' => '\u{c}',
                         b'u' => {
                             let mut cp = self.hex4()?;
-                            if (0xD800..0xDC00).contains(&cp) && self.b[self.i..].starts_with(b"\\u") {
+                            if (0xD800..0xDC00).contains(&cp)
+                                && self.b[self.i..].starts_with(b"\\u")
+                            {
                                 self.i += 2;
                                 let lo = self.hex4()?;
-                                cp = 0x10000 + ((cp - 0xD800) << 10) + (lo.wrapping_sub(0xDC00) & 0x3FF);
+                                cp = 0x10000
+                                    + ((cp - 0xD800) << 10)
+                                    + (lo.wrapping_sub(0xDC00) & 0x3FF);
                             }
                             char::from_u32(cp).unwrap_or('\u{FFFD}')
                         }
@@ -705,7 +788,9 @@ mod tests {
 
     #[test]
     fn json_reads_nested_payloads_and_rejects_garbage() {
-        let j = Json::parse(r#"{"a":"x\ty\u00e9\ud83d\ude00","n":{"k":[1,2.5,null,true]},"m":"q\"z"}"#).unwrap();
+        let j =
+            Json::parse(r#"{"a":"x\ty\u00e9\ud83d\ude00","n":{"k":[1,2.5,null,true]},"m":"q\"z"}"#)
+                .unwrap();
         assert_eq!(j.get("a").and_then(Json::as_str), Some("x\tyé😀"));
         assert_eq!(j.get("m").and_then(Json::as_str), Some("q\"z"));
         assert!(j.get("n").is_some());
@@ -719,26 +804,43 @@ mod tests {
     fn generated_hook_settings_are_valid_and_only_register_command_hooks() {
         let text = hooks_settings(Path::new("/Apps/it's/foyer"));
         let j = Json::parse(&text).expect("valid json");
-        let Json::Obj(events) = j.get("hooks").unwrap() else { panic!() };
+        let Json::Obj(events) = j.get("hooks").unwrap() else {
+            panic!()
+        };
         assert_eq!(events.len(), EVENTS.len());
-        let Json::Arr(groups) = &events[0].1 else { panic!() };
+        let Json::Arr(groups) = &events[0].1 else {
+            panic!()
+        };
         let h = groups[0].get("hooks").unwrap();
         let Json::Arr(h) = h else { panic!() };
         assert_eq!(h[0].get("type").and_then(Json::as_str), Some("command"));
-        assert_eq!(h[0].get("command").and_then(Json::as_str), Some("'/Apps/it'\\''s/foyer' --hook"));
+        assert_eq!(
+            h[0].get("command").and_then(Json::as_str),
+            Some("'/Apps/it'\\''s/foyer' --hook")
+        );
         assert_eq!(h[0].get("async"), Some(&Json::Bool(true)));
         assert!(!text.contains("permissionDecision") && !text.contains("bypass"));
     }
 
     #[test]
     fn only_tracked_claude_gets_settings_and_env() {
-        let t = Tracking { launch_id: "a-1", base_dir: Path::new("/cfg dir"), settings_file: Path::new("/cfg dir/h.json") };
-        assert_eq!(launch_args(AgentKind::Claude, Some(&t)), ["--settings", "/cfg dir/h.json"]);
+        let t = Tracking {
+            launch_id: "a-1",
+            base_dir: Path::new("/cfg dir"),
+            settings_file: Path::new("/cfg dir/h.json"),
+        };
+        assert_eq!(
+            launch_args(AgentKind::Claude, Some(&t)),
+            ["--settings", "/cfg dir/h.json"]
+        );
         assert!(launch_args(AgentKind::Claude, None).is_empty());
         assert!(launch_args(AgentKind::Codex, Some(&t)).is_empty());
         assert!(launch_args(AgentKind::Shell, None).is_empty());
         let env = launch_env(Some(&t));
-        assert_eq!(env[0], ("AETHER_FOYER_LAUNCH".to_string(), "a-1".to_string()));
+        assert_eq!(
+            env[0],
+            ("AETHER_FOYER_LAUNCH".to_string(), "a-1".to_string())
+        );
         assert_eq!(env[1].1, "/cfg dir");
         assert!(launch_env(None).is_empty());
     }
@@ -763,15 +865,33 @@ mod tests {
     #[test]
     fn hook_events_fold_into_observed_state() {
         let base = tmp("fold");
-        let launch = Launch { id: "L1".into(), kind: AgentKind::Claude, project: "/p/x\ty".into(), tracked: true, started_ms: 1000 };
+        let launch = Launch {
+            id: "L1".into(),
+            kind: AgentKind::Claude,
+            project: "/p/x\ty".into(),
+            tracked: true,
+            started_ms: 1000,
+        };
         write_launch(&base, &launch).unwrap();
         let log = log_path(&base, "L1").unwrap();
         let ev = |ts: u64, json: &str| append(&log, &event_line(json, ts).unwrap()).unwrap();
         // Written out of order on purpose: timestamps decide.
-        ev(1100, r#"{"hook_event_name":"UserPromptSubmit","session_id":"s1","prompt":"SECRET PROMPT"}"#);
-        ev(1000, r#"{"hook_event_name":"SessionStart","session_id":"s1","model":"claude-opus-5-5","source":"startup"}"#);
-        ev(1200, r#"{"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Bash","tool_input":{"command":"rm -rf x"}}"#);
-        ev(1300, r#"{"hook_event_name":"PermissionRequest","session_id":"s1","tool_name":"Bash"}"#);
+        ev(
+            1100,
+            r#"{"hook_event_name":"UserPromptSubmit","session_id":"s1","prompt":"SECRET PROMPT"}"#,
+        );
+        ev(
+            1000,
+            r#"{"hook_event_name":"SessionStart","session_id":"s1","model":"claude-opus-5-5","source":"startup"}"#,
+        );
+        ev(
+            1200,
+            r#"{"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Bash","tool_input":{"command":"rm -rf x"}}"#,
+        );
+        ev(
+            1300,
+            r#"{"hook_event_name":"PermissionRequest","session_id":"s1","tool_name":"Bash"}"#,
+        );
 
         let s = &load_sessions(&base)[0];
         assert_eq!(s.launch, launch);
@@ -781,12 +901,24 @@ mod tests {
         assert_eq!(s.observed.detail.as_deref(), Some("Permission to use Bash"));
         assert_eq!(s.observed.last_ms, Some(1300));
         let raw = fs::read_to_string(&log).unwrap();
-        assert!(!raw.contains("SECRET") && !raw.contains("rm -rf"), "prompts and tool input are not stored");
+        assert!(
+            !raw.contains("SECRET") && !raw.contains("rm -rf"),
+            "prompts and tool input are not stored"
+        );
 
-        ev(1400, r#"{"hook_event_name":"PostToolUse","session_id":"s1","tool_name":"Bash"}"#);
-        ev(1500, r#"{"hook_event_name":"Notification","notification_type":"idle_prompt","message":"Claude is waiting for your input"}"#);
+        ev(
+            1400,
+            r#"{"hook_event_name":"PostToolUse","session_id":"s1","tool_name":"Bash"}"#,
+        );
+        ev(
+            1500,
+            r#"{"hook_event_name":"Notification","notification_type":"idle_prompt","message":"Claude is waiting for your input"}"#,
+        );
         let s = &load_sessions(&base)[0];
-        assert_eq!((s.observed.activity, s.observed.detail.as_deref()), (Activity::Idle, Some("Claude is waiting for your input")));
+        assert_eq!(
+            (s.observed.activity, s.observed.detail.as_deref()),
+            (Activity::Idle, Some("Claude is waiting for your input"))
+        );
         ev(1600, r#"{"hook_event_name":"SessionEnd","reason":"other"}"#);
         let s = &load_sessions(&base)[0];
         assert_eq!(s.observed.activity, Activity::Ended);
@@ -801,8 +933,15 @@ mod tests {
         let mut tampered = first.clone();
         tampered[0].observed.model = Some("cached".into());
         let again = refresh_tracked(&base, &["L1"], &tampered, &mut stamps);
-        assert_eq!(again[0].observed.model.as_deref(), Some("cached"), "unchanged log is served from the cache");
-        ev(1700, r#"{"hook_event_name":"SessionStart","model":"claude-new"}"#);
+        assert_eq!(
+            again[0].observed.model.as_deref(),
+            Some("cached"),
+            "unchanged log is served from the cache"
+        );
+        ev(
+            1700,
+            r#"{"hook_event_name":"SessionStart","model":"claude-new"}"#,
+        );
         let changed = refresh_tracked(&base, &["L1"], &tampered, &mut stamps);
         assert_eq!(changed[0].observed.model.as_deref(), Some("claude-new"));
         assert!(refresh_tracked(&base, &[], &changed, &mut stamps).is_empty() && stamps.is_empty());

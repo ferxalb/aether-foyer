@@ -54,12 +54,18 @@ pub enum HugeIcon {
 }
 pub fn hugeicon(icon: HugeIcon) -> Svg {
     svg().path(match icon {
-        HugeIcon::Anthropic | HugeIcon::Claude | HugeIcon::ClaudeCode | HugeIcon::Codex => format!("icons/brands/{icon:?}.svg"),
+        HugeIcon::Anthropic | HugeIcon::Claude | HugeIcon::ClaudeCode | HugeIcon::Codex => {
+            format!("icons/brands/{icon:?}.svg")
+        }
         _ => format!("icons/hugeicons/{icon:?}.svg"),
     })
 }
 /// Brand colors use the active theme because GPUI renders SVGs as tinted masks.
-pub fn icon_color(icon: HugeIcon, mode: crate::ui::theme::ThemeMode, fallback: gpui_kit::Rgba) -> gpui_kit::Rgba {
+pub fn icon_color(
+    icon: HugeIcon,
+    mode: crate::ui::theme::ThemeMode,
+    fallback: gpui_kit::Rgba,
+) -> gpui_kit::Rgba {
     match icon {
         HugeIcon::Claude | HugeIcon::ClaudeCode => gpui_kit::rgb(0xd97757),
         HugeIcon::Codex => match mode {

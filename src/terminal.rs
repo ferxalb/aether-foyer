@@ -143,7 +143,12 @@ impl Core {
     pub fn spawn(spec: &SpawnSpec) -> Result<(Arc<Core>, Receiver<Msg>), String> {
         let (cols, rows) = (spec.cols.max(2), spec.rows.max(1));
         let pair = native_pty_system()
-            .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+            .openpty(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
             .map_err(|e| format!("could not open a terminal device: {e}"))?;
 
         let mut cmd = CommandBuilder::new(&spec.program);
@@ -170,15 +175,25 @@ impl Core {
         let killer = child.clone_killer();
         let pid = child.process_id();
         let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let writer: SharedWriter =
-            Arc::new(Mutex::new(pair.master.take_writer().map_err(|e| e.to_string())?));
+        let writer: SharedWriter = Arc::new(Mutex::new(
+            pair.master.take_writer().map_err(|e| e.to_string())?,
+        ));
 
         let (tx, rx) = async_channel::unbounded();
-        let proxy = Proxy { tx: tx.clone(), writer: writer.clone() };
-        let config = TermConfig { scrolling_history: SCROLLBACK, ..TermConfig::default() };
+        let proxy = Proxy {
+            tx: tx.clone(),
+            writer: writer.clone(),
+        };
+        let config = TermConfig {
+            scrolling_history: SCROLLBACK,
+            ..TermConfig::default()
+        };
         let term = Arc::new(Mutex::new(Term::new(
             config,
-            &Size { cols: cols as usize, rows: rows as usize },
+            &Size {
+                cols: cols as usize,
+                rows: rows as usize,
+            },
             proxy,
         )));
         let dirty = Arc::new(AtomicBool::new(false));
@@ -258,7 +273,12 @@ impl Core {
                 pixel_height: rows.saturating_mul(cell_h),
             })
             .ok();
-        self.with_term(|t| t.resize(Size { cols: cols as usize, rows: rows as usize }));
+        self.with_term(|t| {
+            t.resize(Size {
+                cols: cols as usize,
+                rows: rows as usize,
+            })
+        });
     }
 
     /// Asks the process to hang up (SIGHUP). Idempotent.
@@ -271,12 +291,21 @@ impl Core {
     /// Finds `query` in scrollback and on screen, oldest first. Lower-case queries ignore case;
     /// a query with a capital letter is exact. Matches never span a wrapped line.
     pub fn search(&self, query: &str) -> Vec<Match> {
-        use alacritty_terminal::{index::{Column, Line}, term::cell::Flags};
+        use alacritty_terminal::{
+            index::{Column, Line},
+            term::cell::Flags,
+        };
         if query.is_empty() {
             return Vec::new();
         }
         let exact = query.chars().any(char::is_uppercase);
-        let fold = |c: char| if exact { c } else { c.to_lowercase().next().unwrap_or(c) };
+        let fold = |c: char| {
+            if exact {
+                c
+            } else {
+                c.to_lowercase().next().unwrap_or(c)
+            }
+        };
         let needle: Vec<char> = query.chars().map(fold).collect();
         self.with_term(|t| {
             let mut out = Vec::new();
@@ -288,12 +317,22 @@ impl Core {
                 let row = &t.grid()[Line(line)];
                 for col in 0..columns {
                     let cell = &row[Column(col)];
-                    if cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                    if cell
+                        .flags
+                        .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+                    {
                         continue;
                     }
                     let c = if cell.c == '\0' { ' ' } else { cell.c };
                     chars.push(fold(c));
-                    at.push((col, if cell.flags.contains(Flags::WIDE_CHAR) { 2 } else { 1 }));
+                    at.push((
+                        col,
+                        if cell.flags.contains(Flags::WIDE_CHAR) {
+                            2
+                        } else {
+                            1
+                        },
+                    ));
                 }
                 if chars.len() < needle.len() {
                     continue;
@@ -303,7 +342,11 @@ impl Core {
                     if chars[i..i + needle.len()] == needle[..] {
                         let (start, _) = at[i];
                         let (last, width) = at[i + needle.len() - 1];
-                        out.push(Match { line, col: start, cells: last + width - start });
+                        out.push(Match {
+                            line,
+                            col: start,
+                            cells: last + width - start,
+                        });
                         if out.len() >= MAX_MATCHES {
                             return out;
                         }
@@ -351,7 +394,12 @@ impl Drop for Core {
     }
 }
 
-fn read_loop(mut reader: Box<dyn Read + Send>, term: Arc<Mutex<Term<Proxy>>>, tx: Sender<Msg>, dirty: Arc<AtomicBool>) {
+fn read_loop(
+    mut reader: Box<dyn Read + Send>,
+    term: Arc<Mutex<Term<Proxy>>>,
+    tx: Sender<Msg>,
+    dirty: Arc<AtomicBool>,
+) {
     let mut parser: Processor = Processor::new();
     let mut buf = vec![0u8; 64 * 1024];
     loop {
@@ -377,7 +425,13 @@ pub fn default_shell() -> PathBuf {
     std::env::var_os("SHELL")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute() && p.exists())
-        .unwrap_or_else(|| PathBuf::from(if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/sh" }))
+        .unwrap_or_else(|| {
+            PathBuf::from(if cfg!(target_os = "macos") {
+                "/bin/zsh"
+            } else {
+                "/bin/sh"
+            })
+        })
 }
 
 fn posix_like(shell: &Path) -> bool {
@@ -400,8 +454,10 @@ pub fn agent_command(shell: &Path, exe: &Path, args: &[String]) -> (PathBuf, Vec
     if !posix_like(shell) {
         return (exe.to_path_buf(), args.to_vec());
     }
-    let mut a: Vec<String> =
-        ["-l", "-i", "-c", r#"exec "$0" "$@""#].into_iter().map(String::from).collect();
+    let mut a: Vec<String> = ["-l", "-i", "-c", r#"exec "$0" "$@""#]
+        .into_iter()
+        .map(String::from)
+        .collect();
     a.push(exe.to_string_lossy().into_owned());
     a.extend(args.iter().cloned());
     (shell.to_path_buf(), a)
@@ -410,7 +466,10 @@ pub fn agent_command(shell: &Path, exe: &Path, args: &[String]) -> (PathBuf, Vec
 /// Program and arguments to run a user-written command line through the login shell. The
 /// line is the shell's to interpret (pipes, `&&`, quoting); nothing is rewritten or added.
 pub fn custom_command(shell: &Path, line: &str) -> (PathBuf, Vec<String>) {
-    let args = ["-l", "-i", "-c", line].into_iter().map(String::from).collect();
+    let args = ["-l", "-i", "-c", line]
+        .into_iter()
+        .map(String::from)
+        .collect();
     (shell.to_path_buf(), args)
 }
 
@@ -433,14 +492,21 @@ mod tests {
     fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
         let start = Instant::now();
         while !f() {
-            assert!(start.elapsed() < Duration::from_secs(10), "timed out waiting for {what}");
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "timed out waiting for {what}"
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
     }
 
     #[test]
     fn output_reaches_the_grid_and_exit_status_is_reported() {
-        let (core, rx) = Core::spawn(&spec("/bin/sh", &["-c", "printf 'foyer-%s\\r\\n' ok; exit 7"])).unwrap();
+        let (core, rx) = Core::spawn(&spec(
+            "/bin/sh",
+            &["-c", "printf 'foyer-%s\\r\\n' ok; exit 7"],
+        ))
+        .unwrap();
         wait_until("exit", || core.exit().is_some());
         assert_eq!(core.exit(), Some(Exit { code: 7 }));
         wait_until("output", || core.text().contains("foyer-ok"));
@@ -467,7 +533,14 @@ mod tests {
     #[test]
     fn terminal_queries_are_answered_and_titles_are_reported() {
         // Device status report: the engine must answer on the PTY; `od` shows the bytes it received.
-        let (core, rx) = Core::spawn(&spec("/bin/sh", &["-c", "stty -icanon -echo; printf '\\033]2;my-title\\007\\033[6n'; head -c 6 | od -c"])).unwrap();
+        let (core, rx) = Core::spawn(&spec(
+            "/bin/sh",
+            &[
+                "-c",
+                "stty -icanon -echo; printf '\\033]2;my-title\\007\\033[6n'; head -c 6 | od -c",
+            ],
+        ))
+        .unwrap();
         wait_until("title", || {
             let mut found = false;
             while let Ok(m) = rx.try_recv() {
@@ -481,18 +554,32 @@ mod tests {
 
     #[test]
     fn wakeups_are_coalesced_until_the_view_paints() {
-        let (core, rx) = Core::spawn(&spec("/bin/sh", &["-c", "for i in 1 2 3 4 5; do echo line$i; sleep 0.05; done"])).unwrap();
+        let (core, rx) = Core::spawn(&spec(
+            "/bin/sh",
+            &["-c", "for i in 1 2 3 4 5; do echo line$i; sleep 0.05; done"],
+        ))
+        .unwrap();
         wait_until("exit", || core.exit().is_some());
         wait_until("output", || core.text().contains("line5"));
-        let wakeups = std::iter::from_fn(|| rx.try_recv().ok()).filter(|m| matches!(m, Msg::Wakeup)).count();
-        assert_eq!(wakeups, 1, "no repaint happened, so only the first wakeup is sent");
+        let wakeups = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter(|m| matches!(m, Msg::Wakeup))
+            .count();
+        assert_eq!(
+            wakeups, 1,
+            "no repaint happened, so only the first wakeup is sent"
+        );
         core.take_dirty();
     }
 
     #[test]
     fn search_covers_scrollback_with_smart_case_and_reveals_old_lines() {
         let script = "for i in $(seq 1 80); do echo \"row $i Needle\"; done; echo done-marker";
-        let (core, _rx) = Core::spawn(&SpawnSpec { rows: 10, cols: 40, ..spec("/bin/sh", &["-c", script]) }).unwrap();
+        let (core, _rx) = Core::spawn(&SpawnSpec {
+            rows: 10,
+            cols: 40,
+            ..spec("/bin/sh", &["-c", script])
+        })
+        .unwrap();
         wait_until("output", || core.text().contains("done-marker"));
         assert_eq!(core.search("needle").len(), 80, "lower case ignores case");
         assert_eq!(core.search("Needle").len(), 80);
@@ -514,7 +601,11 @@ mod tests {
         drop(core);
         wait_until("process to exit", || {
             // `kill -0` fails once the process is gone and reaped.
-            !std::process::Command::new("kill").args(["-0", &pid.to_string()]).status().unwrap().success()
+            !std::process::Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .status()
+                .unwrap()
+                .success()
         });
         while rx.try_recv().is_ok() {}
     }
@@ -526,9 +617,24 @@ mod tests {
 
     #[test]
     fn agents_exec_through_a_login_shell_but_stay_unmodified() {
-        let (p, a) = agent_command(Path::new("/bin/zsh"), Path::new("/x/claude"), &["--settings".into(), "f".into()]);
+        let (p, a) = agent_command(
+            Path::new("/bin/zsh"),
+            Path::new("/x/claude"),
+            &["--settings".into(), "f".into()],
+        );
         assert_eq!(p, Path::new("/bin/zsh"));
-        assert_eq!(a, ["-l", "-i", "-c", r#"exec "$0" "$@""#, "/x/claude", "--settings", "f"]);
+        assert_eq!(
+            a,
+            [
+                "-l",
+                "-i",
+                "-c",
+                r#"exec "$0" "$@""#,
+                "/x/claude",
+                "--settings",
+                "f"
+            ]
+        );
         let (p, a) = agent_command(Path::new("/usr/bin/fish"), Path::new("/x/codex"), &[]);
         assert_eq!((p.as_path(), a.len()), (Path::new("/x/codex"), 0));
         assert_eq!(shell_command(Path::new("/bin/zsh")).1, ["-l"]);
@@ -536,8 +642,17 @@ mod tests {
 
     #[test]
     fn the_exec_wrapper_passes_arguments_with_spaces_through() {
-        let (p, a) = agent_command(Path::new("/bin/sh"), Path::new("/bin/echo"), &["a b".into(), "$HOME".into()]);
-        let (core, _rx) = Core::spawn(&SpawnSpec { program: p, args: a, ..spec("", &[]) }).unwrap();
+        let (p, a) = agent_command(
+            Path::new("/bin/sh"),
+            Path::new("/bin/echo"),
+            &["a b".into(), "$HOME".into()],
+        );
+        let (core, _rx) = Core::spawn(&SpawnSpec {
+            program: p,
+            args: a,
+            ..spec("", &[])
+        })
+        .unwrap();
         wait_until("exit", || core.exit().is_some());
         wait_until("echo", || core.text().contains("a b $HOME"));
     }

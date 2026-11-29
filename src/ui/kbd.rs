@@ -205,7 +205,12 @@ fn key_parts(keys: &str, size: gpui_kit::Pixels, color: gpui_kit::Hsla) -> Vec<A
             if !text.is_empty() {
                 parts.push(std::mem::take(&mut text).into_any_element());
             }
-            parts.push(hugeicon(icon).size(size).text_color(color).into_any_element());
+            parts.push(
+                hugeicon(icon)
+                    .size(size)
+                    .text_color(color)
+                    .into_any_element(),
+            );
         } else if symbol == '⎋' {
             text.push_str("Esc");
         } else {

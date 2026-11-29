@@ -641,12 +641,11 @@ impl Render for MenuState {
                                 .items_center()
                                 .child(slot(window, cx)),
                         ),
-                        (None, Some(icon)) => b.child(
-                            hugeicon(icon)
-                                .flex_shrink_0()
-                                .size(t.space(4.))
-                                .text_color(crate::icons::icon_color(icon, t.mode, t.colors.muted_foreground)),
-                        ),
+                        (None, Some(icon)) => {
+                            b.child(hugeicon(icon).flex_shrink_0().size(t.space(4.)).text_color(
+                                crate::icons::icon_color(icon, t.mode, t.colors.muted_foreground),
+                            ))
+                        }
                         (None, None) => b,
                     })
                     .child(

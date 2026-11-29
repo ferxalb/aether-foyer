@@ -192,11 +192,7 @@ pub mod disabled {
     }
     /// Keeps unavailable content in the layout without applying group opacity.
     pub fn dim<T: Styled>(element: T, dimmed: bool) -> T {
-        if dimmed {
-            element
-        } else {
-            element
-        }
+        if dimmed { element } else { element }
     }
 }
 

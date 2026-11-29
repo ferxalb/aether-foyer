@@ -12,11 +12,12 @@ use alacritty_terminal::{
     vte::ansi::{Color as AnsiColor, CursorShape, NamedColor, Rgb},
 };
 use gpui_kit::{
-    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollEvent, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StrikethroughStyle, Subscription, Task, TextAlign,
-    TextRun, UnderlineStyle, Window, actions, canvas, div, fill, font, point, px, size,
+    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render,
+    ScrollEvent, SharedString, StatefulInteractiveElement as _, StrikethroughStyle, Styled as _,
+    Subscription, Task, TextAlign, TextRun, UnderlineStyle, Window, actions, canvas, div, fill,
+    font, point, px, size,
 };
 
 use crate::icons::{HugeIcon, hugeicon};
@@ -68,13 +69,22 @@ pub fn key_bytes(ks: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
         }
     };
     let tilde = |n: u8| -> Vec<u8> {
-        if md > 1 { format!("\x1b[{n};{md}~") } else { format!("\x1b[{n}~") }.into_bytes()
+        if md > 1 {
+            format!("\x1b[{n};{md}~")
+        } else {
+            format!("\x1b[{n}~")
+        }
+        .into_bytes()
     };
     let key = ks.key.as_str();
     match key {
         "enter" => return esc(b"\r".to_vec()),
         "tab" => {
-            return if m.shift { Some(b"\x1b[Z".to_vec()) } else { esc(b"\t".to_vec()) };
+            return if m.shift {
+                Some(b"\x1b[Z".to_vec())
+            } else {
+                esc(b"\t".to_vec())
+            };
         }
         "escape" => return esc(vec![0x1b]),
         "backspace" => return esc(vec![if m.control { 0x08 } else { 0x7f }]),
@@ -109,7 +119,9 @@ pub fn key_bytes(ks: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
         _ => {}
     }
     let mut chars = key.chars();
-    let (Some(c), None) = (chars.next(), chars.next()) else { return None };
+    let (Some(c), None) = (chars.next(), chars.next()) else {
+        return None;
+    };
     if m.control {
         let byte = match c {
             'a'..='z' => c as u8 - b'a' + 1,
@@ -127,10 +139,17 @@ pub fn key_bytes(ks: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
     }
     if m.alt {
         // Option acts as Meta (ESC prefix), which is what readline and TUIs expect.
-        let base = if m.shift { c.to_uppercase().next().unwrap_or(c) } else { c };
+        let base = if m.shift {
+            c.to_uppercase().next().unwrap_or(c)
+        } else {
+            c
+        };
         return esc(base.to_string().into_bytes());
     }
-    ks.key_char.as_ref().filter(|s| !s.is_empty() && !s.chars().any(char::is_control)).map(|s| s.clone().into_bytes())
+    ks.key_char
+        .as_ref()
+        .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
+        .map(|s| s.clone().into_bytes())
 }
 
 /// Wraps pasted text the way the running program asked for.
@@ -148,7 +167,13 @@ pub fn paste_bytes(text: &str, mode: TermMode) -> Vec<u8> {
 }
 
 /// An xterm mouse report (SGR when the program enabled it, else the legacy encoding).
-pub fn mouse_report(button: u8, col: usize, row: usize, release: bool, mode: TermMode) -> Option<Vec<u8>> {
+pub fn mouse_report(
+    button: u8,
+    col: usize,
+    row: usize,
+    release: bool,
+    mode: TermMode,
+) -> Option<Vec<u8>> {
     if mode.contains(TermMode::SGR_MOUSE) {
         let end = if release { 'm' } else { 'M' };
         Some(format!("\x1b[<{button};{};{}{end}", col + 1, row + 1).into_bytes())
@@ -182,16 +207,40 @@ const fn rgb(r: u8, g: u8, b: u8) -> Rgb {
 }
 
 const ANSI_DARK: [Rgb; 16] = [
-    rgb(0x1f, 0x1f, 0x23), rgb(0xf2, 0x5f, 0x5c), rgb(0x5f, 0xd3, 0x8d), rgb(0xe9, 0xc4, 0x6a),
-    rgb(0x6c, 0xa4, 0xf8), rgb(0xc0, 0x8b, 0xf0), rgb(0x5f, 0xd1, 0xd1), rgb(0xd4, 0xd4, 0xd8),
-    rgb(0x6b, 0x6b, 0x75), rgb(0xff, 0x7b, 0x78), rgb(0x7e, 0xe8, 0xa8), rgb(0xf5, 0xd8, 0x8a),
-    rgb(0x8f, 0xbc, 0xff), rgb(0xd4, 0xa8, 0xff), rgb(0x84, 0xe6, 0xe6), rgb(0xfa, 0xfa, 0xfa),
+    rgb(0x1f, 0x1f, 0x23),
+    rgb(0xf2, 0x5f, 0x5c),
+    rgb(0x5f, 0xd3, 0x8d),
+    rgb(0xe9, 0xc4, 0x6a),
+    rgb(0x6c, 0xa4, 0xf8),
+    rgb(0xc0, 0x8b, 0xf0),
+    rgb(0x5f, 0xd1, 0xd1),
+    rgb(0xd4, 0xd4, 0xd8),
+    rgb(0x6b, 0x6b, 0x75),
+    rgb(0xff, 0x7b, 0x78),
+    rgb(0x7e, 0xe8, 0xa8),
+    rgb(0xf5, 0xd8, 0x8a),
+    rgb(0x8f, 0xbc, 0xff),
+    rgb(0xd4, 0xa8, 0xff),
+    rgb(0x84, 0xe6, 0xe6),
+    rgb(0xfa, 0xfa, 0xfa),
 ];
 const ANSI_LIGHT: [Rgb; 16] = [
-    rgb(0x24, 0x24, 0x2a), rgb(0xc4, 0x2b, 0x2b), rgb(0x1f, 0x8a, 0x4c), rgb(0x9a, 0x6b, 0x00),
-    rgb(0x1f, 0x5f, 0xd1), rgb(0x8a, 0x3f, 0xc7), rgb(0x0e, 0x7f, 0x8a), rgb(0x8a, 0x8a, 0x94),
-    rgb(0x55, 0x55, 0x5f), rgb(0xd9, 0x3c, 0x3c), rgb(0x23, 0xa0, 0x5a), rgb(0xb0, 0x7d, 0x00),
-    rgb(0x2f, 0x72, 0xe6), rgb(0xa0, 0x55, 0xdd), rgb(0x16, 0x95, 0xa1), rgb(0x3a, 0x3a, 0x42),
+    rgb(0x24, 0x24, 0x2a),
+    rgb(0xc4, 0x2b, 0x2b),
+    rgb(0x1f, 0x8a, 0x4c),
+    rgb(0x9a, 0x6b, 0x00),
+    rgb(0x1f, 0x5f, 0xd1),
+    rgb(0x8a, 0x3f, 0xc7),
+    rgb(0x0e, 0x7f, 0x8a),
+    rgb(0x8a, 0x8a, 0x94),
+    rgb(0x55, 0x55, 0x5f),
+    rgb(0xd9, 0x3c, 0x3c),
+    rgb(0x23, 0xa0, 0x5a),
+    rgb(0xb0, 0x7d, 0x00),
+    rgb(0x2f, 0x72, 0xe6),
+    rgb(0xa0, 0x55, 0xdd),
+    rgb(0x16, 0x95, 0xa1),
+    rgb(0x3a, 0x3a, 0x42),
 ];
 
 fn hsla(c: Rgb) -> Hsla {
@@ -221,7 +270,12 @@ impl Palette {
     }
 
     /// Resolves a VT color. `overrides` are colors the program changed at runtime (OSC 4/10/11).
-    pub fn resolve(&self, color: AnsiColor, overrides: &alacritty_terminal::term::color::Colors, bold: bool) -> Hsla {
+    pub fn resolve(
+        &self,
+        color: AnsiColor,
+        overrides: &alacritty_terminal::term::color::Colors,
+        bold: bool,
+    ) -> Hsla {
         match color {
             AnsiColor::Spec(rgb) => hsla(rgb),
             AnsiColor::Indexed(i) => self.indexed(i as usize, overrides, bold),
@@ -229,7 +283,9 @@ impl Palette {
                 NamedColor::Foreground | NamedColor::BrightForeground => {
                     overrides[256].map(hsla).unwrap_or(self.fg)
                 }
-                NamedColor::DimForeground => overrides[256].map(hsla).unwrap_or(self.fg).opacity(0.7),
+                NamedColor::DimForeground => {
+                    overrides[256].map(hsla).unwrap_or(self.fg).opacity(0.7)
+                }
                 NamedColor::Background => overrides[257].map(hsla).unwrap_or(self.bg),
                 NamedColor::Cursor => overrides[258].map(hsla).unwrap_or(self.cursor),
                 n => {
@@ -245,7 +301,12 @@ impl Palette {
         }
     }
 
-    fn indexed(&self, i: usize, overrides: &alacritty_terminal::term::color::Colors, bold: bool) -> Hsla {
+    fn indexed(
+        &self,
+        i: usize,
+        overrides: &alacritty_terminal::term::color::Colors,
+        bold: bool,
+    ) -> Hsla {
         // Bold text in the eight base colors uses the bright variant, as classic terminals do.
         let i = if bold && i < 8 { i + 8 } else { i };
         if let Some(c) = overrides[i] {
@@ -366,7 +427,9 @@ impl TerminalView {
                                 cx.emit(TerminalEvent::Changed);
                             }
                             Msg::Bell => {}
-                            Msg::ClipboardStore(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                            Msg::ClipboardStore(text) => {
+                                cx.write_to_clipboard(ClipboardItem::new_string(text))
+                            }
                             Msg::ColorRequest(i, format) => {
                                 if let Some(p) = reply_palette.take() {
                                     core.write(format(p.query(i)).as_bytes());
@@ -442,19 +505,39 @@ impl TerminalView {
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.find.is_none() {
             let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in scrollback"));
-            let subs = vec![cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
-                InputEvent::Change => this.refind(true, cx),
-                InputEvent::PressEnter { shift, .. } => this.find_step(if *shift { -1 } else { 1 }, cx),
-                _ => {}
-            })];
-            self.find = Some(FindState { input, query: String::new(), matches: Rc::default(), current: None, _subs: subs });
-            if let Some(text) = self.core.with_term(|t| t.selection_to_string()).filter(|t| !t.is_empty() && !t.contains('\n')) {
-                self.find.as_ref().unwrap().input.update(cx, |i, cx| i.set_value(text, window, cx));
+            let subs = vec![
+                cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
+                    InputEvent::Change => this.refind(true, cx),
+                    InputEvent::PressEnter { shift, .. } => {
+                        this.find_step(if *shift { -1 } else { 1 }, cx)
+                    }
+                    _ => {}
+                }),
+            ];
+            self.find = Some(FindState {
+                input,
+                query: String::new(),
+                matches: Rc::default(),
+                current: None,
+                _subs: subs,
+            });
+            if let Some(text) = self
+                .core
+                .with_term(|t| t.selection_to_string())
+                .filter(|t| !t.is_empty() && !t.contains('\n'))
+            {
+                self.find
+                    .as_ref()
+                    .unwrap()
+                    .input
+                    .update(cx, |i, cx| i.set_value(text, window, cx));
             }
             self.refind(true, cx);
         }
         let input = self.find.as_ref().unwrap().input.clone();
-        window.defer(cx, move |window, cx| input.update(cx, |i, cx| i.focus(window, cx)));
+        window.defer(cx, move |window, cx| {
+            input.update(cx, |i, cx| i.focus(window, cx))
+        });
         cx.notify();
     }
 
@@ -467,7 +550,9 @@ impl TerminalView {
 
     /// Searches again. With `jump`, lands on the match nearest the top of the view.
     fn refind(&mut self, jump: bool, cx: &mut Context<Self>) {
-        let Some(find) = self.find.as_mut() else { return };
+        let Some(find) = self.find.as_mut() else {
+            return;
+        };
         let query = find.input.read(cx).value().to_string();
         // Only a different query moves the current match; the same one just refreshes the list.
         let jump = jump && query != find.query;
@@ -477,7 +562,12 @@ impl TerminalView {
         find.current = if matches.is_empty() {
             None
         } else if jump || find.current.is_none() {
-            Some(matches.iter().position(|m| m.line >= top).unwrap_or(matches.len() - 1))
+            Some(
+                matches
+                    .iter()
+                    .position(|m| m.line >= top)
+                    .unwrap_or(matches.len() - 1),
+            )
         } else {
             find.current.map(|c| c.min(matches.len() - 1))
         };
@@ -489,7 +579,9 @@ impl TerminalView {
     }
 
     pub fn find_step(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let Some(find) = self.find.as_mut() else { return };
+        let Some(find) = self.find.as_mut() else {
+            return;
+        };
         let n = find.matches.len() as isize;
         if n == 0 {
             return;
@@ -533,7 +625,11 @@ impl TerminalView {
     }
 
     pub fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
-        match self.core.with_term(|t| t.selection_to_string()).filter(|s| !s.is_empty()) {
+        match self
+            .core
+            .with_term(|t| t.selection_to_string())
+            .filter(|s| !s.is_empty())
+        {
             Some(text) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 true
@@ -543,7 +639,8 @@ impl TerminalView {
     }
 
     pub fn has_selection(&self) -> bool {
-        self.core.with_term(|t| t.selection_to_string().is_some_and(|s| !s.is_empty()))
+        self.core
+            .with_term(|t| t.selection_to_string().is_some_and(|s| !s.is_empty()))
     }
 
     fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -563,7 +660,11 @@ impl TerminalView {
             return;
         }
         // ⌘C/⌘V on macOS; Ctrl-Shift-C/V elsewhere so Ctrl-C still interrupts.
-        let chord = if cfg!(target_os = "macos") { m.platform && !m.shift } else { m.control && m.shift };
+        let chord = if cfg!(target_os = "macos") {
+            m.platform && !m.shift
+        } else {
+            m.control && m.shift
+        };
         if chord && (ks.key == "c" || ks.key == "v") {
             if ks.key == "c" {
                 self.copy_selection(cx);
@@ -585,7 +686,11 @@ impl TerminalView {
         let y = (f32::from(pos.y) - f32::from(l.origin.y)).max(0.);
         let col = ((x / l.cell_w.max(1.)) as usize).min(l.cols.saturating_sub(1));
         let row = ((y / l.cell_h.max(1.)) as usize).min(l.rows.saturating_sub(1));
-        let side = if x % l.cell_w.max(1.) < l.cell_w / 2. { Side::Left } else { Side::Right };
+        let side = if x % l.cell_w.max(1.) < l.cell_w / 2. {
+            Side::Left
+        } else {
+            Side::Right
+        };
         (col, row, side)
     }
 
@@ -608,7 +713,13 @@ impl TerminalView {
                 _ => return,
             };
             self.drag_button = Some(ev.button);
-            if let Some(r) = mouse_report(b + Self::mouse_mods(ev.modifiers), col, row, false, self.mode()) {
+            if let Some(r) = mouse_report(
+                b + Self::mouse_mods(ev.modifiers),
+                col,
+                row,
+                false,
+                self.mode(),
+            ) {
                 self.core.write(&r);
             }
             return;
@@ -616,14 +727,21 @@ impl TerminalView {
         if ev.button != MouseButton::Left {
             return;
         }
-        self.clicks = if self.clicks.0.elapsed().as_millis() < 400 { (Instant::now(), self.clicks.1 % 3 + 1) } else { (Instant::now(), 1) };
+        self.clicks = if self.clicks.0.elapsed().as_millis() < 400 {
+            (Instant::now(), self.clicks.1 % 3 + 1)
+        } else {
+            (Instant::now(), 1)
+        };
         let ty = match self.clicks.1 {
             2 => SelectionType::Semantic,
             3 => SelectionType::Lines,
             _ => SelectionType::Simple,
         };
         self.core.with_term(|t| {
-            let p = GridPoint::new(Line(row as i32 - t.grid().display_offset() as i32), Column(col));
+            let p = GridPoint::new(
+                Line(row as i32 - t.grid().display_offset() as i32),
+                Column(col),
+            );
             t.selection = Some(Selection::new(ty, p, side));
         });
         self.selecting = true;
@@ -643,7 +761,13 @@ impl TerminalView {
                     Some(MouseButton::Right) => 2,
                     _ => 3,
                 };
-                if let Some(r) = mouse_report(32 + b + Self::mouse_mods(ev.modifiers), col, row, false, mode) {
+                if let Some(r) = mouse_report(
+                    32 + b + Self::mouse_mods(ev.modifiers),
+                    col,
+                    row,
+                    false,
+                    mode,
+                ) {
                     self.core.write(&r);
                 }
             }
@@ -669,7 +793,13 @@ impl TerminalView {
                     MouseButton::Middle => 1,
                     _ => 2,
                 };
-                if let Some(r) = mouse_report(b + Self::mouse_mods(ev.modifiers), col, row, true, self.mode()) {
+                if let Some(r) = mouse_report(
+                    b + Self::mouse_mods(ev.modifiers),
+                    col,
+                    row,
+                    true,
+                    self.mode(),
+                ) {
                     self.core.write(&r);
                 }
                 return;
@@ -715,7 +845,8 @@ impl TerminalView {
                 self.core.write(key.as_bytes());
             }
         } else {
-            self.core.with_term(|t| t.scroll_display(Scroll::Delta(lines)));
+            self.core
+                .with_term(|t| t.scroll_display(Scroll::Delta(lines)));
             cx.notify();
         }
     }
@@ -780,7 +911,14 @@ fn snapshot(core: &Core, pal: &Palette, focused: bool, hl: &Highlights) -> Snaps
                     None => pal.bg.blend(pal.selection),
                 });
             }
-            cells.push(PaintCell { col: indexed.point.column.0, line: line as usize, ch: cell.c, fg, bg, flags: cell.flags });
+            cells.push(PaintCell {
+                col: indexed.point.column.0,
+                line: line as usize,
+                ch: cell.c,
+                fg,
+                bg,
+                flags: cell.flags,
+            });
         }
         let (columns, rows) = (term.columns(), term.screen_lines() as i32);
         for (i, m) in hl.matches.iter().enumerate() {
@@ -790,8 +928,15 @@ fn snapshot(core: &Core, pal: &Palette, focused: bool, hl: &Highlights) -> Snaps
             }
             let current = hl.current == Some(i);
             for col in m.col..(m.col + m.cells).min(columns) {
-                if let Some(c) = cells.get_mut(line as usize * columns + col).filter(|c| c.line == line as usize && c.col == col) {
-                    c.bg = Some(if current { pal.find_current } else { c.bg.unwrap_or(pal.bg).blend(pal.find) });
+                if let Some(c) = cells
+                    .get_mut(line as usize * columns + col)
+                    .filter(|c| c.line == line as usize && c.col == col)
+                {
+                    c.bg = Some(if current {
+                        pal.find_current
+                    } else {
+                        c.bg.unwrap_or(pal.bg).blend(pal.find)
+                    });
                     if current {
                         c.fg = pal.bg;
                     }
@@ -802,8 +947,15 @@ fn snapshot(core: &Core, pal: &Palette, focused: bool, hl: &Highlights) -> Snaps
         if content.mode.contains(TermMode::SHOW_CURSOR) {
             let p = content.cursor.point;
             let line = p.line.0 + offset;
-            if line >= 0 && (line as usize) < term.screen_lines() && content.cursor.shape != CursorShape::Hidden {
-                let wide = cells.iter().any(|c| c.line == line as usize && c.col == p.column.0 && c.flags.contains(Flags::WIDE_CHAR));
+            if line >= 0
+                && (line as usize) < term.screen_lines()
+                && content.cursor.shape != CursorShape::Hidden
+            {
+                let wide = cells.iter().any(|c| {
+                    c.line == line as usize
+                        && c.col == p.column.0
+                        && c.flags.contains(Flags::WIDE_CHAR)
+                });
                 cursor = Some((p.column.0, line as usize, content.cursor.shape, wide));
             }
         }
@@ -817,10 +969,21 @@ fn snapshot(core: &Core, pal: &Palette, focused: bool, hl: &Highlights) -> Snaps
     })
 }
 
-fn paint_grid(core: &Core, pal: &Palette, focused: bool, hl: &Highlights, l: Layout, family: SharedString, window: &mut Window, cx: &mut App) {
+fn paint_grid(
+    core: &Core,
+    pal: &Palette,
+    focused: bool,
+    hl: &Highlights,
+    l: Layout,
+    family: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let snap = snapshot(core, pal, focused, hl);
     let (cw, ch) = (px(l.cell_w), px(l.cell_h));
-    let at = |col: usize, line: usize| point(l.origin.x + cw * col as f32, l.origin.y + ch * line as f32);
+    let at = |col: usize, line: usize| {
+        point(l.origin.x + cw * col as f32, l.origin.y + ch * line as f32)
+    };
     let font_size = px(FONT_SIZE);
 
     // Backgrounds, merged per row into spans of one color.
@@ -828,12 +991,20 @@ fn paint_grid(core: &Core, pal: &Palette, focused: bool, hl: &Highlights, l: Lay
     let flush = |span: &mut Option<(usize, usize, usize, Hsla)>, window: &mut Window| {
         if let Some((line, a, b, color)) = span.take() {
             let o = at(a, line);
-            window.paint_quad(fill(gpui_kit::Bounds { origin: o, size: size(cw * (b - a) as f32, ch) }, color));
+            window.paint_quad(fill(
+                gpui_kit::Bounds {
+                    origin: o,
+                    size: size(cw * (b - a) as f32, ch),
+                },
+                color,
+            ));
         }
     };
     for c in &snap.cells {
         match (c.bg, span) {
-            (Some(color), Some((line, a, b, sc))) if line == c.line && b == c.col && sc == color => {
+            (Some(color), Some((line, a, b, sc)))
+                if line == c.line && b == c.col && sc == color =>
+            {
                 span = Some((line, a, c.col + 1, sc));
             }
             (Some(color), _) => {
@@ -850,11 +1021,16 @@ fn paint_grid(core: &Core, pal: &Palette, focused: bool, hl: &Highlights, l: Lay
         let w = if wide { cw * 2. } else { cw };
         let o = at(col, line);
         let color = pal.cursor;
-        let bounds = |x: Pixels, y: Pixels, w: Pixels, h: Pixels| gpui_kit::Bounds { origin: point(x, y), size: size(w, h) };
+        let bounds = |x: Pixels, y: Pixels, w: Pixels, h: Pixels| gpui_kit::Bounds {
+            origin: point(x, y),
+            size: size(w, h),
+        };
         let t = px(1.5);
         match (shape, focused) {
             (CursorShape::Block, true) => window.paint_quad(fill(bounds(o.x, o.y, w, ch), color)),
-            (CursorShape::Underline, _) => window.paint_quad(fill(bounds(o.x, o.y + ch - t * 1.5, w, t * 1.5), color)),
+            (CursorShape::Underline, _) => {
+                window.paint_quad(fill(bounds(o.x, o.y + ch - t * 1.5, w, t * 1.5), color))
+            }
             (CursorShape::Beam, _) => window.paint_quad(fill(bounds(o.x, o.y, t * 1.5, ch), color)),
             // Unfocused (or hollow) block: outline only, so it is clear where input will not go.
             _ => {
@@ -879,7 +1055,9 @@ fn paint_grid(core: &Core, pal: &Palette, focused: bool, hl: &Highlights, l: Lay
     let style_mask = Flags::BOLD | Flags::ITALIC | Flags::ALL_UNDERLINES | Flags::STRIKEOUT;
     let mut runs: Vec<Run> = Vec::new();
     for c in &snap.cells {
-        if c.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+        if c.flags
+            .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+        {
             continue;
         }
         let wide = c.flags.contains(Flags::WIDE_CHAR);
@@ -887,13 +1065,27 @@ fn paint_grid(core: &Core, pal: &Palette, focused: bool, hl: &Highlights, l: Lay
         let ch = if blank { ' ' } else { c.ch };
         let flags = c.flags & style_mask;
         if let Some(r) = runs.last_mut() {
-            if !wide && r.width_cells == 1 && r.line == c.line && r.col + r.cells == c.col && r.fg == c.fg && r.flags == flags {
+            if !wide
+                && r.width_cells == 1
+                && r.line == c.line
+                && r.col + r.cells == c.col
+                && r.fg == c.fg
+                && r.flags == flags
+            {
                 r.text.push(ch);
                 r.cells += 1;
                 continue;
             }
         }
-        runs.push(Run { line: c.line, col: c.col, cells: if wide { 2 } else { 1 }, text: ch.to_string(), fg: c.fg, flags, width_cells: if wide { 2 } else { 1 } });
+        runs.push(Run {
+            line: c.line,
+            col: c.col,
+            cells: if wide { 2 } else { 1 },
+            text: ch.to_string(),
+            fg: c.fg,
+            flags,
+            width_cells: if wide { 2 } else { 1 },
+        });
     }
     for r in runs {
         let decorated = r.flags.intersects(Flags::ALL_UNDERLINES | Flags::STRIKEOUT);
@@ -912,16 +1104,29 @@ fn paint_grid(core: &Core, pal: &Palette, focused: bool, hl: &Highlights, l: Lay
             font: f,
             color: r.fg,
             background_color: None,
-            underline: r.flags.intersects(Flags::ALL_UNDERLINES).then(|| UnderlineStyle {
-                thickness: px(1.),
-                color: Some(r.fg),
-                wavy: r.flags.contains(Flags::UNDERCURL),
-            }),
-            strikethrough: r.flags.contains(Flags::STRIKEOUT).then(|| StrikethroughStyle { thickness: px(1.), color: Some(r.fg) }),
+            underline: r
+                .flags
+                .intersects(Flags::ALL_UNDERLINES)
+                .then(|| UnderlineStyle {
+                    thickness: px(1.),
+                    color: Some(r.fg),
+                    wavy: r.flags.contains(Flags::UNDERCURL),
+                }),
+            strikethrough: r
+                .flags
+                .contains(Flags::STRIKEOUT)
+                .then(|| StrikethroughStyle {
+                    thickness: px(1.),
+                    color: Some(r.fg),
+                }),
         };
         let force = cw * r.width_cells as f32;
-        let shaped = window.text_system().shape_line(r.text.into(), font_size, &[run], Some(force));
-        shaped.paint(at(r.col, r.line), ch, TextAlign::Left, None, window, cx).ok();
+        let shaped = window
+            .text_system()
+            .shape_line(r.text.into(), font_size, &[run], Some(force));
+        shaped
+            .paint(at(r.col, r.line), ch, TextAlign::Left, None, window, cx)
+            .ok();
     }
 }
 
@@ -934,7 +1139,14 @@ impl Render for TerminalView {
         let family = theme.fonts.mono.clone();
         let (core, layout) = (self.core.clone(), self.layout.clone());
         let (core2, pal2, family2) = (self.core.clone(), pal.clone(), family.clone());
-        let hl = self.find.as_ref().map(|f| Highlights { matches: f.matches.clone(), current: f.current }).unwrap_or_default();
+        let hl = self
+            .find
+            .as_ref()
+            .map(|f| Highlights {
+                matches: f.matches.clone(),
+                current: f.current,
+            })
+            .unwrap_or_default();
 
         let grid = canvas(
             move |bounds, window, cx| {
@@ -942,11 +1154,25 @@ impl Render for TerminalView {
                 let ts = window.text_system();
                 let font_id = ts.resolve_font(&font(family.clone()));
                 let size = px(FONT_SIZE);
-                let cell_w = ts.advance(font_id, size, 'm').map(|s| f32::from(s.width)).unwrap_or(8.).max(1.);
-                let cell_h = (f32::from(ts.ascent(font_id, size)) + f32::from(ts.descent(font_id, size)).abs()).ceil().max(1.) + 2.;
+                let cell_w = ts
+                    .advance(font_id, size, 'm')
+                    .map(|s| f32::from(s.width))
+                    .unwrap_or(8.)
+                    .max(1.);
+                let cell_h = (f32::from(ts.ascent(font_id, size))
+                    + f32::from(ts.descent(font_id, size)).abs())
+                .ceil()
+                .max(1.)
+                    + 2.;
                 let cols = (f32::from(bounds.size.width) / cell_w).floor().max(2.) as usize;
                 let rows = (f32::from(bounds.size.height) / cell_h).floor().max(1.) as usize;
-                let l = Layout { origin: bounds.origin, cell_w, cell_h, cols, rows };
+                let l = Layout {
+                    origin: bounds.origin,
+                    cell_w,
+                    cell_h,
+                    cols,
+                    rows,
+                };
                 layout.set(l);
                 core.resize(cols as u16, rows as u16, cell_w as u16, cell_h as u16);
                 let _ = cx;
@@ -989,7 +1215,9 @@ impl Render for TerminalView {
                                 .variant(crate::ui::button::ButtonVariant::Outline)
                                 .size(crate::ui::button::ButtonSize::Sm)
                                 .label("Restart")
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(TerminalEvent::Restart))),
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(TerminalEvent::Restart)),
+                                ),
                         )
                         .child(
                             crate::ui::button::Button::new("terminal-close")
@@ -1035,16 +1263,27 @@ impl Render for TerminalView {
 
 impl TerminalView {
     /// A small floating bar in the pane's corner: it takes no room from the terminal.
-    fn render_find(&self, f: &FindState, theme: &UiTheme, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn render_find(
+        &self,
+        f: &FindState,
+        theme: &UiTheme,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         let c = &theme.colors;
         let n = f.matches.len();
         let count: SharedString = match (f.current, n) {
             _ if f.input.read(cx).value().is_empty() => "".into(),
-            (Some(i), n) if n >= crate::terminal::MAX_MATCHES => format!("{} of {n}+", i + 1).into(),
+            (Some(i), n) if n >= crate::terminal::MAX_MATCHES => {
+                format!("{} of {n}+", i + 1).into()
+            }
             (Some(i), n) => format!("{} of {n}", i + 1).into(),
             _ => "No results".into(),
         };
-        let step = |id: &'static str, icon: HugeIcon, label: &'static str, delta: isize, cx: &mut Context<Self>| {
+        let step = |id: &'static str,
+                    icon: HugeIcon,
+                    label: &'static str,
+                    delta: isize,
+                    cx: &mut Context<Self>| {
             div()
                 .id(id)
                 .flex()
@@ -1078,10 +1317,33 @@ impl TerminalView {
             .text_size(theme.text(12.))
             // Clicks here must not pull the keyboard back to the terminal.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(Input::new(&f.input).aria_label("Find in scrollback").bordered(false).w(px(170.)).h(px(26.)))
-            .child(div().min_w(px(58.)).text_color(c.muted_foreground).child(count))
-            .child(step("find-prev", HugeIcon::ChevronUp, "Previous match", -1, cx))
-            .child(step("find-next", HugeIcon::ChevronDown, "Next match", 1, cx))
+            .child(
+                Input::new(&f.input)
+                    .aria_label("Find in scrollback")
+                    .bordered(false)
+                    .w(px(170.))
+                    .h(px(26.)),
+            )
+            .child(
+                div()
+                    .min_w(px(58.))
+                    .text_color(c.muted_foreground)
+                    .child(count),
+            )
+            .child(step(
+                "find-prev",
+                HugeIcon::ChevronUp,
+                "Previous match",
+                -1,
+                cx,
+            ))
+            .child(step(
+                "find-next",
+                HugeIcon::ChevronDown,
+                "Next match",
+                1,
+                cx,
+            ))
             .child(
                 div()
                     .id("find-close")
@@ -1095,7 +1357,11 @@ impl TerminalView {
                     .hover(|s| s.bg(c.accent))
                     .aria_label("Close find")
                     .on_click(cx.listener(|this, _, window, cx| this.close_find(window, cx)))
-                    .child(hugeicon(HugeIcon::X).size(px(14.)).text_color(c.muted_foreground)),
+                    .child(
+                        hugeicon(HugeIcon::X)
+                            .size(px(14.))
+                            .text_color(c.muted_foreground),
+                    ),
             )
             .into_any_element()
     }
@@ -1111,7 +1377,11 @@ mod tests {
         let mut k = Keystroke::parse(s).unwrap();
         let m = k.modifiers;
         if k.key.chars().count() == 1 && !m.control && !m.alt && !m.platform {
-            k.key_char = Some(if m.shift { k.key.to_uppercase() } else { k.key.clone() });
+            k.key_char = Some(if m.shift {
+                k.key.to_uppercase()
+            } else {
+                k.key.clone()
+            });
         }
         k
     }
@@ -1164,14 +1434,25 @@ mod tests {
         assert_eq!(key_bytes(&ks("up"), app), Some(b"\x1bOA".to_vec()));
         assert_eq!(key_bytes(&ks("home"), app), Some(b"\x1bOH".to_vec()));
         assert_eq!(key_bytes(&ks("ctrl-up"), app), Some(b"\x1b[1;5A".to_vec()));
-        assert_eq!(key_bytes(&ks("up"), TermMode::NONE), Some(b"\x1b[A".to_vec()));
+        assert_eq!(
+            key_bytes(&ks("up"), TermMode::NONE),
+            Some(b"\x1b[A".to_vec())
+        );
     }
 
     #[test]
     fn typed_text_uses_the_layouts_character_not_the_key() {
-        let k = Keystroke { modifiers: Modifiers::default(), key: "a".into(), key_char: Some("é".into()) };
+        let k = Keystroke {
+            modifiers: Modifiers::default(),
+            key: "a".into(),
+            key_char: Some("é".into()),
+        };
         assert_eq!(key_bytes(&k, TermMode::NONE), Some("é".as_bytes().to_vec()));
-        let none = Keystroke { modifiers: Modifiers::default(), key: "capslock".into(), key_char: None };
+        let none = Keystroke {
+            modifiers: Modifiers::default(),
+            key: "capslock".into(),
+            key_char: None,
+        };
         assert_eq!(key_bytes(&none, TermMode::NONE), None);
     }
 
@@ -1184,10 +1465,22 @@ mod tests {
 
     #[test]
     fn mouse_reports_use_sgr_or_the_legacy_encoding() {
-        assert_eq!(mouse_report(0, 4, 9, false, TermMode::SGR_MOUSE), Some(b"\x1b[<0;5;10M".to_vec()));
-        assert_eq!(mouse_report(0, 4, 9, true, TermMode::SGR_MOUSE), Some(b"\x1b[<0;5;10m".to_vec()));
-        assert_eq!(mouse_report(0, 4, 9, false, TermMode::NONE), Some(vec![0x1b, b'[', b'M', 32, 37, 42]));
-        assert_eq!(mouse_report(0, 4, 9, true, TermMode::NONE), Some(vec![0x1b, b'[', b'M', 35, 37, 42]));
+        assert_eq!(
+            mouse_report(0, 4, 9, false, TermMode::SGR_MOUSE),
+            Some(b"\x1b[<0;5;10M".to_vec())
+        );
+        assert_eq!(
+            mouse_report(0, 4, 9, true, TermMode::SGR_MOUSE),
+            Some(b"\x1b[<0;5;10m".to_vec())
+        );
+        assert_eq!(
+            mouse_report(0, 4, 9, false, TermMode::NONE),
+            Some(vec![0x1b, b'[', b'M', 32, 37, 42])
+        );
+        assert_eq!(
+            mouse_report(0, 4, 9, true, TermMode::NONE),
+            Some(vec![0x1b, b'[', b'M', 35, 37, 42])
+        );
         assert_eq!(mouse_report(0, 300, 1, false, TermMode::NONE), None);
     }
 
@@ -1203,12 +1496,31 @@ mod tests {
             ansi: ANSI_DARK,
         };
         let none = Default::default();
-        assert_eq!(pal.resolve(AnsiColor::Spec(rgb(255, 0, 0)), &none, false), hsla(rgb(255, 0, 0)));
-        assert_eq!(pal.resolve(AnsiColor::Named(NamedColor::Red), &none, false), hsla(ANSI_DARK[1]));
-        assert_eq!(pal.resolve(AnsiColor::Named(NamedColor::Red), &none, true), hsla(ANSI_DARK[9]), "bold brightens");
-        assert_eq!(pal.resolve(AnsiColor::Indexed(196), &none, false), hsla(rgb(255, 0, 0)));
-        assert_eq!(pal.resolve(AnsiColor::Indexed(232), &none, false), hsla(rgb(8, 8, 8)));
-        assert_eq!(pal.resolve(AnsiColor::Named(NamedColor::Foreground), &none, false), pal.fg);
+        assert_eq!(
+            pal.resolve(AnsiColor::Spec(rgb(255, 0, 0)), &none, false),
+            hsla(rgb(255, 0, 0))
+        );
+        assert_eq!(
+            pal.resolve(AnsiColor::Named(NamedColor::Red), &none, false),
+            hsla(ANSI_DARK[1])
+        );
+        assert_eq!(
+            pal.resolve(AnsiColor::Named(NamedColor::Red), &none, true),
+            hsla(ANSI_DARK[9]),
+            "bold brightens"
+        );
+        assert_eq!(
+            pal.resolve(AnsiColor::Indexed(196), &none, false),
+            hsla(rgb(255, 0, 0))
+        );
+        assert_eq!(
+            pal.resolve(AnsiColor::Indexed(232), &none, false),
+            hsla(rgb(8, 8, 8))
+        );
+        assert_eq!(
+            pal.resolve(AnsiColor::Named(NamedColor::Foreground), &none, false),
+            pal.fg
+        );
         assert_eq!(pal.query(257), rgb(9, 9, 9));
     }
 }

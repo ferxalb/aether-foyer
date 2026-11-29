@@ -1,0 +1,238 @@
+use super::*;
+
+impl Workspace {
+    pub(super) fn push_project(
+        &mut self,
+        name: SharedString,
+        path: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) -> usize {
+        let id = self.next_id;
+        self.next_id += 1;
+        let menu = self.build_menu(id, path.is_some(), cx);
+        self.projects.push(Project {
+            id,
+            name,
+            path,
+            menu,
+        });
+        id
+    }
+
+    pub(super) fn add_project(
+        &mut self,
+        name: SharedString,
+        path: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        self.selected = Some(self.push_project(name, path, cx));
+        cx.notify();
+    }
+
+    pub(super) fn snapshot(&self) -> Config {
+        Config {
+            projects: self
+                .projects
+                .iter()
+                .map(|p| (p.name.to_string(), p.path.clone()))
+                .collect(),
+            selected: self
+                .selected
+                .and_then(|id| self.projects.iter().position(|p| p.id == id)),
+            appearance: match self.appearance {
+                Appearance::Dark => "dark",
+                Appearance::Light => "light",
+                Appearance::System => "system",
+            }
+            .into(),
+            confirm_remove: self.confirm_remove,
+            show_paths: self.show_paths,
+            track_claude: self.track_claude,
+            confirm_close: self.confirm_close,
+            inspector_open: self.inspector_open,
+            commands: self.commands.clone(),
+            remember_commands: self.remember_commands,
+            sidebar_open: self.sidebar_open,
+            sidebar_width: f32::from(self.sidebar_width),
+            window: self.bounds,
+        }
+    }
+
+    pub(super) fn save_now(&mut self) {
+        let config = self.snapshot();
+        if let Some(path) = &self.config_path {
+            if let Err(err) = config.save(path) {
+                eprintln!("could not save configuration: {err}");
+            }
+        }
+        self.last_config = config;
+    }
+
+    /// Called from render: when persistent state changed, write it after a short quiet period.
+
+    pub(super) fn persist_if_changed(&mut self, cx: &mut Context<Self>) {
+        if self.config_path.is_none() || self.snapshot() == self.last_config {
+            return;
+        }
+        self.save_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(300))
+                .await;
+            this.update(cx, |t, _| t.save_now()).ok();
+        }));
+    }
+
+    pub(super) fn build_menu(
+        &self,
+        id: usize,
+        has_path: bool,
+        cx: &mut Context<Self>,
+    ) -> Entity<MenuState> {
+        let items = self.menu_items(id, has_path, cx);
+        cx.new(|cx| MenuState::new(items, cx).width(px(208.)))
+    }
+
+    /// Re-evaluates which menu entries are enabled (e.g. after agents are re-detected).
+
+    pub(super) fn rebuild_menus(&mut self, cx: &mut Context<Self>) {
+        let jobs: Vec<_> = self
+            .projects
+            .iter()
+            .map(|p| (p.menu.clone(), self.menu_items(p.id, p.path.is_some(), cx)))
+            .collect();
+        for (menu, items) in jobs {
+            menu.update(cx, |m, cx| m.set_items(items, cx));
+        }
+    }
+
+    pub(super) fn menu_items(
+        &self,
+        id: usize,
+        has_path: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<MenuItem> {
+        let mut items = self.project_identity_items(id, cx);
+        items.push(MenuItem::separator());
+        items.extend(self.project_launch_items(id, has_path, cx));
+        items.push(MenuItem::separator());
+        items.extend(self.project_path_items(id, has_path, cx));
+        items.push(MenuItem::separator());
+        items.push(self.project_remove_item(id, cx));
+        items
+    }
+
+    fn project_identity_items(&self, id: usize, cx: &mut Context<Self>) -> Vec<MenuItem> {
+        let this = cx.entity().downgrade();
+        let act = move |f: fn(&mut Workspace, usize, &mut Window, &mut Context<Workspace>)| {
+            let this: WeakEntity<Workspace> = this.clone();
+            move |_: &_, window: &mut Window, cx: &mut App| {
+                this.update(cx, |t, cx| f(t, id, window, cx)).ok();
+            }
+        };
+        vec![
+            MenuItem::new("open", "Open")
+                .icon(HugeIcon::FolderOpen)
+                .on_click(act(|t, id, _, cx| {
+                    t.selected = Some(id);
+                    t.settings = None;
+                    cx.notify();
+                })),
+            MenuItem::new("rename", "Rename…")
+                .icon(HugeIcon::Pencil)
+                .shortcut("f2")
+                .on_click(act(|t, id, w, cx| t.open_modal(Modal::Rename(id), w, cx))),
+        ]
+    }
+
+    fn project_launch_items(
+        &self,
+        id: usize,
+        has_path: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<MenuItem> {
+        let this = cx.entity().downgrade();
+        let act = move |kind: AgentKind| {
+            let this = this.clone();
+            move |_: &_, window: &mut Window, cx: &mut App| {
+                this.update(cx, |t, cx| t.launch_agent(kind, id, window, cx))
+                    .ok();
+            }
+        };
+        let launch = |kind| !self.launch_ok(kind, has_path);
+        vec![
+            MenuItem::new("launch-claude", "Launch Claude Code")
+                .icon(HugeIcon::ClaudeCode)
+                .disabled(launch(AgentKind::Claude))
+                .on_click(act(AgentKind::Claude)),
+            MenuItem::new("launch-codex", "Launch Codex")
+                .icon(HugeIcon::Codex)
+                .disabled(launch(AgentKind::Codex))
+                .on_click(act(AgentKind::Codex)),
+            MenuItem::new("launch-shell", "New shell session")
+                .icon(HugeIcon::SquareTerminal)
+                .disabled(launch(AgentKind::Shell))
+                .on_click(act(AgentKind::Shell)),
+        ]
+    }
+
+    fn project_path_items(
+        &self,
+        id: usize,
+        has_path: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<MenuItem> {
+        let this = cx.entity().downgrade();
+        let reveal = this.clone();
+        let copy = this;
+        vec![
+            MenuItem::new("reveal", "Reveal in Finder")
+                .icon(HugeIcon::ExternalLink)
+                .disabled(!has_path)
+                .on_click(move |_, _, cx| {
+                    reveal
+                        .update(cx, |t, cx| {
+                            if let Some(path) = t.project(id).and_then(|p| p.path.clone()) {
+                                cx.reveal_path(&path);
+                            }
+                        })
+                        .ok();
+                }),
+            MenuItem::new("copy", "Copy path")
+                .icon(HugeIcon::Copy)
+                .disabled(!has_path)
+                .on_click(move |_, _, cx| {
+                    copy.update(cx, |t, cx| {
+                        if let Some(path) = t.project(id).and_then(|p| p.path.clone()) {
+                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                path.display().to_string(),
+                            ));
+                        }
+                    })
+                    .ok();
+                }),
+        ]
+    }
+
+    fn project_remove_item(&self, id: usize, cx: &mut Context<Self>) -> MenuItem {
+        let this = cx.entity().downgrade();
+        MenuItem::new("remove", "Remove project")
+            .icon(HugeIcon::Trash2)
+            .on_click(move |_, window, cx| {
+                this.update(cx, |t, cx| t.request_remove_project(id, window, cx))
+                    .ok();
+            })
+    }
+
+    pub(super) fn project(&self, id: usize) -> Option<&Project> {
+        self.projects.iter().find(|p| p.id == id)
+    }
+
+    pub(super) fn remove_project(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.drop_sessions_of(Some(id), cx);
+        self.projects.retain(|p| p.id != id);
+        if self.selected == Some(id) {
+            self.selected = None;
+        }
+        cx.notify();
+    }
+}

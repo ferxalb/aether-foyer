@@ -8,16 +8,14 @@ mod terminal_view;
 mod ui;
 mod workspace;
 
-use gpui_kit::{
-    Bounds, WindowBounds, WindowOptions, point, px, size,
-};
+use config::Config;
+use gpui_kit::{Bounds, WindowBounds, WindowOptions, point, px, size};
+use ui::theme::Appearance;
 use ui::{
     app::{AppConfig, run},
     app_theme,
     title_bar::title_bar_options,
 };
-use config::Config;
-use ui::theme::Appearance;
 use workspace::Workspace;
 
 pub static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -40,7 +38,10 @@ fn main() {
     let sane = |v: f32, lo: f32, hi: f32| v.is_finite() && (lo..=hi).contains(&v);
     let [x, y, w, h] = match config.window {
         Some([x, y, w, h])
-            if sane(x, -4000., 8000.) && sane(y, 0., 5000.) && sane(w, 640., 8000.) && sane(h, 420., 5000.) =>
+            if sane(x, -4000., 8000.)
+                && sane(y, 0., 5000.)
+                && sane(w, 640., 8000.)
+                && sane(h, 420., 5000.) =>
         {
             [x, y, w, h]
         }

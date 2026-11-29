@@ -34,7 +34,10 @@ impl Dir {
 }
 
 pub enum Node {
-    Leaf { pane: usize, session: usize },
+    Leaf {
+        pane: usize,
+        session: usize,
+    },
     Split {
         id: usize,
         axis: Axis,
@@ -61,7 +64,9 @@ impl Node {
     fn rects(&self, r: [f32; 4], out: &mut Vec<(usize, [f32; 4])>) {
         match self {
             Node::Leaf { pane, .. } => out.push((*pane, r)),
-            Node::Split { axis, ratio, a, b, .. } => {
+            Node::Split {
+                axis, ratio, a, b, ..
+            } => {
                 let [x, y, w, h] = r;
                 match axis {
                     Axis::Row => {
@@ -99,7 +104,14 @@ impl Node {
         match self {
             Node::Leaf { pane: p, .. } if p == pane => split(self),
             leaf @ Node::Leaf { .. } => leaf,
-            Node::Split { id, axis, ratio, extent, a, b } => Node::Split {
+            Node::Split {
+                id,
+                axis,
+                ratio,
+                extent,
+                a,
+                b,
+            } => Node::Split {
                 id,
                 axis,
                 ratio,
@@ -115,8 +127,22 @@ impl Node {
         match self {
             Node::Leaf { session: s, .. } if s == session => None,
             leaf @ Node::Leaf { .. } => Some(leaf),
-            Node::Split { id, axis, ratio, extent, a, b } => match (a.without(session), b.without(session)) {
-                (Some(a), Some(b)) => Some(Node::Split { id, axis, ratio, extent, a: Box::new(a), b: Box::new(b) }),
+            Node::Split {
+                id,
+                axis,
+                ratio,
+                extent,
+                a,
+                b,
+            } => match (a.without(session), b.without(session)) {
+                (Some(a), Some(b)) => Some(Node::Split {
+                    id,
+                    axis,
+                    ratio,
+                    extent,
+                    a: Box::new(a),
+                    b: Box::new(b),
+                }),
                 (one, other) => one.or(other),
             },
         }
@@ -125,7 +151,9 @@ impl Node {
     fn set_ratio(&mut self, split: usize, value: f32) -> bool {
         match self {
             Node::Leaf { .. } => false,
-            Node::Split { id, ratio, a, b, .. } => {
+            Node::Split {
+                id, ratio, a, b, ..
+            } => {
                 if *id == split {
                     *ratio = value.clamp(MIN_RATIO, 1. - MIN_RATIO);
                     true
@@ -138,7 +166,16 @@ impl Node {
 
     /// Nudges the deepest split on the path to `pane` that runs along `axis`.
     fn nudge(&mut self, pane: usize, axis: Axis, delta: f32) -> bool {
-        let Node::Split { axis: own, ratio, a, b, .. } = self else { return false };
+        let Node::Split {
+            axis: own,
+            ratio,
+            a,
+            b,
+            ..
+        } = self
+        else {
+            return false;
+        };
         let inner = if a.contains_pane(pane) {
             a.nudge(pane, axis, delta)
         } else if b.contains_pane(pane) {
@@ -169,7 +206,13 @@ pub struct Panes {
 
 impl Panes {
     pub fn single(session: usize) -> Self {
-        Self { root: Node::Leaf { pane: 0, session }, focus: 0, zoomed: false, next_pane: 1, next_split: 0 }
+        Self {
+            root: Node::Leaf { pane: 0, session },
+            focus: 0,
+            zoomed: false,
+            next_pane: 1,
+            next_split: 0,
+        }
     }
 
     pub fn leaves(&self) -> Vec<(usize, usize)> {
@@ -187,15 +230,22 @@ impl Panes {
     }
 
     pub fn pane_of(&self, session: usize) -> Option<usize> {
-        self.leaves().into_iter().find(|(_, s)| *s == session).map(|(p, _)| p)
+        self.leaves()
+            .into_iter()
+            .find(|(_, s)| *s == session)
+            .map(|(p, _)| p)
     }
 
     pub fn session_of(&self, pane: usize) -> Option<usize> {
-        self.leaves().into_iter().find(|(p, _)| *p == pane).map(|(_, s)| s)
+        self.leaves()
+            .into_iter()
+            .find(|(p, _)| *p == pane)
+            .map(|(_, s)| s)
     }
 
     pub fn focused_session(&self) -> usize {
-        self.session_of(self.focus).expect("the focused pane always exists")
+        self.session_of(self.focus)
+            .expect("the focused pane always exists")
     }
 
     pub fn focus_pane(&mut self, pane: usize) -> bool {
@@ -214,14 +264,23 @@ impl Panes {
         let (new_pane, id) = (self.next_pane, self.next_split);
         self.next_pane += 1;
         self.next_split += 1;
-        let root = std::mem::replace(&mut self.root, Node::Leaf { pane: 0, session: 0 });
+        let root = std::mem::replace(
+            &mut self.root,
+            Node::Leaf {
+                pane: 0,
+                session: 0,
+            },
+        );
         self.root = root.split_leaf(self.focus, &mut |leaf| Node::Split {
             id,
             axis,
             ratio: 0.5,
             extent: Rc::new(Cell::new(0.)),
             a: Box::new(leaf),
-            b: Box::new(Node::Leaf { pane: new_pane, session }),
+            b: Box::new(Node::Leaf {
+                pane: new_pane,
+                session,
+            }),
         });
         self.focus = new_pane;
         self.zoomed = false;
@@ -231,12 +290,20 @@ impl Panes {
     /// nothing, when it is the only pane or not shown. Focus moves to the neighbor in order.
     pub fn remove_session(&mut self, session: usize) -> bool {
         let before = self.leaves();
-        let Some(at) = before.iter().position(|(_, s)| *s == session) else { return false };
+        let Some(at) = before.iter().position(|(_, s)| *s == session) else {
+            return false;
+        };
         if before.len() < 2 {
             return false;
         }
         let was_focused = before[at].0 == self.focus;
-        let root = std::mem::replace(&mut self.root, Node::Leaf { pane: 0, session: 0 });
+        let root = std::mem::replace(
+            &mut self.root,
+            Node::Leaf {
+                pane: 0,
+                session: 0,
+            },
+        );
         self.root = root.without(session).expect("another pane remains");
         if was_focused {
             let after = self.leaves();
@@ -255,7 +322,9 @@ impl Panes {
 
     /// Exchanges what two panes show. Nothing is restarted: the sessions simply change place.
     pub fn swap(&mut self, a: usize, b: usize) {
-        let (Some(sa), Some(sb)) = (self.session_of(a), self.session_of(b)) else { return };
+        let (Some(sa), Some(sb)) = (self.session_of(a), self.session_of(b)) else {
+            return;
+        };
         self.set_session(a, sb);
         self.set_session(b, sa);
     }
@@ -270,14 +339,21 @@ impl Panes {
 
     /// Moves the nearest divider around the focused pane one step toward `dir`.
     pub fn resize(&mut self, dir: Dir) -> bool {
-        let delta = if matches!(dir, Dir::Left | Dir::Up) { -STEP } else { STEP };
+        let delta = if matches!(dir, Dir::Left | Dir::Up) {
+            -STEP
+        } else {
+            STEP
+        };
         self.root.nudge(self.focus, dir.axis(), delta)
     }
 
     /// The previous or next pane in reading order, wrapping.
     pub fn cycle(&self, step: isize) -> usize {
         let leaves = self.leaves();
-        let at = leaves.iter().position(|(p, _)| *p == self.focus).unwrap_or(0);
+        let at = leaves
+            .iter()
+            .position(|(p, _)| *p == self.focus)
+            .unwrap_or(0);
         leaves[(at as isize + step).rem_euclid(leaves.len() as isize) as usize].0
     }
 
@@ -383,17 +459,25 @@ mod tests {
         let mut p = three();
         // Focus is bottom-right: Up/Down moves the horizontal divider (split 1), Left/Right the vertical one (split 0).
         assert!(p.resize(Dir::Up));
-        let Node::Split { ratio, b, .. } = &p.root else { panic!() };
+        let Node::Split { ratio, b, .. } = &p.root else {
+            panic!()
+        };
         assert_eq!(*ratio, 0.5, "the outer vertical divider is untouched");
-        let Node::Split { ratio, .. } = &**b else { panic!() };
+        let Node::Split { ratio, .. } = &**b else {
+            panic!()
+        };
         assert!((*ratio - 0.45).abs() < 1e-6);
         assert!(p.resize(Dir::Left));
-        let Node::Split { ratio, .. } = &p.root else { panic!() };
+        let Node::Split { ratio, .. } = &p.root else {
+            panic!()
+        };
         assert!((*ratio - 0.45).abs() < 1e-6);
         for _ in 0..50 {
             p.resize(Dir::Left);
         }
-        let Node::Split { ratio, .. } = &p.root else { panic!() };
+        let Node::Split { ratio, .. } = &p.root else {
+            panic!()
+        };
         assert_eq!(*ratio, MIN_RATIO);
         let mut single = Panes::single(1);
         assert!(!single.resize(Dir::Left));

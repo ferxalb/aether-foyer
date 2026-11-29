@@ -342,7 +342,11 @@ fn style_button_with<
             }),
     };
 
-    let base = if disabled { base.text_color(colors.muted_foreground) } else { base };
+    let base = if disabled {
+        base.text_color(colors.muted_foreground)
+    } else {
+        base
+    };
     disabled_style::interactive(base, disabled)
 }
 

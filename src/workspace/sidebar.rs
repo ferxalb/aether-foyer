@@ -1,0 +1,192 @@
+use super::*;
+
+impl Workspace {
+    pub(super) fn render_sidebar(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let theme = UiTheme::read(cx).clone();
+        let muted = theme.colors.sidebar_muted_foreground();
+        let sidebar = self.sidebar_shell(window, cx);
+        match self.settings {
+            Some(section) => self.settings_sidebar(sidebar, section, muted, cx),
+            None => self.projects_sidebar(sidebar, muted, &theme, window, cx),
+        }
+    }
+
+    fn sidebar_shell(&self, window: &mut Window, cx: &mut Context<Self>) -> Sidebar {
+        let toggle = self.icon_button(
+            "sidebar-toggle",
+            HugeIcon::PanelLeft,
+            "Toggle sidebar (⌘B)",
+            |this, _, cx| this.toggle_sidebar(cx),
+            window,
+            cx,
+        );
+        let header = self
+            .header("sidebar-header", true, window, cx)
+            .justify_end()
+            .child(toggle);
+        Sidebar::new("sidebar", "Projects")
+            .roving_focus(true)
+            .header(header)
+            .header_padding(px(0.))
+    }
+
+    fn settings_sidebar(
+        &self,
+        mut sidebar: Sidebar,
+        current: Section,
+        muted: gpui_kit::Rgba,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        sidebar = sidebar.child(
+            SidebarItem::new("settings-back", "Back to projects")
+                .size(SidebarItemSize::Small)
+                .icon(
+                    hugeicon(HugeIcon::ArrowLeft)
+                        .size(px(16.))
+                        .text_color(muted),
+                )
+                .trailing(Kbd::new("Esc"))
+                .on_activate(cx.listener(|this, _, _, cx| {
+                    this.settings = None;
+                    cx.notify();
+                })),
+        );
+        sidebar = sidebar.child(sidebar_group_label("Settings", cx));
+        for section in Section::ALL {
+            sidebar = sidebar.child(
+                SidebarItem::new(("section", section as usize), section.label())
+                    .size(SidebarItemSize::Small)
+                    .icon(hugeicon(section.icon()).size(px(16.)).text_color(muted))
+                    .selected(current == section)
+                    .on_activate(cx.listener(move |this, _, _, cx| {
+                        this.settings = Some(section);
+                        cx.notify();
+                    })),
+            );
+        }
+        div()
+            .size_full()
+            .child(sidebar.size_full())
+            .into_any_element()
+    }
+
+    fn projects_sidebar(
+        &mut self,
+        mut sidebar: Sidebar,
+        muted: gpui_kit::Rgba,
+        theme: &UiTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        sidebar = self.project_search(sidebar, window, cx);
+        let query = self.search.read(cx).value().to_lowercase();
+        let mut shown = 0;
+        for project in &self.projects {
+            if !query.is_empty() && !project.name.to_lowercase().contains(&query) {
+                continue;
+            }
+            shown += 1;
+            sidebar = sidebar.child(self.project_row(project, muted, cx));
+        }
+        if shown == 0 {
+            sidebar = sidebar.child(self.empty_projects_message(theme, muted));
+        }
+        sidebar = self.settings_footer(sidebar, muted, cx);
+        div()
+            .size_full()
+            .child(sidebar.size_full())
+            .into_any_element()
+    }
+
+    fn project_search(
+        &self,
+        mut sidebar: Sidebar,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Sidebar {
+        let new_button = self.icon_button(
+            "new-project",
+            HugeIcon::Plus,
+            "New project (⌘N)",
+            |this, window, cx| this.open_modal(Modal::Create, window, cx),
+            window,
+            cx,
+        );
+        sidebar = sidebar
+            .child(
+                div()
+                    .px(px(2.))
+                    .pb(px(4.))
+                    .child(Input::new(&self.search).aria_label("Search projects")),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(sidebar_group_label("Projects", cx))
+                    .child(new_button),
+            );
+        sidebar
+    }
+
+    fn project_row(
+        &self,
+        project: &Project,
+        muted: gpui_kit::Rgba,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let id = project.id;
+        let row = SidebarItem::new(("project", id), project.name.clone())
+            .size(SidebarItemSize::Small)
+            .icon(hugeicon(HugeIcon::Folder).size(px(16.)).text_color(muted))
+            .selected(self.selected == Some(id))
+            .when_some(self.project_badge(id, cx), |row, badge| row.trailing(badge))
+            .on_activate(cx.listener(move |this, _, _, cx| {
+                this.selected = Some(id);
+                cx.notify();
+            }));
+        Menu::new(&project.menu, "Project actions")
+            .w_full()
+            .context_area(row)
+            .into_any_element()
+    }
+
+    fn empty_projects_message(&self, theme: &UiTheme, muted: gpui_kit::Rgba) -> gpui_kit::Div {
+        let text = if self.projects.is_empty() {
+            "No projects yet"
+        } else {
+            "No matching projects"
+        };
+        div()
+            .px(px(8.))
+            .py(px(6.))
+            .text_size(theme.text(13.))
+            .text_color(muted)
+            .child(text)
+    }
+
+    fn settings_footer(
+        &self,
+        sidebar: Sidebar,
+        muted: gpui_kit::Rgba,
+        cx: &mut Context<Self>,
+    ) -> Sidebar {
+        sidebar.footer(
+            div().flex().flex_col().child(
+                SidebarItem::new("open-settings", "Settings")
+                    .size(SidebarItemSize::Small)
+                    .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))
+                    .trailing(Kbd::new("⌘,"))
+                    .on_activate(cx.listener(|this, _, _, cx| {
+                        this.settings = Some(Section::General);
+                        cx.notify();
+                    })),
+            ),
+        )
+    }
+}
