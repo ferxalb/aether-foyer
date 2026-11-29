@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-"AETHER Foyer" (crate `aether-foyer`; the repo directory is still `aether-terminal`): a native, project-first desktop shell in pure Rust on GPUI + gpuicn components. Deliberately out of scope for now: agents, terminal emulation, databases, daemons, web runtime, custom renderer. Keep it that way unless asked.
+"AETHER Foyer" (crate `aether-foyer`; the repo directory is still `aether-terminal`): a native, project-first desktop shell in pure Rust on GPUI + gpuicn components. v0.2 adds an integrated terminal: real PTYs (`portable-pty`) feeding the `alacritty_terminal` VT engine, drawn with GPUI. Deliberately out of scope for now: a custom VT parser, agent SDK integration, command blocks, databases, daemons, web runtime, custom renderer. Keep it that way unless asked.
 
 ## Commands
 
@@ -18,7 +18,7 @@ AETHER_DEMO=1 cargo run --release   # sample projects, never touches the real co
 
 - `cargo test --release` fails 15 generated `src/ui` tests (gpui only records `debug_bounds` selectors with `debug_assertions`). Known, unverified against pinned GPUI source; see `KNOWN_ISSUES.md`. Don't "fix" by editing assertions.
 - Release builds are slow (full GPUI dependency rebuild when profile settings change); avoid needless profile experiments.
-- Inspection env vars: `AETHER_DEMO=palette|settings|appearance|new|remove|menu|folder` opens that surface at startup; `AETHER_TIMING=1` prints first-frame time; `AETHER_CONFIG_DIR` relocates the config.
+- Inspection env vars: `AETHER_DEMO=palette|settings|appearance|new|remove|menu|folder|terminal` opens that surface at startup; `AETHER_TIMING=1` prints first-frame time; `AETHER_CONFIG_DIR` relocates the config.
 - Performance baseline to preserve: ~180–230 ms to first frame, 0% idle CPU, ~30 MB. Idle means no timers/animation loops; work happens only on events.
 
 ## Architecture
@@ -26,6 +26,9 @@ AETHER_DEMO=1 cargo run --release   # sample projects, never touches the real co
 - `src/main.rs` loads `Config`, builds `WindowOptions` from saved bounds (sanity-clamped), and calls `ui::app::run` with `Workspace::new`.
 - `src/workspace.rs` holds nearly everything: one `Workspace` view owns projects, search/name inputs, the command palette (`CommandState`), two `DialogHandle`s (palette, and one reusable modal switched by the `Modal` enum: Create/Rename/Remove), sidebar state, and the settings page (`Option<Section>` swaps the sidebar and main pane). Each project owns its right-click `MenuState` entity (rebuilt in `build_menu`; handlers use a `WeakEntity<Workspace>` because `MenuItem::on_click` only receives `&mut App`).
 - `src/config.rs`: dependency-free `key=value` file, atomic write (temp + rename). Persistence is driven from `render` via `persist_if_changed`: it compares `snapshot()` to `last_config` and schedules a debounced save; `on_app_quit` saves synchronously. Window bounds arrive through `observe_window_bounds`. Demo mode sets `config_path = None`.
+- `src/terminal.rs` (no GPUI): `Core` = one PTY + one `alacritty_terminal::Term` behind a mutex, a reader thread (PTY → VT) and a waiter thread (exit status). The UI is woken through an `async_channel`; `Wakeup` is coalesced until the view paints (`take_dirty`), so idle and hidden sessions cost nothing (no timers). Answers to terminal queries (`Event::PtyWrite`) go straight back to the PTY. `agent_command` runs agent CLIs unmodified via `$SHELL -l -i -c 'exec "$0" "$@"'`.
+- `src/terminal_view.rs`: `TerminalView` entity. Paints from a `canvas` (backgrounds merged per row, text runs pinned to the cell grid with `force_width`), resizes the PTY from the canvas bounds, maps keys (`key_bytes`), mouse reports, wheel, selection and paste. ⌘-chords never reach the process; Tab/Shift-Tab are bound to `SendTab`/`SendBackTab` in the `Terminal` key context because the global gpuicn `tab` binding would otherwise steal them.
+- `src/workspace/terminals.rs`: sessions per project (`TermSession`), tabs, launch/restart/close. `src/agent.rs` is now only detection plus the *optional* Claude Code hook tracking; a session has a `launch_id` only when tracking was on, and tabs show status only from real hook data (never a guessed state).
 - `src/ui/` is **generated gpuicn v0.13.8 source** (editable, but prefer `gpuicn status|diff|add <component>`). Don't restyle it ad hoc; compose these components. `#[allow(unused_imports, dead_code)]` is applied to `mod ui` only, so warnings in your own code still show.
 
 ## Gotchas learned the hard way
@@ -37,4 +40,6 @@ AETHER_DEMO=1 cargo run --release   # sample projects, never touches the real co
 - `Workspace` tests (`src/workspace.rs`) use GPUI's test context (`simulate_keystrokes`, `simulate_input`, mouse events) because OS-level keystroke automation is blocked in this environment; extend them rather than relying on manual launches for keyboard/focus behavior.
 - `src/ui/radio_group.rs` is installed only because `field.rs`'s generated tests import it; don't remove it.
 - **Text/icons/menus missing while backgrounds still draw = Metal sprite cap, not a UI bug.** Stock `gpui-pre-apple 0.3.12` reads sprite/quad arrays from `constant` buffers; past ~512 monochrome sprites (64 KB) in one frame the rest are dropped silently (text cut mid-string, button labels and popups blank, layout still correct). Fixed by the vendored `vendor/gpui-pre-apple` + `[patch.crates-io]` in `Cargo.toml` (`device const`; see its `PATCHED.md`). Never remove the patch or restyle components to "fix" blank text; to diagnose, count `scene.monochrome_sprites` per frame. Re-check on any GPUI/gpui-pre bump.
+- Workspace tests that spawn PTYs call `cx.executor().allow_parking()` (see `open` in `src/workspace.rs`), otherwise the GPUI test scheduler rejects wakeups from the PTY threads as non-deterministic. They use `/bin/sh` through `Workspace::shell` and tiny scripts standing in for `claude`/`codex`; never launch the real agents in tests (paid requests).
+- `alacritty_terminal`/`portable-pty` have no GPUI dependency and resolve beside the pinned `gpui-pre 0.3.12`. Do **not** add `gpui-terminal` (it depends on crates.io `gpui`, a second runtime).
 - The macOS menu bar only exists if the app calls `cx.set_menus` (`install_menus` in `workspace.rs`); without it ⌘Q and the Edit menu don't work. Keep `Quit` wired there.

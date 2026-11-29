@@ -4,7 +4,7 @@
 
 Foyer is the front door: you keep a list of your projects in a sidebar, jump between them in a keystroke, and each one opens into its own clean workspace. It is a real desktop application, not a web page in disguise. It starts in about a fifth of a second, sits at roughly 0% CPU when idle and uses about 30 MB of memory.
 
-> **Early stage.** Today Foyer is the shell: project management, navigation and settings. The workspace inside each project is intentionally empty. Coding agents and a built-in terminal are not part of this version.
+> **v0.2.** Each project now opens into an integrated terminal workspace: any number of independent shell, Claude Code and Codex sessions per project, as compact tabs, running on real system PTYs. Foyer is provider-independent. It starts your installed `claude` and `codex` unmodified through your login shell, so sign-in, permissions and usage limits are the ones you already have.
 
 ## Who it's for
 
@@ -65,9 +65,8 @@ It has been built and tested on macOS. Linux and Windows paths exist in the code
 
 ## What's not here yet
 
-- Coding agents
-- A built-in terminal
-- Anything inside the project workspace beyond the empty state
+- Command blocks, split panes, search in scrollback, IME composition, the kitty keyboard protocol and Sixel/image graphics in the terminal
+- Agent SDK integration (optional Claude Code activity tracking uses documented hooks only)
 - Installable builds (`.app`, installers)
 
 ## For contributors

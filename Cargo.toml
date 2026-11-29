@@ -1,10 +1,13 @@
 [package]
 name = "aether-foyer"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
 web-time = "1.1"
+alacritty_terminal = { version = "=0.26.0", default-features = false }
+portable-pty = "=0.9.0"
+async-channel = "2"
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit"] }
 gpui-kit = { version = "=0.10.0", default-features = false, features = ["component"] }
 

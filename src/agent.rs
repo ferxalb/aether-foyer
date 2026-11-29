@@ -1,5 +1,6 @@
-//! Agent integration that needs no GPUI: executable detection, Terminal.app launch/focus,
-//! and opt-in Claude Code lifecycle tracking through documented hooks.
+//! Agent integration that needs no GPUI: executable detection and opt-in Claude Code
+//! lifecycle tracking through documented hooks. Running a process is the terminal's job
+//! (`terminal.rs`); nothing here is needed to execute a shell or a CLI.
 //!
 //! Tracking works without a daemon or database. Foyer launches `claude --settings <file>`
 //! with a Foyer-owned settings file (user and project settings are never touched). That
@@ -117,90 +118,24 @@ pub struct Tracking<'a> {
     pub settings_file: &'a Path,
 }
 
-/// The line typed into the new Terminal tab. The tab keeps its shell after the agent exits.
-pub fn build_command(
-    kind: AgentKind,
-    project: &Path,
-    exe: Option<&Path>,
-    tracking: Option<&Tracking>,
-) -> String {
-    let mut cmd = format!("cd {}", sh_quote(&project.to_string_lossy()));
-    if let Some(exe) = exe {
-        cmd.push_str(" && ");
-        if let Some(t) = tracking {
-            cmd.push_str(&format!(
-                "env AETHER_FOYER_LAUNCH={} AETHER_FOYER_DIR={} ",
-                sh_quote(t.launch_id),
-                sh_quote(&t.base_dir.to_string_lossy()),
-            ));
-        }
-        cmd.push_str(&sh_quote(&exe.to_string_lossy()));
-        if let (AgentKind::Claude, Some(t)) = (kind, tracking) {
-            cmd.push_str(&format!(" --settings {}", sh_quote(&t.settings_file.to_string_lossy())));
-        }
-    }
-    cmd
-}
-
-const LAUNCH_SCRIPT: &[&str] = &[
-    "on run argv",
-    "tell application \"Terminal\"",
-    "activate",
-    "set t to do script (item 1 of argv)",
-    "return tty of t",
-    "end tell",
-    "end run",
-];
-
-const FOCUS_SCRIPT: &[&str] = &[
-    "on run argv",
-    "set target to item 1 of argv",
-    "tell application \"Terminal\"",
-    "repeat with w in windows",
-    "repeat with t in tabs of w",
-    "if tty of t is target then",
-    "set selected tab of w to t",
-    "set index of w to 1",
-    "activate",
-    "return \"ok\"",
-    "end if",
-    "end repeat",
-    "end repeat",
-    "return \"gone\"",
-    "end tell",
-    "end run",
-];
-
-fn osascript(script: &[&str], arg: &str) -> Result<String, String> {
-    if !cfg!(target_os = "macos") {
-        return Err("Terminal.app integration is only available on macOS.".into());
-    }
-    let mut cmd = std::process::Command::new("osascript");
-    for line in script {
-        cmd.arg("-e").arg(line);
-    }
-    let out = cmd.arg(arg).output().map_err(|e| format!("could not run osascript: {e}"))?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if err.contains("-1743") || err.contains("not allowed") {
-            "macOS blocked Foyer from controlling Terminal. Allow it in System Settings → Privacy & Security → Automation.".into()
-        } else {
-            err
-        })
+/// Extra arguments for a launch. Only Claude Code takes any, and only when tracking is on:
+/// Foyer's own hooks file is passed with `--settings`; the agent's own settings stay untouched.
+pub fn launch_args(kind: AgentKind, tracking: Option<&Tracking>) -> Vec<String> {
+    match (kind, tracking) {
+        (AgentKind::Claude, Some(t)) => vec!["--settings".into(), t.settings_file.to_string_lossy().into_owned()],
+        _ => Vec::new(),
     }
 }
 
-/// Opens a new Terminal.app window running `command`; returns the tab's tty device.
-pub fn terminal_launch(command: &str) -> Result<String, String> {
-    let tty = osascript(LAUNCH_SCRIPT, command)?;
-    if tty.starts_with("/dev/") { Ok(tty) } else { Err(format!("unexpected Terminal reply: {tty}")) }
-}
-
-/// Brings the tab owning `tty` to the front. `Ok(false)` means the tab no longer exists.
-pub fn terminal_focus(tty: &str) -> Result<bool, String> {
-    osascript(FOCUS_SCRIPT, tty).map(|r| r == "ok")
+/// Environment the hook recorder needs to find its session log.
+pub fn launch_env(tracking: Option<&Tracking>) -> Vec<(String, String)> {
+    match tracking {
+        Some(t) => vec![
+            ("AETHER_FOYER_LAUNCH".into(), t.launch_id.into()),
+            ("AETHER_FOYER_DIR".into(), t.base_dir.to_string_lossy().into_owned()),
+        ],
+        None => Vec::new(),
+    }
 }
 
 // ---- sessions on disk ---------------------------------------------------
@@ -249,7 +184,6 @@ pub struct Observed {
     pub detail: Option<String>,
     pub last_event: Option<String>,
     pub last_ms: Option<u64>,
-    pub tty: Option<String>,
 }
 
 impl Default for Observed {
@@ -261,7 +195,6 @@ impl Default for Observed {
             detail: None,
             last_event: None,
             last_ms: None,
-            tty: None,
         }
     }
 }
@@ -270,15 +203,6 @@ impl Default for Observed {
 pub struct Session {
     pub launch: Launch,
     pub observed: Observed,
-}
-
-impl Session {
-    /// Tracked, not ended, and recent enough that a live process is plausible.
-    pub fn is_live(&self, now_ms: u64) -> bool {
-        self.launch.tracked
-            && self.observed.activity != Activity::Ended
-            && now_ms.saturating_sub(self.observed.last_ms.unwrap_or(self.launch.started_ms)) < 12 * 3600 * 1000
-    }
 }
 
 pub fn now_ms() -> u64 {
@@ -346,11 +270,6 @@ fn append(path: &Path, line: &str) -> std::io::Result<()> {
     f.write_all(line.as_bytes())
 }
 
-pub fn record_tty(base: &Path, id: &str, tty: &str) -> std::io::Result<()> {
-    let path = log_path(base, id).ok_or_else(|| std::io::Error::other("bad launch id"))?;
-    append(&path, &format!("tty\t{}\n", esc(tty)))
-}
-
 pub fn remove_session(base: &Path, id: &str) {
     if let Some(path) = log_path(base, id) {
         fs::remove_file(path).ok();
@@ -415,7 +334,6 @@ pub fn parse_session(id: &str, text: &str) -> Option<Session> {
                     project: PathBuf::from(unesc(f[4])),
                 });
             }
-            Some("tty") if f.len() >= 2 => observed.tty = Some(unesc(f[1])),
             Some("ev") if f.len() >= 9 => {
                 events.push((f[1].parse().unwrap_or(0), f[2..].iter().map(|s| unesc(s)).collect()));
             }
@@ -478,17 +396,6 @@ fn fold(o: &mut Observed, e: &Event) {
     o.detail = detail;
     o.last_event = Some(e.name.to_string());
     o.last_ms = Some(e.ts);
-}
-
-pub fn ago(now: u64, then: u64) -> String {
-    let s = now.saturating_sub(then) / 1000;
-    match s {
-        0..=4 => "just now".into(),
-        5..=59 => format!("{s}s ago"),
-        60..=3599 => format!("{}m ago", s / 60),
-        3600..=86399 => format!("{}h ago", s / 3600),
-        _ => format!("{}d ago", s / 86400),
-    }
 }
 
 // ---- Claude Code hooks --------------------------------------------------
@@ -787,16 +694,16 @@ mod tests {
     }
 
     #[test]
-    fn commands_are_quoted_and_only_claude_gets_settings() {
+    fn only_tracked_claude_gets_settings_and_env() {
         let t = Tracking { launch_id: "a-1", base_dir: Path::new("/cfg dir"), settings_file: Path::new("/cfg dir/h.json") };
-        let c = build_command(AgentKind::Claude, Path::new("/p/it's"), Some(Path::new("/bin/claude")), Some(&t));
-        assert_eq!(
-            c,
-            "cd '/p/it'\\''s' && env AETHER_FOYER_LAUNCH='a-1' AETHER_FOYER_DIR='/cfg dir' '/bin/claude' --settings '/cfg dir/h.json'"
-        );
-        assert_eq!(build_command(AgentKind::Claude, Path::new("/p"), Some(Path::new("/bin/claude")), None), "cd '/p' && '/bin/claude'");
-        assert_eq!(build_command(AgentKind::Codex, Path::new("/p"), Some(Path::new("/bin/codex")), None), "cd '/p' && '/bin/codex'");
-        assert_eq!(build_command(AgentKind::Shell, Path::new("/p"), None, None), "cd '/p'");
+        assert_eq!(launch_args(AgentKind::Claude, Some(&t)), ["--settings", "/cfg dir/h.json"]);
+        assert!(launch_args(AgentKind::Claude, None).is_empty());
+        assert!(launch_args(AgentKind::Codex, Some(&t)).is_empty());
+        assert!(launch_args(AgentKind::Shell, None).is_empty());
+        let env = launch_env(Some(&t));
+        assert_eq!(env[0], ("AETHER_FOYER_LAUNCH".to_string(), "a-1".to_string()));
+        assert_eq!(env[1].1, "/cfg dir");
+        assert!(launch_env(None).is_empty());
     }
 
     #[test]
@@ -821,7 +728,6 @@ mod tests {
         let base = tmp("fold");
         let launch = Launch { id: "L1".into(), kind: AgentKind::Claude, project: "/p/x\ty".into(), tracked: true, started_ms: 1000 };
         write_launch(&base, &launch).unwrap();
-        record_tty(&base, "L1", "/dev/ttys009").unwrap();
         let log = log_path(&base, "L1").unwrap();
         let ev = |ts: u64, json: &str| append(&log, &event_line(json, ts).unwrap()).unwrap();
         // Written out of order on purpose: timestamps decide.
@@ -832,13 +738,11 @@ mod tests {
 
         let s = &load_sessions(&base)[0];
         assert_eq!(s.launch, launch);
-        assert_eq!(s.observed.tty.as_deref(), Some("/dev/ttys009"));
         assert_eq!(s.observed.session_id.as_deref(), Some("s1"));
         assert_eq!(s.observed.model.as_deref(), Some("claude-opus-5-5"));
         assert_eq!(s.observed.activity, Activity::NeedsInput);
         assert_eq!(s.observed.detail.as_deref(), Some("Permission to use Bash"));
         assert_eq!(s.observed.last_ms, Some(1300));
-        assert!(s.is_live(2000));
         let raw = fs::read_to_string(&log).unwrap();
         assert!(!raw.contains("SECRET") && !raw.contains("rm -rf"), "prompts and tool input are not stored");
 
@@ -849,7 +753,6 @@ mod tests {
         ev(1600, r#"{"hook_event_name":"SessionEnd","reason":"other"}"#);
         let s = &load_sessions(&base)[0];
         assert_eq!(s.observed.activity, Activity::Ended);
-        assert!(!s.is_live(2000));
 
         // Hooks never create logs for sessions Foyer did not launch.
         assert!(append(&log_path(&base, "nope").unwrap(), "x").is_err());
@@ -863,15 +766,7 @@ mod tests {
     fn untracked_launch_reports_no_data_and_junk_is_ignored() {
         let s = parse_session("U", "launch\tcodex\t0\t5\t/p\nev\tnot-enough\ngarbage\n").unwrap();
         assert_eq!(s.observed, Observed::default());
-        assert!(!s.is_live(10));
-        assert!(parse_session("U", "tty\t/dev/x\n").is_none());
+        assert!(parse_session("U", "ev\t1\n").is_none());
         assert!(event_line("{}", 1).is_none() && event_line("nope", 1).is_none());
-    }
-
-    #[test]
-    fn ago_formats() {
-        assert_eq!(ago(10_000, 9_000), "just now");
-        assert_eq!(ago(100_000, 70_000), "30s ago");
-        assert_eq!(ago(1_000_000, 1_000), "16m ago");
     }
 }

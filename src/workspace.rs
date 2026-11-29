@@ -1,6 +1,6 @@
 //! The application shell: project sidebar, workspace pane, settings, palette and dialogs.
 
-use std::{path::PathBuf, time::Duration};
+use std::{collections::HashMap, path::PathBuf, time::Duration};
 
 use crate::icons::{HugeIcon, hugeicon};
 use gpui_kit::{
@@ -10,9 +10,10 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px,
 };
 
-mod agents;
+mod terminals;
 
-use crate::agent::{self, AgentKind, Detected};
+use crate::agent::{self, AgentKind, Detected, Session};
+use crate::terminal_view::{SendBackTab, SendTab};
 use crate::config::Config;
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant, style_button},
@@ -45,7 +46,11 @@ actions!(
         FocusSearch,
         Quit,
         Minimize,
-        Zoom
+        Zoom,
+        NewTerminal,
+        CloseTerminal,
+        NextTab,
+        PrevTab
     ]
 );
 
@@ -77,6 +82,13 @@ fn install_menus(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Toggle Sidebar", ToggleSidebar),
         ]),
+        Menu::new("Session").items([
+            MenuItem::action("New Shell", NewTerminal),
+            MenuItem::action("Close Session", CloseTerminal),
+            MenuItem::separator(),
+            MenuItem::action("Next Session", NextTab),
+            MenuItem::action("Previous Session", PrevTab),
+        ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", Minimize),
             MenuItem::action("Zoom", Zoom),
@@ -88,6 +100,11 @@ fn install_menus(cx: &mut App) {
 macro_rules! m { () => { "cmd-" }; }
 #[cfg(not(target_os = "macos"))]
 macro_rules! m { () => { "ctrl-" }; }
+// ⌘T/⌘W on macOS; elsewhere Ctrl-T and Ctrl-W belong to the shell, so use Ctrl-Shift.
+#[cfg(target_os = "macos")]
+macro_rules! tab_keys { () => { ("cmd-t", "cmd-w", "cmd-shift-]", "cmd-shift-[") }; }
+#[cfg(not(target_os = "macos"))]
+macro_rules! tab_keys { () => { ("ctrl-shift-t", "ctrl-shift-w", "ctrl-pagedown", "ctrl-pageup") }; }
 const SIDEBAR_DEFAULT: f32 = 264.;
 
 struct Project {
@@ -161,12 +178,19 @@ pub struct Workspace {
     show_paths: bool,
     track_claude: bool,
     agents: Detected,
-    sessions: Vec<agents::SessionView>,
+    /// Login shell used for shell sessions and to start agents; replaced in tests.
+    shell: PathBuf,
+    terminals: Vec<terminals::TermSession>,
+    next_session: usize,
+    /// The tab shown per project.
+    active: HashMap<usize, usize>,
+    /// Hook-log data of tracked Claude Code sessions (optional; empty when tracking is off).
+    observed: Vec<Session>,
     agent_notice: Option<SharedString>,
     poll_task: Option<Task<()>>,
-    /// Terminal.app hooks; replaced in tests so they never touch the real Terminal.
-    launcher: fn(&str) -> Result<String, String>,
-    focuser: fn(&str) -> Result<bool, String>,
+    /// Set when the visible terminal should take keyboard focus on the next frame.
+    focus_terminal: bool,
+    last_selected: Option<usize>,
     config_path: Option<PathBuf>,
     bounds: Option<[f32; 4]>,
     last_config: Config,
@@ -194,6 +218,13 @@ impl Workspace {
             KeyBinding::new("escape", CloseSettings, Some("Settings")),
             KeyBinding::new(concat!(m!(), "q"), Quit, None),
             KeyBinding::new(concat!(m!(), "m"), Minimize, None),
+            KeyBinding::new(tab_keys!().0, NewTerminal, None),
+            KeyBinding::new(tab_keys!().1, CloseTerminal, None),
+            KeyBinding::new(tab_keys!().2, NextTab, None),
+            KeyBinding::new(tab_keys!().3, PrevTab, None),
+            // Tab and Shift-Tab move focus elsewhere in the app; in a terminal they are input.
+            KeyBinding::new("tab", SendTab, Some("Terminal")),
+            KeyBinding::new("shift-tab", SendBackTab, Some("Terminal")),
         ]);
         install_menus(cx);
         let focus = cx.focus_handle();
@@ -234,8 +265,9 @@ impl Workspace {
                 this.refresh_sessions(cx);
             }
         }));
-        subs.push(cx.on_app_quit(|this, _| {
+        subs.push(cx.on_app_quit(|this, cx| {
             this.save_now();
+            this.drop_sessions_of(None, cx);
             async {}
         }));
         window.focus(&focus, cx);
@@ -271,11 +303,15 @@ impl Workspace {
             show_paths: config.show_paths,
             track_claude: config.track_claude,
             agents: Detected::detect(),
-            sessions: Vec::new(),
+            shell: crate::terminal::default_shell(),
+            terminals: Vec::new(),
+            next_session: 1,
+            active: HashMap::new(),
+            observed: Vec::new(),
             agent_notice: None,
             poll_task: None,
-            launcher: agent::terminal_launch,
-            focuser: agent::terminal_focus,
+            focus_terminal: false,
+            last_selected: None,
             config_path,
             bounds: config.window,
             last_config: config.clone(),
@@ -289,7 +325,8 @@ impl Workspace {
         }
         this.selected = config.selected.and_then(|i| this.projects.get(i)).map(|p| p.id);
         if let Some(base) = this.data_dir() {
-            agent::prune(&base, Duration::from_secs(14 * 24 * 3600));
+            // Logs of sessions from earlier runs: their processes are gone with the app.
+            agent::prune(&base, Duration::from_secs(24 * 3600));
         }
         this.refresh_sessions(cx);
         // Demo data for visual inspection only: AETHER_DEMO=1.
@@ -308,6 +345,11 @@ impl Workspace {
                     "appearance" => t.settings = Some(Section::Appearance),
                     "new" => t.open_modal(Modal::Create, window, cx),
                     "folder" => t.choose_folder(true, cx),
+                    "terminal" => {
+                        let id = t.projects[1].id;
+                        t.launch_agent(AgentKind::Shell, id, window, cx);
+                        t.launch_agent(AgentKind::Shell, id, window, cx);
+                    }
                     "remove" => t.open_modal(Modal::Remove(2), window, cx),
                     "menu" => {
                         let menu = t.projects[1].menu.clone();
@@ -407,6 +449,7 @@ impl Workspace {
                 .icon(HugeIcon::FolderOpen)
                 .on_click(act(|t, id, _, cx| {
                     t.selected = Some(id);
+                    t.settings = None;
                     cx.notify();
                 })),
             MenuItem::new("rename", "Rename…")
@@ -417,15 +460,15 @@ impl Workspace {
             MenuItem::new("launch-claude", "Launch Claude Code")
                 .icon(HugeIcon::Sparkles)
                 .disabled(launch(AgentKind::Claude))
-                .on_click(act(|t, id, _, cx| t.launch_agent(AgentKind::Claude, id, cx))),
+                .on_click(act(|t, id, w, cx| t.launch_agent(AgentKind::Claude, id, w, cx))),
             MenuItem::new("launch-codex", "Launch Codex")
                 .icon(HugeIcon::Bot)
                 .disabled(launch(AgentKind::Codex))
-                .on_click(act(|t, id, _, cx| t.launch_agent(AgentKind::Codex, id, cx))),
-            MenuItem::new("launch-shell", "Open shell in Terminal")
+                .on_click(act(|t, id, w, cx| t.launch_agent(AgentKind::Codex, id, w, cx))),
+            MenuItem::new("launch-shell", "New shell session")
                 .icon(HugeIcon::SquareTerminal)
                 .disabled(launch(AgentKind::Shell))
-                .on_click(act(|t, id, _, cx| t.launch_agent(AgentKind::Shell, id, cx))),
+                .on_click(act(|t, id, w, cx| t.launch_agent(AgentKind::Shell, id, w, cx))),
             MenuItem::separator(),
             MenuItem::new("reveal", "Reveal in Finder")
                 .icon(HugeIcon::ExternalLink)
@@ -463,6 +506,7 @@ impl Workspace {
     }
 
     fn remove_project(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.drop_sessions_of(Some(id), cx);
         self.projects.retain(|p| p.id != id);
         if self.selected == Some(id) {
             self.selected = None;
@@ -597,12 +641,12 @@ impl Workspace {
             ] {
                 if self.launch_ok(kind, path) {
                     let label = match kind {
-                        AgentKind::Shell => "Open shell in Terminal".to_string(),
-                        k => format!("Launch {}", k.label()),
+                        AgentKind::Shell => "New shell session".to_string(),
+                        k => format!("New {} session", k.label()),
                     };
                     items.push(
                         CommandItem::new(format!("launch:{}", kind.key()), label)
-                            .group("Agents")
+                            .group("Sessions")
                             .icon(icon)
                             .keywords(["agent", "terminal", "project"]),
                     );
@@ -629,11 +673,12 @@ impl Workspace {
             v => {
                 if let Some(kind) = v.strip_prefix("launch:").and_then(AgentKind::from_key) {
                     if let Some(id) = self.selected {
-                        self.launch_agent(kind, id, cx);
+                        self.launch_agent(kind, id, window, cx);
                     }
                 } else if let Some(id) = v.strip_prefix("project:").and_then(|s| s.parse().ok()) {
                     self.selected = Some(id);
                     self.settings = None;
+                    self.focus_terminal = true;
                 }
             }
         }
@@ -643,7 +688,11 @@ impl Workspace {
     /// Dialogs hand focus back to nothing when they close; keep the shortcuts alive.
     fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.palette_handle.is_open() && !self.modal_handle.is_open() {
-            window.focus(&self.focus, cx);
+            // A visible terminal gets the keyboard back; its shortcuts still reach the root.
+            match self.visible_terminal() {
+                Some(view) => view.read(cx).focus_handle(cx).focus(window, cx),
+                None => window.focus(&self.focus, cx),
+            }
         }
     }
 
@@ -896,7 +945,7 @@ impl Workspace {
                     ),
             );
             body = match self.selected.filter(|id| self.project(*id).is_some()) {
-                Some(id) => self.render_project(id, cx),
+                Some(id) => self.render_project(id, window, cx),
                 None => self.render_empty(None, cx),
             };
         }
@@ -1107,6 +1156,10 @@ impl Workspace {
                     ("Open folder", "⌘O"),
                     ("Toggle sidebar", "⌘B"),
                     ("Search projects", "⌘F"),
+                    ("New shell session", if cfg!(target_os = "macos") { "⌘T" } else { "Ctrl+Shift+T" }),
+                    ("Close session", if cfg!(target_os = "macos") { "⌘W" } else { "Ctrl+Shift+W" }),
+                    ("Next / previous session", if cfg!(target_os = "macos") { "⌘⇧] / ⌘⇧[" } else { "Ctrl+PgDn / PgUp" }),
+                    ("Copy / paste in a terminal", if cfg!(target_os = "macos") { "⌘C / ⌘V" } else { "Ctrl+Shift+C / V" }),
                     ("Settings", "⌘,"),
                     ("Leave settings", "Esc"),
                 ] {
@@ -1177,6 +1230,17 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.persist_if_changed(cx);
         self.ensure_polling(cx);
+        if self.selected != self.last_selected {
+            self.last_selected = self.selected;
+            self.focus_terminal = true;
+        }
+        // The terminal takes the keyboard once it has been rendered (not while a dialog is up).
+        if self.focus_terminal && !self.palette_handle.is_open() && !self.modal_handle.is_open() {
+            self.focus_terminal = false;
+            if let Some(view) = self.visible_terminal() {
+                window.defer(cx, move |window, cx| view.read(cx).focus_handle(cx).focus(window, cx));
+            }
+        }
         let theme = UiTheme::read(cx).clone();
         let c = &theme.colors;
         let main = self.render_main(window, cx);
@@ -1350,6 +1414,14 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &TogglePalette, w, cx| this.open_palette(w, cx)))
             .on_action(cx.listener(|this, _: &NewProject, w, cx| this.open_modal(Modal::Create, w, cx)))
             .on_action(cx.listener(|this, _: &OpenFolder, _, cx| this.choose_folder(true, cx)))
+            .on_action(cx.listener(|this, _: &NewTerminal, w, cx| {
+                if let Some(id) = this.selected.filter(|_| this.settings.is_none()) {
+                    this.launch_agent(AgentKind::Shell, id, w, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &CloseTerminal, w, cx| this.close_active_session(w, cx)))
+            .on_action(cx.listener(|this, _: &NextTab, _, cx| this.cycle_session(1, cx)))
+            .on_action(cx.listener(|this, _: &PrevTab, _, cx| this.cycle_session(-1, cx)))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
                 this.settings = Some(this.settings.unwrap_or(Section::General));
@@ -1384,6 +1456,8 @@ mod tests {
         path: Option<PathBuf>,
     ) -> (Entity<Workspace>, &mut VisualTestContext) {
         cx.update(crate::ui::theme::init);
+        // PTY threads wake the executor from outside it.
+        cx.executor().allow_parking();
         let (view, cx) = cx.add_window_view(move |window, cx| Workspace::new(config, path, window, cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         (view, cx)
@@ -1522,55 +1596,185 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
-    static LAUNCHED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    /// Polls `f` while letting the executor run; PTY output arrives from real threads.
+    fn wait_for(cx: &mut VisualTestContext, what: &str, mut f: impl FnMut(&mut VisualTestContext) -> bool) {
+        let start = std::time::Instant::now();
+        while !f(cx) {
+            assert!(start.elapsed() < Duration::from_secs(15), "timed out waiting for {what}");
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+
+    fn draw(cx: &mut VisualTestContext) {
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.run_until_parked();
+    }
+
+    fn core_of(view: &Entity<Workspace>, cx: &mut VisualTestContext, session: usize) -> std::sync::Arc<crate::terminal::Core> {
+        view.read_with(cx, |t, cx| t.terminals[session].view.read(cx).core().clone())
+    }
+
+    fn launch(view: &Entity<Workspace>, cx: &mut VisualTestContext, kind: AgentKind, project: usize) {
+        view.update_in(cx, |t, window, cx| t.launch_agent(kind, project, window, cx));
+        draw(cx);
+        draw(cx);
+    }
+
+    fn script(dir: &std::path::Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    fn tmp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("foyer-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn with_shell(view: &Entity<Workspace>, cx: &mut VisualTestContext) {
+        view.update(cx, |t, _| t.shell = "/bin/sh".into());
+    }
 
     #[gpui_kit::test]
-    fn launches_track_hook_events_and_return_to_terminal(cx: &mut TestAppContext) {
-        let dir = std::env::temp_dir().join(format!("foyer-agents-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+    fn sessions_are_independent_real_terminals_scoped_to_projects(cx: &mut TestAppContext) {
+        let dir = tmp("sessions");
         let project = dir.join("proj");
         std::fs::create_dir_all(&project).unwrap();
+        let config = Config {
+            projects: vec![("proj".into(), Some(project.clone())), ("other".into(), Some(dir.clone()))],
+            selected: Some(0),
+            ..Config::default()
+        };
+        let (view, cx) = open(cx, config, None);
+        with_shell(&view, cx);
+        let (p, other) = view.read_with(cx, |t, _| (t.projects[0].id, t.projects[1].id));
+
+        launch(&view, cx, AgentKind::Shell, p);
+        launch(&view, cx, AgentKind::Shell, p);
+        launch(&view, cx, AgentKind::Shell, other);
+        view.read_with(cx, |t, _| {
+            assert_eq!(t.terminals.len(), 3);
+            assert_eq!(t.project_sessions(p).count(), 2);
+            assert_eq!(t.project_sessions(other).count(), 1);
+        });
+
+        // Each session is its own process in the project's folder.
+        let (a, b, c) = (core_of(&view, cx, 0), core_of(&view, cx, 1), core_of(&view, cx, 2));
+        assert_ne!(a.pid, b.pid);
+        a.write(b"echo only-in-$((1+1))-a; pwd\r");
+        b.write(b"echo only-in-$((2+2))-b\r");
+        c.write(b"pwd\r");
+        wait_for(cx, "session output", |_| {
+            a.text().contains("only-in-2-a") && b.text().contains("only-in-4-b") && c.text().lines().any(|l| l.trim() == dir.canonicalize().unwrap().display().to_string())
+        });
+        assert!(!a.text().contains("only-in-4-b") && !b.text().contains("only-in-2-a"));
+        assert!(a.text().lines().any(|l| l.trim().ends_with("/proj")), "starts in the project folder:\n{}", a.text());
+
+        // Tabs: the newest session is active; cycling and closing stay inside the project.
+        view.update(cx, |t, _| t.selected = Some(p));
+        let ids: Vec<usize> = view.read_with(cx, |t, _| t.project_sessions(p).map(|s| s.id).collect());
+        view.read_with(cx, |t, _| assert_eq!(t.active_session(p).map(|s| s.id), Some(ids[1])));
+        view.update(cx, |t, cx| t.cycle_session(1, cx));
+        view.read_with(cx, |t, _| assert_eq!(t.active_session(p).map(|s| s.id), Some(ids[0])));
+        view.update(cx, |t, cx| t.cycle_session(-1, cx));
+        view.read_with(cx, |t, _| assert_eq!(t.active_session(p).map(|s| s.id), Some(ids[1])));
+        view.update_in(cx, |t, w, cx| t.close_session(ids[1], w, cx));
+        view.read_with(cx, |t, _| {
+            assert_eq!(t.project_sessions(p).count(), 1);
+            assert_eq!(t.active_session(p).map(|s| s.id), Some(ids[0]));
+            assert_eq!(t.project_sessions(other).count(), 1);
+        });
+        wait_for(cx, "closed process to exit", |_| b.exit().is_some());
+        assert!(a.exit().is_none() && c.exit().is_none(), "other sessions keep running");
+
+        // Removing a project hangs up its sessions.
+        view.update(cx, |t, cx| t.remove_project(p, cx));
+        wait_for(cx, "removed project's process to exit", |_| a.exit().is_some());
+        assert!(c.exit().is_none());
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn keyboard_reaches_the_focused_terminal_including_control_keys(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, Config { projects: vec![("p".into(), None)], selected: Some(0), ..Config::default() }, None);
+        with_shell(&view, cx);
+        let p = view.read_with(cx, |t, _| t.projects[0].id);
+        launch(&view, cx, AgentKind::Shell, p);
+        let core = core_of(&view, cx, 0);
+        let focused = view.read_with(cx, |t, cx| t.terminals[0].view.read(cx).focus_handle(cx));
+        cx.update(|window, _| assert!(focused.is_focused(window), "a new session takes the keyboard"));
+
+        cx.simulate_keystrokes("e c h o space f o y e r - k e y enter");
+        wait_for(cx, "typed command", |_| core.text().matches("foyer-key").count() >= 2);
+        // Ctrl-C interrupts a running process instead of being swallowed by the app.
+        cx.simulate_keystrokes("s l e e p space 30 enter");
+        cx.simulate_keystrokes("ctrl-c");
+        cx.simulate_keystrokes("e c h o space b a c k - 4 2 enter");
+        wait_for(cx, "shell back after interrupt", |_| core.text().matches("back-42").count() >= 2);
+        // App shortcuts still work while the terminal has focus, and never reach the process.
+        cx.simulate_keystrokes("cmd-k");
+        assert!(view.read_with(cx, |t, _| t.palette_handle.is_open()));
+        assert!(!core.text().contains('\u{b}'));
+        cx.simulate_keystrokes("escape");
+        view.update_in(cx, |t, w, cx| t.close_active_session(w, cx));
+        wait_for(cx, "exit", |_| core.exit().is_some());
+    }
+
+    #[gpui_kit::test]
+    fn agents_run_unmodified_and_tracking_is_optional(cx: &mut TestAppContext) {
+        let dir = tmp("agents");
+        let project = dir.join("proj");
+        std::fs::create_dir_all(&project).unwrap();
+        let fake = script(&dir, "claude", "echo \"FAKE-CLAUDE [$@] launch=[$AETHER_FOYER_LAUNCH]\"; exec cat");
         let config = Config {
             projects: vec![("proj".into(), Some(project.clone())), ("bare".into(), None)],
             selected: Some(0),
             track_claude: true,
             ..Config::default()
         };
-        let (view, cx) = open(cx, config, Some(dir.join("config")));
+        let (view, cx) = open(cx, config, Some(dir.join("config").join("config")));
+        with_shell(&view, cx);
         view.update(cx, |t, _| {
-            t.agents.claude = Some("/fake/bin/claude".into());
+            t.agents.claude = Some(fake.clone());
             t.agents.codex = None;
-            t.launcher = |cmd| {
-                LAUNCHED.lock().unwrap().push(cmd.to_string());
-                Ok("/dev/ttysTEST".into())
-            };
-            t.focuser = |tty| Ok(tty == "/dev/ttysTEST");
         });
-        let id = view.read_with(cx, |t, _| t.projects[0].id);
-        let bare = view.read_with(cx, |t, _| t.projects[1].id);
+        let (id, bare) = view.read_with(cx, |t, _| (t.projects[0].id, t.projects[1].id));
 
-        // Availability rules: no folder or no executable means no launch.
-        assert!(view.read_with(cx, |t, _| t.launch_ok(AgentKind::Shell, true) && !t.launch_ok(AgentKind::Codex, true)));
-        assert!(!view.read_with(cx, |t, _| t.launch_ok(AgentKind::Shell, false)));
-        view.update(cx, |t, cx| t.launch_agent(AgentKind::Claude, bare, cx));
-        assert!(view.read_with(cx, |t, _| t.sessions.is_empty() && t.agent_notice.is_some()));
-
-        view.update(cx, |t, cx| t.launch_agent(AgentKind::Claude, id, cx));
-        cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let command = LAUNCHED.lock().unwrap().pop().expect("terminal launcher called");
-        assert!(command.starts_with(&format!("cd '{}' && env AETHER_FOYER_LAUNCH=", project.display())), "{command}");
-        assert!(command.contains("'/fake/bin/claude' --settings '"), "{command}");
-        assert!(!command.contains("dangerously") && !command.contains("permission"), "{command}");
-        let (launch_id, tty) = view.read_with(cx, |t, _| {
-            assert_eq!(t.sessions.len(), 1);
-            (t.sessions[0].session.launch.id.clone(), t.sessions[0].session.observed.tty.clone())
+        // Availability: agents need a folder and an executable; a shell needs neither.
+        view.read_with(cx, |t, _| {
+            assert!(t.launch_ok(AgentKind::Shell, false) && t.launch_ok(AgentKind::Claude, true));
+            assert!(!t.launch_ok(AgentKind::Codex, true) && !t.launch_ok(AgentKind::Claude, false));
         });
-        assert_eq!(tty.as_deref(), Some("/dev/ttysTEST"));
-        assert!(std::fs::read_to_string(dir.join("claude-hooks.json")).unwrap().contains("--hook"));
+        launch(&view, cx, AgentKind::Claude, bare);
+        view.read_with(cx, |t, _| assert!(t.terminals.is_empty() && t.agent_notice.is_some()));
 
-        // A hook event written by `aether-foyer --hook` shows up through the poll, with no manual refresh.
-        let log = dir.join("sessions").join(format!("{launch_id}.log"));
+        // Tracked: the binary is exec'd as-is with only --settings and the launch env added.
+        launch(&view, cx, AgentKind::Claude, id);
+        let core = core_of(&view, cx, 0);
+        wait_for(cx, "agent banner", |_| core.text().contains("FAKE-CLAUDE"));
+        let text = core.text();
+        assert!(text.contains(&format!("--settings {}", dir.join("config").join("claude-hooks.json").display())), "{text}");
+        let launch_id = view.read_with(cx, |t, _| t.terminals[0].launch_id.clone().expect("tracked"));
+        assert!(text.contains(&format!("launch=[{launch_id}]")), "{text}");
+        assert!(!text.contains("dangerously") && !text.contains("bypass"), "no permission flags are added");
+        // Interactive: the agent owns the PTY and reads what is typed.
+        core.write(b"hello-agent\r");
+        wait_for(cx, "agent echo", |_| core.text().matches("hello-agent").count() >= 2);
+
+        // No hook data yet: nothing is claimed about the session.
+        view.read_with(cx, |t, _| {
+            let s = t.observed_for(&launch_id).expect("launch record");
+            assert!(s.observed.last_ms.is_none() && s.observed.activity == agent::Activity::Unknown);
+            assert!(!t.project_needs_input(id));
+        });
+
+        // A hook event appears through the poll, with no manual refresh.
+        let log = dir.join("config").join("sessions").join(format!("{launch_id}.log"));
         let line = agent::event_line(
             r#"{"hook_event_name":"PermissionRequest","session_id":"abcdef123456","tool_name":"Bash","model":"claude-x"}"#,
             agent::now_ms(),
@@ -1578,47 +1782,60 @@ mod tests {
         .unwrap();
         use std::io::Write as _;
         std::fs::OpenOptions::new().append(true).open(&log).unwrap().write_all(line.as_bytes()).unwrap();
-        cx.executor().advance_clock(Duration::from_millis(1600));
-        cx.run_until_parked();
+        view.update(cx, |t, cx| t.refresh_sessions(cx));
         view.read_with(cx, |t, _| {
-            let o = &t.sessions[0].session.observed;
-            assert_eq!(o.activity, agent::Activity::NeedsInput);
-            assert_eq!(o.model.as_deref(), Some("claude-x"));
+            let o = &t.observed_for(&launch_id).unwrap().observed;
+            assert_eq!((o.activity, o.model.as_deref()), (agent::Activity::NeedsInput, Some("claude-x")));
             assert!(t.project_needs_input(id) && !t.project_needs_input(bare));
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw(cx);
 
-        // Return to the terminal: a live tab clears the notice, a closed tab reports it.
-        view.update(cx, |t, cx| t.open_session_terminal(&launch_id, cx));
-        cx.run_until_parked();
-        assert!(view.read_with(cx, |t, _| t.agent_notice.is_none()));
-        view.update(cx, |t, _| t.sessions[0].session.observed.tty = Some("/dev/ttysGONE".into()));
-        view.update(cx, |t, cx| t.open_session_terminal(&launch_id, cx));
-        cx.run_until_parked();
-        assert!(view.read_with(cx, |t, _| t.agent_notice.as_ref().is_some_and(|n| n.contains("closed"))));
+        // Untracked: same terminal, no log, no status.
+        view.update(cx, |t, _| t.track_claude = false);
+        launch(&view, cx, AgentKind::Claude, id);
+        let untracked = core_of(&view, cx, 1);
+        wait_for(cx, "untracked banner", |_| untracked.text().contains("launch=[]"));
+        assert!(untracked.text().contains("FAKE-CLAUDE []"), "{}", untracked.text());
+        view.read_with(cx, |t, _| assert!(t.terminals[1].launch_id.is_none()));
 
-        // Untracked launches are listed honestly and never get hooks; failures leave no session.
-        view.update(cx, |t, cx| {
-            t.track_claude = false;
-            t.launch_agent(AgentKind::Shell, id, cx)
-        });
-        cx.run_until_parked();
-        assert_eq!(LAUNCHED.lock().unwrap().pop().unwrap(), format!("cd '{}'", project.display()));
-        view.update(cx, |t, cx| {
-            t.launcher = |_| Err("denied".into());
-            t.launch_agent(AgentKind::Claude, id, cx)
-        });
-        cx.run_until_parked();
-        view.read_with(cx, |t, _| {
-            assert_eq!(t.sessions.len(), 2, "failed launch is removed");
-            assert!(t.agent_notice.as_ref().is_some_and(|n| n.contains("denied")));
-            let shell = t.sessions.iter().find(|s| s.session.launch.kind == AgentKind::Shell).unwrap();
-            assert!(!shell.session.launch.tracked);
-        });
-
-        // Forget removes the log; the project menu offers launch actions.
-        view.update(cx, |t, cx| t.forget_session(&launch_id, cx));
+        // Closing removes the hook log and hangs up the process.
+        view.update_in(cx, |t, w, cx| t.close_session(t.terminals[0].id, w, cx));
         assert!(!log.exists());
+        wait_for(cx, "agent to exit", |_| core.exit().is_some());
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn failures_are_visible_and_restart_runs_the_same_command(cx: &mut TestAppContext) {
+        let dir = tmp("failures");
+        let config = Config { projects: vec![("p".into(), Some(dir.clone()))], selected: Some(0), ..Config::default() };
+        let (view, cx) = open(cx, config, None);
+        let p = view.read_with(cx, |t, _| t.projects[0].id);
+
+        // A shell that cannot start is reported, not shown as a dead tab.
+        view.update(cx, |t, _| t.shell = "/definitely/not/a/shell".into());
+        launch(&view, cx, AgentKind::Shell, p);
+        view.read_with(cx, |t, _| {
+            assert!(t.terminals.is_empty());
+            assert!(t.agent_notice.as_ref().is_some_and(|n| n.contains("could not start")), "{:?}", t.agent_notice);
+        });
+
+        // A process that exits keeps its output and can be restarted.
+        with_shell(&view, cx);
+        let fail = script(&dir, "codex", "echo ran-and-failed; exit 9");
+        view.update(cx, |t, _| t.agents.codex = Some(fail));
+        launch(&view, cx, AgentKind::Codex, p);
+        let first = core_of(&view, cx, 0);
+        wait_for(cx, "exit", |_| first.exit().is_some());
+        assert_eq!(first.exit().map(|e| e.code), Some(9));
+        assert!(first.text().contains("ran-and-failed"));
+        let id = view.read_with(cx, |t, _| t.terminals[0].id);
+        view.update_in(cx, |t, w, cx| t.restart_session(id, w, cx));
+        let second = core_of(&view, cx, 0);
+        assert!(!std::sync::Arc::ptr_eq(&first, &second));
+        wait_for(cx, "second run", |_| second.exit().is_some());
+        assert!(second.text().contains("ran-and-failed"));
+        view.read_with(cx, |t, _| assert_eq!(t.terminals.len(), 1, "restart reuses the tab"));
         std::fs::remove_dir_all(dir).ok();
     }
 }
