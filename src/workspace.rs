@@ -66,7 +66,23 @@ actions!(
 fn install_menus(cx: &mut App) {
     use gpui_kit::{Menu, MenuItem, OsAction, SystemMenuType};
     use gpui_kit::base::input::{Copy, Cut, Paste, SelectAll};
-    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_action(|_: &Quit, cx| {
+        // Quit goes through the workspace so running sessions can be confirmed first.
+        let mut asked = false;
+        for handle in cx.windows() {
+            handle
+                .update(cx, |_, window, cx| {
+                    if let Some(entity) = window.root::<Workspace>().flatten() {
+                        entity.update(cx, |t, cx| t.request_quit(window, cx));
+                        asked = true;
+                    }
+                })
+                .ok();
+        }
+        if !asked {
+            cx.quit();
+        }
+    });
     cx.set_menus([
         Menu::new("AETHER Foyer").items([
             MenuItem::action("Settings…", OpenSettings),
@@ -141,6 +157,8 @@ enum Modal {
     CloseSession(usize),
     /// Run a custom command line in a project.
     Command(usize),
+    /// Confirm quitting while sessions are running.
+    Quit,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -203,6 +221,7 @@ pub struct Workspace {
     inspector_open: bool,
     /// Custom session commands, most recent first.
     commands: Vec<String>,
+    remember_commands: bool,
     agents: Detected,
     /// Login shell used for shell sessions and to start agents; replaced in tests.
     shell: PathBuf,
@@ -226,6 +245,8 @@ pub struct Workspace {
     switcher: Entity<CommandState>,
     switcher_handle: DialogHandle,
     focus_switcher_field: bool,
+    /// Set once quitting is confirmed, so the window-close hook lets it through.
+    quit_now: bool,
     agent_notice: Option<SharedString>,
     poll_task: Option<Task<()>>,
     /// Set when the visible terminal should take keyboard focus on the next frame.
@@ -332,6 +353,18 @@ impl Workspace {
             this.drop_sessions_of(None, cx);
             async {}
         }));
+        // Closing the window quits the app, so it asks the same question.
+        let weak = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            weak.update(cx, |t, cx| {
+                if t.quit_now || t.live_total(cx) == 0 {
+                    return true;
+                }
+                t.open_modal(Modal::Quit, window, cx);
+                false
+            })
+            .unwrap_or(true)
+        });
         window.focus(&focus, cx);
         if std::env::var_os("AETHER_TIMING").is_some() {
             window.on_next_frame(|_, _| {
@@ -367,6 +400,7 @@ impl Workspace {
             confirm_close: config.confirm_close,
             inspector_open: config.inspector_open,
             commands: config.commands.clone(),
+            remember_commands: config.remember_commands,
             agents: Detected::detect(),
             shell: crate::terminal::default_shell(),
             terminals: Vec::new(),
@@ -384,6 +418,7 @@ impl Workspace {
             switcher,
             switcher_handle: DialogHandle::new(false),
             focus_switcher_field: false,
+            quit_now: false,
             agent_notice: None,
             poll_task: None,
             focus_terminal: false,
@@ -431,7 +466,39 @@ impl Workspace {
                         t.inspector_open = true;
                         t.launch_agent(AgentKind::Shell, id, window, cx);
                     }
-                    "switcher" => t.open_switcher(window, cx),
+                    "tabs" | "newmenu" | "switcher" | "attention" => {
+                        let (a, b, c3) = (t.projects[1].id, t.projects[2].id, t.projects[3].id);
+                        t.launch_agent(AgentKind::Shell, a, window, cx);
+                        t.launch_command("htop-like-long-named-process --watch", a, window, cx);
+                        t.launch_agent(AgentKind::Shell, b, window, cx);
+                        t.launch_command("exit 3", c3, window, cx);
+                        if mode == "tabs" {
+                            for i in 0..8 {
+                                t.launch_command(&format!("echo tab number {i}"), a, window, cx);
+                            }
+                        }
+                        t.selected = Some(a);
+                        t.active.remove(&a);
+                        match mode.as_str() {
+                            "newmenu" => {
+                                let menu = t.new_menu.clone();
+                                window.defer(cx, move |window, cx| menu.update(cx, |m, cx| m.open(window, cx)));
+                            }
+                            "switcher" => t.open_switcher(window, cx),
+                            "attention" => {
+                                cx.spawn_in(window, async move |this, cx| {
+                                    cx.background_executor().timer(Duration::from_millis(900)).await;
+                                    this.update_in(cx, |t, window, cx| {
+                                        let menu = t.attention_menu.clone();
+                                        menu.update(cx, |m, cx| m.open(window, cx));
+                                    })
+                                    .ok();
+                                })
+                                .detach();
+                            }
+                            _ => {}
+                        }
+                    }
                     "remove" => t.open_modal(Modal::Remove(2), window, cx),
                     "menu" => {
                         let menu = t.projects[1].menu.clone();
@@ -476,6 +543,7 @@ impl Workspace {
             confirm_close: self.confirm_close,
             inspector_open: self.inspector_open,
             commands: self.commands.clone(),
+            remember_commands: self.remember_commands,
             sidebar_open: self.sidebar_open,
             sidebar_width: f32::from(self.sidebar_width),
             window: self.bounds,
@@ -615,7 +683,7 @@ impl Workspace {
             .update(cx, |input, cx| input.set_value(initial, window, cx));
         self.modal = modal.clone();
         self.modal_handle.open(window, cx);
-        self.focus_modal_field = !matches!(modal, Modal::Remove(_) | Modal::CloseSession(_));
+        self.focus_modal_field = !matches!(modal, Modal::Remove(_) | Modal::CloseSession(_) | Modal::Quit);
         cx.notify();
     }
 
@@ -652,6 +720,11 @@ impl Workspace {
             Modal::Remove(id) => self.remove_project(id, cx),
             Modal::RenameSession(id) => self.rename_session(id, &typed, cx),
             Modal::CloseSession(id) => self.close_session(id, window, cx),
+            Modal::Quit => {
+                self.quit_now = true;
+                cx.quit();
+                return;
+            }
             Modal::Command(project) => {
                 if typed.is_empty() {
                     return;
@@ -796,6 +869,16 @@ impl Workspace {
                     "Terminate session",
                     format!("“{name}” is still running. Closing it ends its process, and anything unsaved in it is lost.").into(),
                     "Terminate",
+                    true,
+                )
+            }
+            Modal::Quit => {
+                let live = self.live_total(cx);
+                let what = if live == 1 { "session is" } else { "sessions are" };
+                (
+                    "Quit AETHER Foyer",
+                    format!("{live} {what} still running. Quitting ends their processes, and anything unsaved in them is lost.").into(),
+                    "Quit",
                     true,
                 )
             }
@@ -1257,6 +1340,8 @@ impl Workspace {
                     div()
                         .flex()
                         .flex_col()
+                        .flex_1()
+                        .min_w_0()
                         .gap(px(2.))
                         .child(
                             div()
@@ -1271,7 +1356,7 @@ impl Workspace {
                                 .child(desc),
                         ),
                 )
-                .child(control)
+                .child(div().flex_none().child(control))
         };
         let content = match section {
             Section::General => div()
@@ -1297,6 +1382,38 @@ impl Workspace {
                             this.confirm_close = *v;
                             cx.notify();
                         }))
+                        .into_any_element(),
+                ))
+                .child(row(
+                    "Remember custom commands".into(),
+                    "Keep recent commands in the New session menu. Turning this off also clears them.".into(),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(
+                            Button::new("clear-commands")
+                                .variant(ButtonVariant::Outline)
+                                .size(ButtonSize::Sm)
+                                .label("Clear")
+                                .disabled(self.commands.is_empty())
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.commands.clear();
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            Switch::new("remember-commands")
+                                .aria_label("Remember custom commands")
+                                .checked(self.remember_commands)
+                                .on_change(cx.listener(|this, v: &bool, _, cx| {
+                                    this.remember_commands = *v;
+                                    if !*v {
+                                        this.commands.clear();
+                                    }
+                                    cx.notify();
+                                })),
+                        )
                         .into_any_element(),
                 ))
                 .child(row(
@@ -1540,7 +1657,7 @@ impl Render for Workspace {
                             .child(dialog_title("modal-title", cx).child(title))
                             .child(dialog_description("modal-desc", cx).child(desc)),
                     )
-                    .when(!matches!(modal, Modal::Remove(_) | Modal::CloseSession(_)), |el| {
+                    .when(!matches!(modal, Modal::Remove(_) | Modal::CloseSession(_) | Modal::Quit), |el| {
                         el.child(Input::new(&name_input).aria_label(field_label))
                     })
                     .when(matches!(modal, Modal::Create), |el| {
@@ -2270,6 +2387,31 @@ mod tests {
             assert!(t.terminals[0].launch_id.is_none());
             assert!(t.agent_notice.as_ref().is_some_and(|n| n.contains("without it")), "{:?}", t.agent_notice);
         });
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn quit_asks_while_sessions_run_and_history_can_be_disabled(cx: &mut TestAppContext) {
+        let dir = tmp("quit");
+        let config = Config { projects: vec![("p".into(), Some(dir.clone()))], selected: Some(0), ..Config::default() };
+        let (view, cx) = open(cx, config, None);
+        with_shell(&view, cx);
+        let p = view.read_with(cx, |t, _| t.projects[0].id);
+        launch(&view, cx, AgentKind::Shell, p);
+        view.update_in(cx, |t, w, cx| t.request_quit(w, cx));
+        view.read_with(cx, |t, _| {
+            assert!(t.modal_handle.is_open() && matches!(t.modal, Modal::Quit) && !t.quit_now);
+        });
+        cx.simulate_keystrokes("escape");
+
+        view.update_in(cx, |t, w, cx| t.launch_command("echo one", p, w, cx));
+        assert_eq!(view.read_with(cx, |t, _| t.commands.clone()), ["echo one"]);
+        view.update(cx, |t, _| {
+            t.remember_commands = false;
+            t.commands.clear();
+        });
+        view.update_in(cx, |t, w, cx| t.launch_command("echo two", p, w, cx));
+        view.read_with(cx, |t, _| assert!(t.commands.is_empty(), "nothing is remembered while disabled"));
         std::fs::remove_dir_all(dir).ok();
     }
 }

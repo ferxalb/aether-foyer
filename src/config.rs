@@ -23,6 +23,8 @@ pub struct Config {
     pub inspector_open: bool,
     /// Custom session commands, most recently used first (at most [`MAX_COMMANDS`]).
     pub commands: Vec<String>,
+    /// Whether custom commands are remembered for the New session menu.
+    pub remember_commands: bool,
     pub sidebar_open: bool,
     pub sidebar_width: f32,
     /// x, y, width, height in logical pixels.
@@ -41,6 +43,7 @@ impl Default for Config {
             confirm_close: true,
             inspector_open: false,
             commands: Vec::new(),
+            remember_commands: true,
             sidebar_open: true,
             sidebar_width: 264.,
             window: None,
@@ -111,6 +114,7 @@ impl Config {
                 "track_claude" => config.track_claude = flag(),
                 "confirm_close" => config.confirm_close = flag(),
                 "inspector_open" => config.inspector_open = flag(),
+                "remember_commands" => config.remember_commands = flag(),
                 "command" => {
                     let line = unescape(value);
                     if !line.trim().is_empty()
@@ -147,6 +151,9 @@ impl Config {
                 _ => {}
             }
         }
+        if !config.remember_commands {
+            config.commands.clear();
+        }
         if config.selected.is_some_and(|i| i >= config.projects.len()) {
             config.selected = None;
         }
@@ -156,13 +163,14 @@ impl Config {
     pub fn serialize(&self) -> String {
         let b = |v: bool| if v { 1 } else { 0 };
         let mut out = format!(
-            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nconfirm_close={}\ninspector_open={}\nsidebar_open={}\nsidebar_width={}\n",
+            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsidebar_open={}\nsidebar_width={}\n",
             self.appearance,
             b(self.confirm_remove),
             b(self.show_paths),
             b(self.track_claude),
             b(self.confirm_close),
             b(self.inspector_open),
+            b(self.remember_commands),
             b(self.sidebar_open),
             self.sidebar_width,
         );
@@ -212,11 +220,14 @@ mod tests {
             confirm_close: false,
             inspector_open: true,
             commands: vec!["npm run dev".into(), "tail -f\tlog".into()],
+            remember_commands: true,
             sidebar_open: false,
             sidebar_width: 301.5,
             window: Some([10., 20., 900., 600.]),
         };
         assert_eq!(Config::parse(&config.serialize()), config);
+        let off = Config { remember_commands: false, ..config.clone() };
+        assert!(Config::parse(&off.serialize()).commands.is_empty(), "history is not kept while disabled");
         let junk = Config::parse("nonsense\nselected=9\nsidebar_width=NaN\nwindow=1,2\n\u{0}=");
         assert_eq!(junk, Config::default());
     }

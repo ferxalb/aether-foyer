@@ -116,6 +116,7 @@ impl Workspace {
             .filter(|o| o.last_ms.is_some())
     }
 
+    #[cfg(test)]
     pub(super) fn project_needs_input(&self, id: usize) -> bool {
         self.terminals.iter().filter(|t| t.project == id).any(|t| {
             t.launch_id
@@ -132,6 +133,20 @@ impl Workspace {
     /// Sessions of `project` whose process is still running.
     pub(super) fn live_sessions(&self, project: usize, cx: &gpui_kit::App) -> usize {
         self.project_sessions(project).filter(|t| t.view.read(cx).exited().is_none()).count()
+    }
+
+    pub(super) fn live_total(&self, cx: &gpui_kit::App) -> usize {
+        self.terminals.iter().filter(|t| t.view.read(cx).exited().is_none()).count()
+    }
+
+    /// Quits at once, or asks first while any process is still running.
+    pub(super) fn request_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.live_total(cx) == 0 {
+            self.quit_now = true;
+            cx.quit();
+        } else {
+            self.open_modal(Modal::Quit, window, cx);
+        }
     }
 
     /// The session shown for `project`: the remembered one, else the first.
@@ -184,6 +199,9 @@ impl Workspace {
     }
 
     fn remember_command(&mut self, line: &str) {
+        if !self.remember_commands {
+            return;
+        }
         self.commands.retain(|c| c != line);
         self.commands.insert(0, line.to_string());
         self.commands.truncate(crate::config::MAX_COMMANDS);
@@ -654,7 +672,7 @@ impl Workspace {
         let mut items = vec![
             MenuItem::new("ns-shell", "Shell")
                 .icon(HugeIcon::SquareTerminal)
-                .shortcut(if cfg!(target_os = "macos") { "⌘T" } else { "Ctrl+Shift+T" })
+                .shortcut(if cfg!(target_os = "macos") { "secondary-t" } else { "ctrl-shift-t" })
                 .on_click(launch(AgentKind::Shell)),
         ];
         for (kind, icon, missing) in [
@@ -848,9 +866,8 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(2.))
-                    .text_color(c.muted_foreground)
-                    .child(hugeicon(HugeIcon::Plus).size(px(15.)))
-                    .child(hugeicon(HugeIcon::ChevronDown).size(px(11.))),
+                    .child(hugeicon(HugeIcon::Plus).size(px(15.)).text_color(c.muted_foreground))
+                    .child(hugeicon(HugeIcon::ChevronDown).size(px(11.)).text_color(c.muted_foreground)),
             )
             .trigger_style_with(move |b| style_button(b, false, ButtonVariant::Ghost, ButtonSize::Sm, &style_theme));
         let inspector_open = self.inspector_open;
