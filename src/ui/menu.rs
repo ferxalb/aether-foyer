@@ -641,7 +641,7 @@ impl Render for MenuState {
                             hugeicon(icon)
                                 .flex_shrink_0()
                                 .size(t.space(4.))
-                                .text_color(t.colors.muted_foreground),
+                                .text_color(crate::icons::icon_color(icon, t.mode, t.colors.muted_foreground)),
                         ),
                         (None, None) => b,
                     })

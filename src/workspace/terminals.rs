@@ -306,7 +306,10 @@ impl Workspace {
         if let (AgentKind::Custom, Some(line)) = (kind, &command) {
             self.remember_command(line);
         }
-        self.select_session(project_id, id, cx);
+        match self.pending_split.take() {
+            Some(axis) => self.split_with(project_id, axis, id, cx),
+            None => self.select_session(project_id, id, cx),
+        }
         self.settings = None;
         self.refresh_sessions(cx);
     }
@@ -325,6 +328,7 @@ impl Workspace {
             }
             TerminalEvent::Restart => this.restart_session(id, window, cx),
             TerminalEvent::Close => this.close_session(id, window, cx),
+            TerminalEvent::Focused => this.terminal_focused(id, cx),
         })
     }
 
@@ -349,6 +353,8 @@ impl Workspace {
     // ---- selecting, ordering, renaming ---------------------------------
 
     pub(super) fn select_session(&mut self, project: usize, session: usize, cx: &mut Context<Self>) {
+        // In a split, the tab's session takes the focused pane (or its pane takes focus).
+        self.show_in_layout(project, session);
         self.active.insert(project, session);
         self.selected = Some(project);
         self.focus_terminal = true;
@@ -447,7 +453,8 @@ impl Workspace {
         if let (Some(base), Some(launch)) = (self.data_dir(), closed.launch_id.as_deref()) {
             agent::remove_session(&base, launch);
         }
-        if self.active.get(&closed.project) == Some(&id) {
+        let was_shown = self.forget_in_layout(closed.project, id);
+        if !was_shown && self.active.get(&closed.project) == Some(&id) {
             self.active.remove(&closed.project);
             // Land on the neighbor that took this tab's place.
             let siblings: Vec<usize> = self.project_sessions(closed.project).map(|t| t.id).collect();
@@ -492,8 +499,12 @@ impl Workspace {
             }
             false
         });
-        if let Some(p) = project {
-            self.active.remove(&p);
+        match project {
+            Some(p) => {
+                self.active.remove(&p);
+                self.layouts.remove(&p);
+            }
+            None => self.layouts.clear(),
         }
         self.refresh_sessions(cx);
         cx.notify();
@@ -597,7 +608,7 @@ impl Workspace {
     pub(super) fn sync_attention(&mut self, cx: &mut Context<Self>) {
         // A failed exit the user is looking at counts as seen.
         if self.settings.is_none() {
-            if let Some(id) = self.selected.and_then(|p| self.active_session(p)).map(|t| t.id) {
+            for id in self.selected.map(|p| self.visible_sessions(p)).unwrap_or_default() {
                 if let Some(t) = self.terminals.iter_mut().find(|t| t.id == id) {
                     t.exit_seen |= t.view.read(cx).exited().is_some();
                 }
@@ -676,8 +687,8 @@ impl Workspace {
                 .on_click(launch(AgentKind::Shell)),
         ];
         for (kind, icon, missing) in [
-            (AgentKind::Claude, HugeIcon::Sparkles, !key.claude),
-            (AgentKind::Codex, HugeIcon::Bot, !key.codex),
+            (AgentKind::Claude, HugeIcon::ClaudeCode, !key.claude),
+            (AgentKind::Codex, HugeIcon::Codex, !key.codex),
         ] {
             let mut item = MenuItem::new(("ns", kind as usize), kind.label()).icon(icon);
             if missing {
@@ -745,6 +756,12 @@ impl Workspace {
                 .icon(HugeIcon::ArrowRight)
                 .disabled(pos + 1 >= ids.len())
                 .on_click(act(|t, id, _, cx| t.move_session(id, 1, cx))),
+            MenuItem::separator(),
+        ];
+        let mut items = items;
+        items.extend(self.tab_split_items(id, cx));
+        let items_tail = vec![
+            MenuItem::separator(),
             MenuItem::new("t-restart", "Restart")
                 .icon(HugeIcon::CornerDownLeft)
                 .disabled(!exited)
@@ -754,6 +771,7 @@ impl Workspace {
                 .icon(HugeIcon::X)
                 .on_click(act(|t, id, w, cx| t.request_close_session(id, w, cx))),
         ];
+        items.extend(items_tail);
         self.tab_menu.update(cx, |m, cx| m.set_items(items, cx));
     }
 
@@ -851,11 +869,14 @@ impl Workspace {
             .min_w_0()
             .overflow_x_scroll()
             .track_scroll(&self.tabs_scroll);
+        let shown = self.visible_sessions(id);
+        let split = self.layouts.contains_key(&id);
         for t in self.project_sessions(id) {
+            let also_shown = split && shown.contains(&t.id);
             tabs = tabs.child(
                 Menu::new(&self.tab_menu, "Session actions")
                     .flex_none()
-                    .context_area(self.session_tab(t, Some(t.id) == active, cx)),
+                    .context_area(self.session_tab(t, Some(t.id) == active, also_shown, cx)),
             );
         }
 
@@ -881,7 +902,18 @@ impl Workspace {
         );
         let inspector = if inspector_open { self.active_session(id).map(|t| self.render_inspector(t, cx)) } else { None };
 
-        let view = self.active_session(id).map(|t| t.view.clone());
+        let panes = self.render_panes(id, cx);
+        let zoomed = self.layouts.get(&id).is_some_and(|l| l.zoomed);
+        let restore = zoomed.then(|| {
+            let style_theme = theme.clone();
+            Button::new("restore-panes")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .aria_label("Show all panes")
+                .label("Show all panes")
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_zoom(cx)))
+                .text_color(style_theme.colors.muted_foreground)
+        });
         div()
             .flex_1()
             .min_h_0()
@@ -899,7 +931,7 @@ impl Workspace {
                     .border_b_1()
                     .border_color(c.border)
                     .child(tabs)
-                    .child(div().flex().items_center().gap(px(2.)).flex_none().child(new_session).child(inspector_toggle)),
+                    .child(div().flex().items_center().gap(px(2.)).flex_none().children(restore).child(new_session).child(inspector_toggle)),
             )
             .when_some(self.agent_notice.clone(), |el, text| el.child(self.notice(text, cx)))
             .child(
@@ -907,7 +939,7 @@ impl Workspace {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(div().id("terminal-area").flex_1().min_w_0().min_h_0().children(view))
+                    .child(div().id("terminal-area").flex_1().min_w_0().min_h_0().child(panes))
                     .children(inspector),
             )
             .into_any_element()
@@ -1027,7 +1059,7 @@ impl Workspace {
             .child(text)
     }
 
-    fn session_tab(&self, t: &TermSession, active: bool, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn session_tab(&self, t: &TermSession, active: bool, shown: bool, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let theme = UiTheme::read(cx).clone();
         let c = &theme.colors;
         let exited = t.view.read(cx).exited();
@@ -1059,7 +1091,8 @@ impl Workspace {
             .cursor_pointer()
             .text_size(theme.text(13.))
             .when(active, |el| el.bg(c.accent).font_weight(FontWeight::MEDIUM))
-            .when(!active, |el| el.text_color(c.muted_foreground).hover(|s| s.bg(c.accent.opacity(0.5))))
+            // A session that is on screen in another pane reads as present, not parked.
+            .when(!active, |el| el.when(!shown, |el| el.text_color(c.muted_foreground)).hover(|s| s.bg(c.accent.opacity(0.5))))
             .when(exited.is_some(), |el| el.opacity(0.7))
             .aria_label(format!("{} session", t.kind.label()))
             .on_mouse_down(MouseButton::Right, cx.listener(move |this, _, _, cx| this.load_tab_menu(id, cx)))
@@ -1069,7 +1102,12 @@ impl Workspace {
                     this.open_modal(Modal::RenameSession(id), window, cx);
                 }
             }))
-            .child(hugeicon(kind_icon(t.kind)).size(px(14.)).flex_none())
+            .child(
+                hugeicon(kind_icon(t.kind))
+                    .size(px(14.))
+                    .flex_none()
+                    .text_color(crate::icons::icon_color(kind_icon(t.kind), theme.mode, if active || shown { c.foreground } else { c.muted_foreground })),
+            )
             .when_some(dot, |el, (color, what)| {
                 el.child(div().id(("tab-dot", id)).size(px(7.)).flex_none().rounded_full().bg(color).aria_label(what))
             })
@@ -1257,8 +1295,8 @@ impl Workspace {
 
 pub(super) fn kind_icon(kind: AgentKind) -> HugeIcon {
     match kind {
-        AgentKind::Claude => HugeIcon::Sparkles,
-        AgentKind::Codex => HugeIcon::Bot,
+        AgentKind::Claude => HugeIcon::ClaudeCode,
+        AgentKind::Codex => HugeIcon::Codex,
         AgentKind::Shell | AgentKind::Custom => HugeIcon::SquareTerminal,
     }
 }

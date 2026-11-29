@@ -12,17 +12,21 @@ use alacritty_terminal::{
     vte::ansi::{Color as AnsiColor, CursorShape, NamedColor, Rgb},
 };
 use gpui_kit::{
-    App, ClipboardItem, Context, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement as _,
+    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollEvent, SharedString,
-    Styled as _, StrikethroughStyle, Subscription, Task, TextAlign,
+    StatefulInteractiveElement as _, Styled as _, StrikethroughStyle, Subscription, Task, TextAlign,
     TextRun, UnderlineStyle, Window, actions, canvas, div, fill, font, point, px, size,
 };
 
-use crate::terminal::{Core, Exit, Msg};
-use crate::ui::theme::UiTheme;
+use crate::icons::{HugeIcon, hugeicon};
+use crate::terminal::{Core, Exit, Match, Msg};
+use crate::ui::{
+    input::{Input, InputEvent, InputState},
+    theme::UiTheme,
+};
 
-actions!(terminal, [SendTab, SendBackTab]);
+actions!(terminal, [SendTab, SendBackTab, Find, FindNext, FindPrev]);
 
 pub const FONT_SIZE: f32 = 13.;
 
@@ -34,6 +38,8 @@ pub enum TerminalEvent {
     Restart,
     /// The user asked to close this session.
     Close,
+    /// This terminal took the keyboard (a click, or focus moved here).
+    Focused,
 }
 
 // ---- keys -----------------------------------------------------------------
@@ -165,6 +171,9 @@ pub struct Palette {
     pub bg: Hsla,
     pub cursor: Hsla,
     pub selection: Hsla,
+    /// Background of search matches, and of the match being looked at.
+    pub find: Hsla,
+    pub find_current: Hsla,
     pub ansi: [Rgb; 16],
 }
 
@@ -205,6 +214,8 @@ impl Palette {
             bg,
             cursor: c.foreground.into(),
             selection: Hsla::from(c.primary).opacity(0.35),
+            find: Hsla::from(c.warning).opacity(0.38),
+            find_current: Hsla::from(c.warning).opacity(0.95),
             ansi: if light { ANSI_LIGHT } else { ANSI_DARK },
         }
     }
@@ -279,8 +290,18 @@ struct Layout {
     rows: usize,
 }
 
+/// The find bar of one terminal: what was typed and what it matches in the scrollback.
+struct FindState {
+    input: Entity<InputState>,
+    query: String,
+    matches: Rc<Vec<Match>>,
+    current: Option<usize>,
+    _subs: Vec<Subscription>,
+}
+
 pub struct TerminalView {
     core: Arc<Core>,
+    find: Option<FindState>,
     focus: FocusHandle,
     layout: Rc<Cell<Layout>>,
     palette: Rc<Cell<Option<Palette>>>,
@@ -318,6 +339,7 @@ impl TerminalView {
         let subs = vec![
             cx.on_focus(&focus, window, |this, _, cx| {
                 this.focus_report(true);
+                cx.emit(TerminalEvent::Focused);
                 cx.notify();
             }),
             cx.on_blur(&focus, window, |this, _, cx| {
@@ -334,7 +356,11 @@ impl TerminalView {
                 let alive = this
                     .update(cx, |this, cx| {
                         match msg {
-                            Msg::Wakeup => cx.notify(),
+                            Msg::Wakeup => {
+                                // New output can add matches or push old ones out of history.
+                                this.refind(false, cx);
+                                cx.notify();
+                            }
                             Msg::Title(t) => {
                                 this.title = t;
                                 cx.emit(TerminalEvent::Changed);
@@ -375,6 +401,7 @@ impl TerminalView {
         });
         Self {
             core,
+            find: None,
             focus,
             layout,
             palette,
@@ -398,6 +425,79 @@ impl TerminalView {
     }
     pub fn exited(&self) -> Option<Exit> {
         self.exited
+    }
+
+    /// Whether the program asked for mouse events (then a right click belongs to it).
+    pub fn reports_mouse(&self) -> bool {
+        self.mode().intersects(TermMode::MOUSE_MODE)
+    }
+
+    /// (position of the current match, number of matches) while the find bar is open.
+    #[cfg(test)]
+    pub fn find_status(&self) -> Option<(Option<usize>, usize)> {
+        self.find.as_ref().map(|f| (f.current, f.matches.len()))
+    }
+
+    /// Opens the find bar (or refocuses it), seeded with a one-line selection.
+    pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.find.is_none() {
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in scrollback"));
+            let subs = vec![cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
+                InputEvent::Change => this.refind(true, cx),
+                InputEvent::PressEnter { shift, .. } => this.find_step(if *shift { -1 } else { 1 }, cx),
+                _ => {}
+            })];
+            self.find = Some(FindState { input, query: String::new(), matches: Rc::default(), current: None, _subs: subs });
+            if let Some(text) = self.core.with_term(|t| t.selection_to_string()).filter(|t| !t.is_empty() && !t.contains('\n')) {
+                self.find.as_ref().unwrap().input.update(cx, |i, cx| i.set_value(text, window, cx));
+            }
+            self.refind(true, cx);
+        }
+        let input = self.find.as_ref().unwrap().input.clone();
+        window.defer(cx, move |window, cx| input.update(cx, |i, cx| i.focus(window, cx)));
+        cx.notify();
+    }
+
+    pub fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.find.take().is_some() {
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    /// Searches again. With `jump`, lands on the match nearest the top of the view.
+    fn refind(&mut self, jump: bool, cx: &mut Context<Self>) {
+        let Some(find) = self.find.as_mut() else { return };
+        let query = find.input.read(cx).value().to_string();
+        // Only a different query moves the current match; the same one just refreshes the list.
+        let jump = jump && query != find.query;
+        let matches = self.core.search(&query);
+        find.query = query;
+        let top = -(self.core.with_term(|t| t.grid().display_offset()) as i32);
+        find.current = if matches.is_empty() {
+            None
+        } else if jump || find.current.is_none() {
+            Some(matches.iter().position(|m| m.line >= top).unwrap_or(matches.len() - 1))
+        } else {
+            find.current.map(|c| c.min(matches.len() - 1))
+        };
+        find.matches = Rc::new(matches);
+        if let (true, Some(i)) = (jump, find.current) {
+            self.core.reveal(find.matches[i].line);
+        }
+        cx.notify();
+    }
+
+    pub fn find_step(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(find) = self.find.as_mut() else { return };
+        let n = find.matches.len() as isize;
+        if n == 0 {
+            return;
+        }
+        let next = (find.current.map_or(0, |c| c as isize) + delta).rem_euclid(n) as usize;
+        find.current = Some(next);
+        self.core.reveal(find.matches[next].line);
+        cx.notify();
     }
 
     fn mode(&self) -> TermMode {
@@ -446,9 +546,22 @@ impl TerminalView {
         self.core.with_term(|t| t.selection_to_string().is_some_and(|s| !s.is_empty()))
     }
 
-    fn on_key_down(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ks = &ev.keystroke;
         let m = ks.modifiers;
+        if !self.focus.is_focused(window) {
+            // The key came from the find bar inside this view: it is not terminal input.
+            if self.find.is_some() && ks.key == "escape" {
+                self.close_find(window, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if self.find.is_some() && ks.key == "escape" && !m.platform {
+            self.close_find(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         // ⌘C/⌘V on macOS; Ctrl-Shift-C/V elsewhere so Ctrl-C still interrupts.
         let chord = if cfg!(target_os = "macos") { m.platform && !m.shift } else { m.control && m.shift };
         if chord && (ks.key == "c" || ks.key == "v") {
@@ -624,7 +737,14 @@ struct Snapshot {
     cursor: Option<(usize, usize, CursorShape, bool)>,
 }
 
-fn snapshot(core: &Core, pal: &Palette, focused: bool) -> Snapshot {
+/// Search matches to paint, and which one is current.
+#[derive(Clone, Default)]
+struct Highlights {
+    matches: Rc<Vec<Match>>,
+    current: Option<usize>,
+}
+
+fn snapshot(core: &Core, pal: &Palette, focused: bool, hl: &Highlights) -> Snapshot {
     core.with_term(|term| {
         let content = term.renderable_content();
         let colors = content.colors;
@@ -662,6 +782,22 @@ fn snapshot(core: &Core, pal: &Palette, focused: bool) -> Snapshot {
             }
             cells.push(PaintCell { col: indexed.point.column.0, line: line as usize, ch: cell.c, fg, bg, flags: cell.flags });
         }
+        let (columns, rows) = (term.columns(), term.screen_lines() as i32);
+        for (i, m) in hl.matches.iter().enumerate() {
+            let line = m.line + offset;
+            if !(0..rows).contains(&line) {
+                continue;
+            }
+            let current = hl.current == Some(i);
+            for col in m.col..(m.col + m.cells).min(columns) {
+                if let Some(c) = cells.get_mut(line as usize * columns + col).filter(|c| c.line == line as usize && c.col == col) {
+                    c.bg = Some(if current { pal.find_current } else { c.bg.unwrap_or(pal.bg).blend(pal.find) });
+                    if current {
+                        c.fg = pal.bg;
+                    }
+                }
+            }
+        }
         let mut cursor = None;
         if content.mode.contains(TermMode::SHOW_CURSOR) {
             let p = content.cursor.point;
@@ -681,8 +817,8 @@ fn snapshot(core: &Core, pal: &Palette, focused: bool) -> Snapshot {
     })
 }
 
-fn paint_grid(core: &Core, pal: &Palette, focused: bool, l: Layout, family: SharedString, window: &mut Window, cx: &mut App) {
-    let snap = snapshot(core, pal, focused);
+fn paint_grid(core: &Core, pal: &Palette, focused: bool, hl: &Highlights, l: Layout, family: SharedString, window: &mut Window, cx: &mut App) {
+    let snap = snapshot(core, pal, focused, hl);
     let (cw, ch) = (px(l.cell_w), px(l.cell_h));
     let at = |col: usize, line: usize| point(l.origin.x + cw * col as f32, l.origin.y + ch * line as f32);
     let font_size = px(FONT_SIZE);
@@ -798,6 +934,7 @@ impl Render for TerminalView {
         let family = theme.fonts.mono.clone();
         let (core, layout) = (self.core.clone(), self.layout.clone());
         let (core2, pal2, family2) = (self.core.clone(), pal.clone(), family.clone());
+        let hl = self.find.as_ref().map(|f| Highlights { matches: f.matches.clone(), current: f.current }).unwrap_or_default();
 
         let grid = canvas(
             move |bounds, window, cx| {
@@ -818,7 +955,7 @@ impl Render for TerminalView {
             move |_, l, window, cx| {
                 // Re-arm the wakeup before reading, so output that lands mid-paint schedules a frame.
                 core2.take_dirty();
-                paint_grid(&core2, &pal2, focused, l, family2, window, cx);
+                paint_grid(&core2, &pal2, focused, &hl, l, family2, window, cx);
             },
         )
         .size_full();
@@ -864,14 +1001,20 @@ impl Render for TerminalView {
                 )
         });
 
+        let find_bar = self.find.as_ref().map(|f| self.render_find(f, &theme, cx));
+
         div()
             .id("terminal")
             .key_context("Terminal")
             .track_focus(&self.focus)
+            .relative()
             .size_full()
             .flex()
             .flex_col()
             .bg(pal.bg)
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
+            .on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_step(1, cx)))
+            .on_action(cx.listener(|this, _: &FindPrev, _, cx| this.find_step(-1, cx)))
             .on_action(cx.listener(|this, _: &SendTab, _, cx| this.send(b"\t", cx)))
             .on_action(cx.listener(|this, _: &SendBackTab, _, cx| this.send(b"\x1b[Z", cx)))
             .on_key_down(cx.listener(Self::on_key_down))
@@ -886,6 +1029,75 @@ impl Render for TerminalView {
             .on_scroll(cx.listener(Self::on_scroll))
             .child(div().flex_1().min_h_0().px(px(10.)).py(px(8.)).child(grid))
             .children(exit_banner)
+            .children(find_bar)
+    }
+}
+
+impl TerminalView {
+    /// A small floating bar in the pane's corner: it takes no room from the terminal.
+    fn render_find(&self, f: &FindState, theme: &UiTheme, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let c = &theme.colors;
+        let n = f.matches.len();
+        let count: SharedString = match (f.current, n) {
+            _ if f.input.read(cx).value().is_empty() => "".into(),
+            (Some(i), n) if n >= crate::terminal::MAX_MATCHES => format!("{} of {n}+", i + 1).into(),
+            (Some(i), n) => format!("{} of {n}", i + 1).into(),
+            _ => "No results".into(),
+        };
+        let step = |id: &'static str, icon: HugeIcon, label: &'static str, delta: isize, cx: &mut Context<Self>| {
+            div()
+                .id(id)
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(24.))
+                .flex_none()
+                .rounded(px(6.))
+                .cursor_pointer()
+                .hover(|s| s.bg(c.accent))
+                .aria_label(label)
+                .on_click(cx.listener(move |this, _, _, cx| this.find_step(delta, cx)))
+                .child(hugeicon(icon).size(px(14.)).text_color(c.muted_foreground))
+        };
+        div()
+            .id("terminal-find")
+            .absolute()
+            .top(px(8.))
+            .right(px(16.))
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .pl(px(2.))
+            .pr(px(4.))
+            .py(px(3.))
+            .rounded(px(10.))
+            .bg(c.popover)
+            .border_1()
+            .border_color(c.border)
+            .shadow_md()
+            .text_size(theme.text(12.))
+            // Clicks here must not pull the keyboard back to the terminal.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(Input::new(&f.input).aria_label("Find in scrollback").bordered(false).w(px(170.)).h(px(26.)))
+            .child(div().min_w(px(58.)).text_color(c.muted_foreground).child(count))
+            .child(step("find-prev", HugeIcon::ChevronUp, "Previous match", -1, cx))
+            .child(step("find-next", HugeIcon::ChevronDown, "Next match", 1, cx))
+            .child(
+                div()
+                    .id("find-close")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(24.))
+                    .flex_none()
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(c.accent))
+                    .aria_label("Close find")
+                    .on_click(cx.listener(|this, _, window, cx| this.close_find(window, cx)))
+                    .child(hugeicon(HugeIcon::X).size(px(14.)).text_color(c.muted_foreground)),
+            )
+            .into_any_element()
     }
 }
 
@@ -986,6 +1198,8 @@ mod tests {
             bg: hsla(rgb(9, 9, 9)),
             cursor: hsla(rgb(1, 2, 3)),
             selection: hsla(rgb(0, 0, 255)),
+            find: hsla(rgb(255, 255, 0)),
+            find_current: hsla(rgb(255, 128, 0)),
             ansi: ANSI_DARK,
         };
         let none = Default::default();

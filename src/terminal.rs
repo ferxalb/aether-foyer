@@ -27,6 +27,19 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 
 pub const SCROLLBACK: usize = 10_000;
 
+/// One occurrence of a search query in the grid or its scrollback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Match {
+    /// Grid line: 0 is the top of the live screen, history is negative.
+    pub line: i32,
+    pub col: usize,
+    /// Width in cells.
+    pub cells: usize,
+}
+
+/// Matches found at most; a query this common is not a search any more.
+pub const MAX_MATCHES: usize = 5_000;
+
 /// What to run and where.
 #[derive(Clone, Debug)]
 pub struct SpawnSpec {
@@ -255,6 +268,71 @@ impl Core {
         }
     }
 
+    /// Finds `query` in scrollback and on screen, oldest first. Lower-case queries ignore case;
+    /// a query with a capital letter is exact. Matches never span a wrapped line.
+    pub fn search(&self, query: &str) -> Vec<Match> {
+        use alacritty_terminal::{index::{Column, Line}, term::cell::Flags};
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let exact = query.chars().any(char::is_uppercase);
+        let fold = |c: char| if exact { c } else { c.to_lowercase().next().unwrap_or(c) };
+        let needle: Vec<char> = query.chars().map(fold).collect();
+        self.with_term(|t| {
+            let mut out = Vec::new();
+            let columns = t.columns();
+            let (mut chars, mut at): (Vec<char>, Vec<(usize, usize)>) = (Vec::new(), Vec::new());
+            for line in t.topmost_line().0..=t.bottommost_line().0 {
+                chars.clear();
+                at.clear();
+                let row = &t.grid()[Line(line)];
+                for col in 0..columns {
+                    let cell = &row[Column(col)];
+                    if cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                        continue;
+                    }
+                    let c = if cell.c == '\0' { ' ' } else { cell.c };
+                    chars.push(fold(c));
+                    at.push((col, if cell.flags.contains(Flags::WIDE_CHAR) { 2 } else { 1 }));
+                }
+                if chars.len() < needle.len() {
+                    continue;
+                }
+                let mut i = 0;
+                while i + needle.len() <= chars.len() {
+                    if chars[i..i + needle.len()] == needle[..] {
+                        let (start, _) = at[i];
+                        let (last, width) = at[i + needle.len() - 1];
+                        out.push(Match { line, col: start, cells: last + width - start });
+                        if out.len() >= MAX_MATCHES {
+                            return out;
+                        }
+                        i += needle.len();
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+            out
+        })
+    }
+
+    /// Scrolls the view so grid `line` is visible, centered when it has to move.
+    pub fn reveal(&self, line: i32) {
+        use alacritty_terminal::grid::Scroll;
+        self.with_term(|t| {
+            let rows = t.screen_lines() as i32;
+            let offset = t.grid().display_offset() as i32;
+            let shown = line + offset;
+            if (0..rows).contains(&shown) {
+                return;
+            }
+            let history = t.history_size() as i32;
+            let want = (rows / 2 - line).clamp(0, history);
+            t.scroll_display(Scroll::Delta(want - offset));
+        });
+    }
+
     /// Everything on the grid and in scrollback as plain text.
     #[cfg(test)]
     pub fn text(&self) -> String {
@@ -409,6 +487,24 @@ mod tests {
         let wakeups = std::iter::from_fn(|| rx.try_recv().ok()).filter(|m| matches!(m, Msg::Wakeup)).count();
         assert_eq!(wakeups, 1, "no repaint happened, so only the first wakeup is sent");
         core.take_dirty();
+    }
+
+    #[test]
+    fn search_covers_scrollback_with_smart_case_and_reveals_old_lines() {
+        let script = "for i in $(seq 1 80); do echo \"row $i Needle\"; done; echo done-marker";
+        let (core, _rx) = Core::spawn(&SpawnSpec { rows: 10, cols: 40, ..spec("/bin/sh", &["-c", script]) }).unwrap();
+        wait_until("output", || core.text().contains("done-marker"));
+        assert_eq!(core.search("needle").len(), 80, "lower case ignores case");
+        assert_eq!(core.search("Needle").len(), 80);
+        assert!(core.search("NEEDLE").is_empty(), "a capital makes it exact");
+        assert!(core.search("").is_empty());
+        let all = core.search("row 1 ");
+        assert_eq!(all.len(), 1);
+        assert!(all[0].line < 0, "row 1 is in the scrollback");
+        assert_eq!(all[0].cells, 6);
+        core.reveal(all[0].line);
+        let shown = core.with_term(|t| all[0].line + t.grid().display_offset() as i32);
+        assert!((0..10).contains(&shown));
     }
 
     #[test]

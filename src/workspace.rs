@@ -12,10 +12,12 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px,
 };
 
+mod splits;
 mod terminals;
 
 use crate::agent::{self, AgentKind, Detected, Session};
-use crate::terminal_view::{SendBackTab, SendTab};
+use crate::panes::{Axis, Dir, Panes};
+use crate::terminal_view::{Find, FindNext, FindPrev, SendBackTab, SendTab};
 use crate::config::Config;
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant, style_button},
@@ -56,7 +58,26 @@ actions!(
         SwitchSession,
         ToggleInspector,
         MoveTabLeft,
-        MoveTabRight
+        MoveTabRight,
+        SplitRight,
+        SplitDown,
+        FocusPaneLeft,
+        FocusPaneRight,
+        FocusPaneUp,
+        FocusPaneDown,
+        MovePaneLeft,
+        MovePaneRight,
+        MovePaneUp,
+        MovePaneDown,
+        ResizePaneLeft,
+        ResizePaneRight,
+        ResizePaneUp,
+        ResizePaneDown,
+        NextPane,
+        PrevPane,
+        ToggleZoomPane,
+        ClosePane,
+        FindInTerminal
     ]
 );
 
@@ -116,6 +137,17 @@ fn install_menus(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Toggle Session Inspector", ToggleInspector),
         ]),
+        Menu::new("Pane").items([
+            MenuItem::action("Split Right", SplitRight),
+            MenuItem::action("Split Down", SplitDown),
+            MenuItem::separator(),
+            MenuItem::action("Next Pane", NextPane),
+            MenuItem::action("Previous Pane", PrevPane),
+            MenuItem::action("Maximize Pane", ToggleZoomPane),
+            MenuItem::action("Close Pane", ClosePane),
+            MenuItem::separator(),
+            MenuItem::action("Find in Terminal…", FindInTerminal),
+        ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", Minimize),
             MenuItem::action("Zoom", Zoom),
@@ -137,6 +169,33 @@ macro_rules! tab_keys { () => { ("ctrl-shift-t", "ctrl-shift-w", "ctrl-pagedown"
 macro_rules! move_keys { () => { ("cmd-alt-left", "cmd-alt-right") }; }
 #[cfg(not(target_os = "macos"))]
 macro_rules! move_keys { () => { ("ctrl-shift-pageup", "ctrl-shift-pagedown") }; }
+// Panes. Focus, move a session, and resize each take the four arrows with a growing chord.
+#[cfg(target_os = "macos")]
+macro_rules! pane_keys { () => { ("cmd-d", "cmd-shift-d", "cmd-]", "cmd-[", "cmd-shift-enter", "cmd-alt-w") }; }
+#[cfg(not(target_os = "macos"))]
+macro_rules! pane_keys { () => { ("ctrl-shift-d", "ctrl-alt-d", "ctrl-alt-]", "ctrl-alt-[", "ctrl-shift-enter", "ctrl-alt-w") }; }
+#[cfg(target_os = "macos")]
+macro_rules! focus_prefix { () => { "cmd-ctrl-" }; }
+#[cfg(not(target_os = "macos"))]
+macro_rules! focus_prefix { () => { "ctrl-alt-" }; }
+#[cfg(target_os = "macos")]
+macro_rules! move_prefix { () => { "cmd-ctrl-shift-" }; }
+#[cfg(not(target_os = "macos"))]
+macro_rules! move_prefix { () => { "ctrl-alt-shift-" }; }
+#[cfg(target_os = "macos")]
+macro_rules! resize_prefix { () => { "cmd-ctrl-alt-" }; }
+#[cfg(not(target_os = "macos"))]
+macro_rules! resize_prefix { () => { "ctrl-shift-" }; }
+macro_rules! arrows {
+    ($prefix:ident, [$left:ident, $right:ident, $up:ident, $down:ident]) => {
+        [
+            KeyBinding::new(concat!($prefix!(), "left"), $left, None),
+            KeyBinding::new(concat!($prefix!(), "right"), $right, None),
+            KeyBinding::new(concat!($prefix!(), "up"), $up, None),
+            KeyBinding::new(concat!($prefix!(), "down"), $down, None),
+        ]
+    };
+}
 const SIDEBAR_DEFAULT: f32 = 264.;
 
 struct Project {
@@ -227,6 +286,11 @@ pub struct Workspace {
     shell: PathBuf,
     terminals: Vec<terminals::TermSession>,
     next_session: usize,
+    /// Split panes of the projects that have them; the rest show their active session alone.
+    layouts: HashMap<usize, Panes>,
+    /// Set while a new session is launched to open in a split instead of replacing a pane.
+    pending_split: Option<Axis>,
+    pane_menu: Entity<MenuState>,
     /// The tab shown per project.
     active: HashMap<usize, usize>,
     /// Hook-log data of tracked Claude Code sessions (optional; empty when tracking is off).
@@ -288,9 +352,23 @@ impl Workspace {
             KeyBinding::new(move_keys!().0, MoveTabLeft, None),
             KeyBinding::new(move_keys!().1, MoveTabRight, None),
             // Tab and Shift-Tab move focus elsewhere in the app; in a terminal they are input.
+            KeyBinding::new(pane_keys!().0, SplitRight, None),
+            KeyBinding::new(pane_keys!().1, SplitDown, None),
+            KeyBinding::new(pane_keys!().2, NextPane, None),
+            KeyBinding::new(pane_keys!().3, PrevPane, None),
+            KeyBinding::new(pane_keys!().4, ToggleZoomPane, None),
+            KeyBinding::new(pane_keys!().5, ClosePane, None),
+            // ⌘F finds in the terminal that has the keyboard; the project search moves to ⌘⇧F.
+            KeyBinding::new(concat!(m!(), "shift-f"), FocusSearch, None),
+            KeyBinding::new(concat!(m!(), "f"), Find, Some("Terminal")),
+            KeyBinding::new(concat!(m!(), "g"), FindNext, Some("Terminal")),
+            KeyBinding::new(concat!(m!(), "shift-g"), FindPrev, Some("Terminal")),
             KeyBinding::new("tab", SendTab, Some("Terminal")),
             KeyBinding::new("shift-tab", SendBackTab, Some("Terminal")),
         ]);
+        cx.bind_keys(arrows!(focus_prefix, [FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPaneDown]));
+        cx.bind_keys(arrows!(move_prefix, [MovePaneLeft, MovePaneRight, MovePaneUp, MovePaneDown]));
+        cx.bind_keys(arrows!(resize_prefix, [ResizePaneLeft, ResizePaneRight, ResizePaneUp, ResizePaneDown]));
         install_menus(cx);
         let focus = cx.focus_handle();
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search projects"));
@@ -303,7 +381,8 @@ impl Workspace {
         });
         let attention_menu = cx.new(|cx| MenuState::new([], cx).width(px(300.)));
         let new_menu = cx.new(|cx| MenuState::new([], cx).width(px(232.)));
-        let tab_menu = cx.new(|cx| MenuState::new([], cx).width(px(184.)));
+        let tab_menu = cx.new(|cx| MenuState::new([], cx).width(px(200.)));
+        let pane_menu = cx.new(|cx| MenuState::new([], cx).width(px(232.)));
         let mut subs = vec![
             cx.observe(&search, |_, _, cx| cx.notify()),
             cx.subscribe_in(&name_input, window, |this, _, event, window, cx| {
@@ -405,6 +484,9 @@ impl Workspace {
             shell: crate::terminal::default_shell(),
             terminals: Vec::new(),
             next_session: 1,
+            layouts: HashMap::new(),
+            pending_split: None,
+            pane_menu,
             active: HashMap::new(),
             observed: Vec::new(),
             stamps: HashMap::new(),
@@ -460,6 +542,29 @@ impl Workspace {
                         let id = t.projects[1].id;
                         t.launch_agent(AgentKind::Shell, id, window, cx);
                         t.launch_agent(AgentKind::Shell, id, window, cx);
+                    }
+                    "split" | "splitmenu" | "splitfind" | "splitzoom" => {
+                        let id = t.projects[1].id;
+                        t.launch_command("seq 1 60 | sed 's/^/build log line /'; echo; echo 'pane one: server'; exec cat", id, window, cx);
+                        t.pending_split = Some(Axis::Row);
+                        t.launch_command("echo 'pane two: tests'; for i in 1 2 3; do echo ok test_$i; done; exec cat", id, window, cx);
+                        t.pending_split = Some(Axis::Column);
+                        t.launch_command("echo 'pane three: agent shell'; exec cat", id, window, cx);
+                        t.launch_command("echo 'a parked session'; exec cat", id, window, cx);
+                        t.focus_dir(Dir::Left, cx);
+                        match mode.as_str() {
+                            "splitmenu" => {
+                                let (project, session) = (id, t.active_session(id).map(|s| s.id).unwrap_or(0));
+                                t.load_pane_menu_for_demo(project, session, cx);
+                                let menu = t.pane_menu.clone();
+                                window.defer(cx, move |window, cx| {
+                                    menu.update(cx, |m, cx| m.open_at(Some(gpui_kit::point(px(560.), px(300.))), window, cx))
+                                });
+                            }
+                            "splitfind" => t.find_in_terminal(window, cx),
+                            "splitzoom" => t.toggle_zoom(cx),
+                            _ => {}
+                        }
                     }
                     "inspector" => {
                         let id = t.projects[1].id;
@@ -611,11 +716,11 @@ impl Workspace {
                 .on_click(act(|t, id, w, cx| t.open_modal(Modal::Rename(id), w, cx))),
             MenuItem::separator(),
             MenuItem::new("launch-claude", "Launch Claude Code")
-                .icon(HugeIcon::Sparkles)
+                .icon(HugeIcon::ClaudeCode)
                 .disabled(launch(AgentKind::Claude))
                 .on_click(act(|t, id, w, cx| t.launch_agent(AgentKind::Claude, id, w, cx))),
             MenuItem::new("launch-codex", "Launch Codex")
-                .icon(HugeIcon::Bot)
+                .icon(HugeIcon::Codex)
                 .disabled(launch(AgentKind::Codex))
                 .on_click(act(|t, id, w, cx| t.launch_agent(AgentKind::Codex, id, w, cx))),
             MenuItem::new("launch-shell", "New shell session")
@@ -811,6 +916,20 @@ impl Workspace {
                 .icon(HugeIcon::PanelRight)
                 .shortcut("secondary-shift-i"),
         );
+        if self.selected.is_some_and(|p| self.project_sessions(p).next().is_some()) && self.settings.is_none() {
+            let split = self.selected.is_some_and(|p| self.layouts.contains_key(&p));
+            let mut panes = vec![
+                CommandItem::new("split-right", "Split pane right").icon(HugeIcon::PanelRight).shortcut("secondary-d"),
+                CommandItem::new("split-down", "Split pane down").icon(HugeIcon::Minus).shortcut("secondary-shift-d"),
+                CommandItem::new("find", "Find in terminal").icon(HugeIcon::Search).shortcut("secondary-f"),
+            ];
+            if split {
+                panes.push(CommandItem::new("zoom-pane", "Maximize or restore pane").icon(HugeIcon::Square).shortcut("secondary-shift-enter"));
+                panes.push(CommandItem::new("next-pane", "Next pane").icon(HugeIcon::ChevronRight).shortcut("secondary-]"));
+                panes.push(CommandItem::new("close-pane", "Close pane (session keeps running)").icon(HugeIcon::X));
+            }
+            items.extend(panes.into_iter().map(|i| i.group("Panes").keywords(["split", "pane", "window", "scrollback"])));
+        }
         let projects = self.projects.iter().map(|p| {
             CommandItem::new(format!("project:{}", p.id), p.name.clone())
                 .group("Projects")
@@ -820,8 +939,8 @@ impl Workspace {
         items.splice(0..0, projects);
         if let Some(path) = self.selected.and_then(|id| self.project(id)).map(|p| p.path.is_some()) {
             for (kind, icon) in [
-                (AgentKind::Claude, HugeIcon::Sparkles),
-                (AgentKind::Codex, HugeIcon::Bot),
+                (AgentKind::Claude, HugeIcon::ClaudeCode),
+                (AgentKind::Codex, HugeIcon::Codex),
                 (AgentKind::Shell, HugeIcon::SquareTerminal),
             ] {
                 if self.launch_ok(kind, path) {
@@ -925,6 +1044,15 @@ impl Workspace {
                 self.open_switcher(window, cx);
             }
             "inspector" => self.toggle_inspector(cx),
+            "split-right" => self.split_new(Axis::Row, window, cx),
+            "split-down" => self.split_new(Axis::Column, window, cx),
+            "zoom-pane" => self.toggle_zoom(cx),
+            "next-pane" => self.cycle_pane(1, cx),
+            "close-pane" => self.close_pane(cx),
+            "find" => {
+                self.palette_handle.close(window, cx);
+                self.find_in_terminal(window, cx);
+            }
             "settings" => self.settings = Some(Section::General),
             "appearance:dark" => self.set_appearance(Appearance::Dark, cx),
             "appearance:light" => self.set_appearance(Appearance::Light, cx),
@@ -1762,6 +1890,25 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &NextTab, _, cx| this.cycle_session(1, cx)))
             .on_action(cx.listener(|this, _: &PrevTab, _, cx| this.cycle_session(-1, cx)))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+            .on_action(cx.listener(|this, _: &SplitRight, w, cx| this.split_new(Axis::Row, w, cx)))
+            .on_action(cx.listener(|this, _: &SplitDown, w, cx| this.split_new(Axis::Column, w, cx)))
+            .on_action(cx.listener(|this, _: &FocusPaneLeft, _, cx| this.focus_dir(Dir::Left, cx)))
+            .on_action(cx.listener(|this, _: &FocusPaneRight, _, cx| this.focus_dir(Dir::Right, cx)))
+            .on_action(cx.listener(|this, _: &FocusPaneUp, _, cx| this.focus_dir(Dir::Up, cx)))
+            .on_action(cx.listener(|this, _: &FocusPaneDown, _, cx| this.focus_dir(Dir::Down, cx)))
+            .on_action(cx.listener(|this, _: &MovePaneLeft, _, cx| this.move_pane(Dir::Left, cx)))
+            .on_action(cx.listener(|this, _: &MovePaneRight, _, cx| this.move_pane(Dir::Right, cx)))
+            .on_action(cx.listener(|this, _: &MovePaneUp, _, cx| this.move_pane(Dir::Up, cx)))
+            .on_action(cx.listener(|this, _: &MovePaneDown, _, cx| this.move_pane(Dir::Down, cx)))
+            .on_action(cx.listener(|this, _: &ResizePaneLeft, _, cx| this.resize_pane(Dir::Left, cx)))
+            .on_action(cx.listener(|this, _: &ResizePaneRight, _, cx| this.resize_pane(Dir::Right, cx)))
+            .on_action(cx.listener(|this, _: &ResizePaneUp, _, cx| this.resize_pane(Dir::Up, cx)))
+            .on_action(cx.listener(|this, _: &ResizePaneDown, _, cx| this.resize_pane(Dir::Down, cx)))
+            .on_action(cx.listener(|this, _: &NextPane, _, cx| this.cycle_pane(1, cx)))
+            .on_action(cx.listener(|this, _: &PrevPane, _, cx| this.cycle_pane(-1, cx)))
+            .on_action(cx.listener(|this, _: &ToggleZoomPane, _, cx| this.toggle_zoom(cx)))
+            .on_action(cx.listener(|this, _: &ClosePane, _, cx| this.close_pane(cx)))
+            .on_action(cx.listener(|this, _: &FindInTerminal, w, cx| this.find_in_terminal(w, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
                 this.settings = Some(this.settings.unwrap_or(Section::General));
                 cx.notify();
@@ -2412,6 +2559,228 @@ mod tests {
         });
         view.update_in(cx, |t, w, cx| t.launch_command("echo two", p, w, cx));
         view.read_with(cx, |t, _| assert!(t.commands.is_empty(), "nothing is remembered while disabled"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Two projects' worth of setup for split tests: one project with one running shell.
+    fn split_setup<'a>(cx: &'a mut TestAppContext, name: &str) -> (Entity<Workspace>, &'a mut VisualTestContext, usize, PathBuf) {
+        let dir = tmp(name);
+        let config = Config { projects: vec![("p".into(), Some(dir.clone()))], selected: Some(0), ..Config::default() };
+        let (view, cx) = open(cx, config, None);
+        with_shell(&view, cx);
+        let p = view.read_with(cx, |t, _| t.projects[0].id);
+        launch(&view, cx, AgentKind::Shell, p);
+        (view, cx, p, dir)
+    }
+
+    fn focused_session(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> usize {
+        view.read_with(cx, |t, _| t.layouts.values().next().map(|l| l.focused_session()).or(t.active.values().next().copied()).unwrap())
+    }
+
+    #[gpui_kit::test]
+    fn splits_route_keys_to_the_focused_pane_and_never_restart_processes(cx: &mut TestAppContext) {
+        let (view, cx, p, dir) = split_setup(cx, "splits");
+        let first = view.read_with(cx, |t, _| t.terminals[0].id);
+        let a = core_of(&view, cx, 0);
+
+        // ⌘D splits right with a new shell that takes the keyboard.
+        cx.simulate_keystrokes("cmd-d");
+        draw(cx);
+        draw(cx);
+        let second = view.read_with(cx, |t, _| {
+            assert_eq!(t.terminals.len(), 2);
+            let l = t.layouts.get(&p).expect("the project is split");
+            assert_eq!(l.len(), 2);
+            assert_eq!(l.sessions(), [first, t.terminals[1].id]);
+            t.terminals[1].id
+        });
+        let b = core_of(&view, cx, 1);
+        assert_ne!(a.pid, b.pid);
+        let (view_a, view_b) = view.read_with(cx, |t, cx| (t.terminals[0].view.read(cx).focus_handle(cx), t.terminals[1].view.read(cx).focus_handle(cx)));
+        cx.update(|window, _| assert!(view_b.is_focused(window) && !view_a.is_focused(window)));
+
+        // Typing goes to the focused pane only; panes keep independent focus.
+        cx.simulate_keystrokes("e c h o space r - $ ( ( 3 + 4 ) ) enter");
+        wait_for(cx, "typing in the second pane", |_| b.text().contains("r-7"));
+        assert!(!a.text().contains("r-7"));
+        cx.simulate_keystrokes("cmd-ctrl-left");
+        draw(cx);
+        assert_eq!(focused_session(&view, cx), first);
+        cx.update(|window, _| assert!(view_a.is_focused(window)));
+        cx.simulate_keystrokes("e c h o space l - $ ( ( 5 + 4 ) ) enter");
+        wait_for(cx, "typing in the first pane", |_| a.text().contains("l-9"));
+        assert!(!b.text().contains("l-9"));
+        view.read_with(cx, |t, _| assert_eq!(t.active_session(p).map(|s| s.id), Some(first), "the tab bar follows the focused pane"));
+
+        // Clicking a pane focuses it.
+        view.update_in(cx, |t, _, cx| t.terminal_focused(second, cx));
+        assert_eq!(focused_session(&view, cx), second);
+        view.update_in(cx, |t, _, cx| t.terminal_focused(first, cx));
+
+        // Moving a session to the other side swaps places; the processes are the same ones.
+        cx.simulate_keystrokes("cmd-ctrl-shift-right");
+        draw(cx);
+        view.read_with(cx, |t, _| {
+            let l = t.layouts.get(&p).unwrap();
+            assert_eq!(l.sessions(), [second, first]);
+            assert_eq!(l.focused_session(), first, "focus travels with the session");
+        });
+        assert!(std::sync::Arc::ptr_eq(&a, &core_of(&view, cx, 0)) && std::sync::Arc::ptr_eq(&b, &core_of(&view, cx, 1)));
+        assert!(a.exit().is_none() && b.exit().is_none());
+        cx.simulate_keystrokes("e c h o space m - $ ( ( 6 + 6 ) ) enter");
+        wait_for(cx, "typing after the move", |_| a.text().contains("m-12"));
+
+        // Resizing by keyboard and maximizing.
+        let ratio = |view: &Entity<Workspace>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |t, _| match &t.layouts.get(&p).unwrap().root {
+                crate::panes::Node::Split { ratio, .. } => *ratio,
+                _ => unreachable!(),
+            })
+        };
+        assert_eq!(ratio(&view, cx), 0.5);
+        cx.simulate_keystrokes("cmd-ctrl-alt-right");
+        assert!((ratio(&view, cx) - 0.55).abs() < 1e-5);
+        cx.simulate_keystrokes("cmd-shift-enter");
+        view.read_with(cx, |t, _| {
+            assert!(t.layouts.get(&p).unwrap().zoomed);
+            assert_eq!(t.visible_sessions(p), [first]);
+        });
+        draw(cx);
+        cx.simulate_keystrokes("cmd-shift-enter");
+        view.read_with(cx, |t, _| assert!(!t.layouts.get(&p).unwrap().zoomed));
+
+        // Closing a pane hides the session; it keeps running and stays a tab.
+        cx.simulate_keystrokes("cmd-alt-w");
+        view.read_with(cx, |t, _| {
+            assert!(t.layouts.is_empty(), "one pane left means no split");
+            assert_eq!(t.terminals.len(), 2);
+            assert_eq!(t.active_session(p).map(|s| s.id), Some(second));
+        });
+        assert!(a.exit().is_none() && b.exit().is_none());
+
+        // A hidden session can be shown again in a split without a restart.
+        view.update(cx, |t, cx| t.split_with(p, crate::panes::Axis::Column, first, cx));
+        view.read_with(cx, |t, _| assert_eq!(t.layouts.get(&p).unwrap().sessions(), [second, first]));
+        assert!(std::sync::Arc::ptr_eq(&a, &core_of(&view, cx, 0)));
+        assert!(a.exit().is_none());
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn closing_sessions_in_splits_keeps_confirmations_and_collapses_panes(cx: &mut TestAppContext) {
+        let (view, cx, p, dir) = split_setup(cx, "split-close");
+        view.update_in(cx, |t, w, cx| t.split_new(crate::panes::Axis::Row, w, cx));
+        view.update_in(cx, |t, w, cx| t.split_new(crate::panes::Axis::Column, w, cx));
+        draw(cx);
+        let ids: Vec<usize> = view.read_with(cx, |t, _| t.terminals.iter().map(|s| s.id).collect());
+        assert_eq!(view.read_with(cx, |t, _| t.layouts.get(&p).unwrap().len()), 3);
+        let cores: Vec<_> = (0..3).map(|i| core_of(&view, cx, i)).collect();
+
+        // A running session in a pane still asks before it is terminated.
+        view.update_in(cx, |t, w, cx| t.request_close_session(ids[1], w, cx));
+        view.read_with(cx, |t, _| {
+            assert!(t.modal_handle.is_open() && matches!(t.modal, Modal::CloseSession(i) if i == ids[1]));
+            assert_eq!(t.layouts.get(&p).unwrap().len(), 3);
+        });
+        cx.simulate_keystrokes("escape");
+        assert!(cores[1].exit().is_none());
+        view.update_in(cx, |t, w, cx| t.request_close_session(ids[1], w, cx));
+        view.update_in(cx, |t, w, cx| t.submit_modal(w, cx));
+        wait_for(cx, "terminated session", |_| cores[1].exit().is_some());
+        view.read_with(cx, |t, _| {
+            assert_eq!(t.layouts.get(&p).unwrap().sessions(), [ids[0], ids[2]]);
+            assert!(cores[0].exit().is_none() && cores[2].exit().is_none());
+            assert_eq!(t.active_session(p).map(|s| s.id), Some(t.layouts.get(&p).unwrap().focused_session()));
+        });
+
+        // Removing the project hangs up what is in its panes and forgets the layout.
+        view.update(cx, |t, cx| t.remove_project(p, cx));
+        view.read_with(cx, |t, _| assert!(t.layouts.is_empty()));
+        wait_for(cx, "panes' processes to exit", |_| cores[0].exit().is_some() && cores[2].exit().is_some());
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn tabs_show_sessions_in_the_focused_pane_and_dragging_resizes(cx: &mut TestAppContext) {
+        let (view, cx, p, dir) = split_setup(cx, "split-tabs");
+        launch(&view, cx, AgentKind::Shell, p);
+        let ids: Vec<usize> = view.read_with(cx, |t, _| t.terminals.iter().map(|s| s.id).collect());
+        // Split with the first session in a pane beside the active (second) one.
+        view.update(cx, |t, cx| t.split_with(p, crate::panes::Axis::Row, ids[0], cx));
+        draw(cx);
+        draw(cx);
+        view.read_with(cx, |t, _| assert_eq!(t.layouts.get(&p).unwrap().sessions(), [ids[1], ids[0]]));
+        let before = core_of(&view, cx, 1);
+
+        // Launching a third session while split replaces nothing it must not: it takes the
+        // focused pane (a tab behaves like a tab), and the displaced session keeps running.
+        launch(&view, cx, AgentKind::Shell, p);
+        let third = view.read_with(cx, |t, _| t.terminals[2].id);
+        view.read_with(cx, |t, _| assert_eq!(t.layouts.get(&p).unwrap().sessions(), [ids[1], third]));
+        assert!(before.exit().is_none());
+        // Selecting the hidden tab swaps it back into the focused pane.
+        view.update(cx, |t, cx| t.select_session(p, ids[0], cx));
+        view.read_with(cx, |t, _| assert_eq!(t.layouts.get(&p).unwrap().sessions(), [ids[1], ids[0]]));
+        // Selecting a session shown in the other pane focuses that pane instead.
+        view.update(cx, |t, cx| t.select_session(p, ids[1], cx));
+        view.read_with(cx, |t, _| {
+            let l = t.layouts.get(&p).unwrap();
+            assert_eq!(l.focused_session(), ids[1]);
+            assert_eq!(l.sessions(), [ids[1], ids[0]]);
+        });
+
+        // Dragging the divider changes the split ratio, within limits.
+        draw(cx);
+        draw(cx);
+        let ratio = |view: &Entity<Workspace>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |t, _| match &t.layouts.get(&p).unwrap().root {
+                crate::panes::Node::Split { ratio, .. } => *ratio,
+                _ => unreachable!(),
+            })
+        };
+        let start = ratio(&view, cx);
+        let (x, y) = view.read_with(cx, |t, _| {
+            let crate::panes::Node::Split { extent, .. } = &t.layouts.get(&p).unwrap().root else { unreachable!() };
+            (f32::from(t.sidebar_width) + 8. + (extent.get() - 8.) * start + 4., 300.)
+        });
+        cx.simulate_mouse_down(point(px(x), px(y)), MouseButton::Left, Default::default());
+        cx.simulate_mouse_move(point(px(x + 80.), px(y)), MouseButton::Left, Default::default());
+        cx.simulate_mouse_up(point(px(x + 80.), px(y)), MouseButton::Left, Default::default());
+        let after = ratio(&view, cx);
+        assert!(after > start + 0.02, "dragged from {start} to {after}");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[gpui_kit::test]
+    fn find_searches_scrollback_and_escape_returns_to_the_terminal(cx: &mut TestAppContext) {
+        let (view, cx, _p, dir) = split_setup(cx, "find");
+        let core = core_of(&view, cx, 0);
+        core.write(b"for i in $(seq 1 120); do echo \"row $i needle\"; done; echo done-marker\r");
+        wait_for(cx, "output", |_| core.text().contains("done-marker") && core.text().matches("needle").count() >= 120);
+        let term = view.read_with(cx, |t, _| t.terminals[0].view.clone());
+
+        cx.simulate_keystrokes("cmd-f");
+        draw(cx);
+        draw(cx);
+        cx.simulate_input("needle");
+        draw(cx);
+        let status = term.read_with(cx, |v, _| v.find_status());
+        assert!(matches!(status, Some((Some(_), n)) if n >= 120), "searching scrollback, got {status:?}");
+        let first = status.unwrap().0.unwrap();
+        cx.simulate_keystrokes("enter");
+        let second = term.read_with(cx, |v, _| v.find_status()).unwrap().0.unwrap();
+        assert_ne!(first, second, "Enter moves to the next match");
+        cx.simulate_keystrokes("shift-enter");
+        assert_eq!(term.read_with(cx, |v, _| v.find_status()).unwrap().0.unwrap(), first);
+        assert!(!core.text().contains("needlee"), "find input never reaches the process");
+
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+        assert!(term.read_with(cx, |v, _| v.find_status()).is_none());
+        let focus = term.read_with(cx, |v, cx| v.focus_handle(cx));
+        cx.update(|window, _| assert!(focus.is_focused(window), "the terminal has the keyboard again"));
+        cx.simulate_keystrokes("e c h o space z - $ ( ( 1 + 1 ) ) enter");
+        wait_for(cx, "typing after find", |_| core.text().contains("z-2"));
         std::fs::remove_dir_all(dir).ok();
     }
 }

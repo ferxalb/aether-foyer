@@ -4,6 +4,7 @@ use std::borrow::Cow;
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HugeIcon {
+    Anthropic,
     ArrowBigUp,
     ArrowDown,
     ArrowLeft,
@@ -13,6 +14,9 @@ pub enum HugeIcon {
     BellRing,
     Bot,
     Check,
+    Claude,
+    ClaudeCode,
+    Codex,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -49,12 +53,38 @@ pub enum HugeIcon {
     X,
 }
 pub fn hugeicon(icon: HugeIcon) -> Svg {
-    svg().path(format!("icons/hugeicons/{icon:?}.svg"))
+    svg().path(match icon {
+        HugeIcon::Anthropic | HugeIcon::Claude | HugeIcon::ClaudeCode | HugeIcon::Codex => format!("icons/brands/{icon:?}.svg"),
+        _ => format!("icons/hugeicons/{icon:?}.svg"),
+    })
+}
+/// Brand colors use the active theme because GPUI renders SVGs as tinted masks.
+pub fn icon_color(icon: HugeIcon, mode: crate::ui::theme::ThemeMode, fallback: gpui_kit::Rgba) -> gpui_kit::Rgba {
+    match icon {
+        HugeIcon::Claude | HugeIcon::ClaudeCode => gpui_kit::rgb(0xd97757),
+        HugeIcon::Codex => match mode {
+            crate::ui::theme::ThemeMode::Light => gpui_kit::rgb(0x111111),
+            crate::ui::theme::ThemeMode::Dark => gpui_kit::rgb(0xffffff),
+        },
+        _ => fallback,
+    }
 }
 pub struct HugeiconsAssets;
 impl AssetSource for HugeiconsAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         Ok(match path {
+            "icons/brands/Anthropic.svg" => {
+                Some(include_bytes!("../assets/icons/brands/Anthropic.svg") as &'static [u8])
+            }
+            "icons/brands/Codex.svg" => {
+                Some(include_bytes!("../assets/icons/brands/Codex.svg") as &'static [u8])
+            }
+            "icons/brands/ClaudeCode.svg" => {
+                Some(include_bytes!("../assets/icons/brands/ClaudeCode.svg") as &'static [u8])
+            }
+            "icons/brands/Claude.svg" => {
+                Some(include_bytes!("../assets/icons/brands/Claude.svg") as &'static [u8])
+            }
             "icons/hugeicons/ArrowBigUp.svg" => {
                 Some(include_bytes!("../assets/icons/hugeicons/ArrowBigUp.svg") as &'static [u8])
             }

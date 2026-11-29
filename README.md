@@ -4,6 +4,8 @@
 
 Foyer is the front door: you keep a list of your projects in a sidebar, jump between them in a keystroke, and each one opens into its own clean workspace. It is a real desktop application, not a web page in disguise. It starts in about a fifth of a second, sits at roughly 0% CPU when idle and uses about 30 MB of memory.
 
+> **v0.4.** Terminals split into panes, horizontally or vertically, and every pane can search its scrollback. See *Split panes* below.
+>
 > **v0.2.** Each project now opens into an integrated terminal workspace: any number of independent shell, Claude Code and Codex sessions per project, as compact tabs, running on real system PTYs. Foyer is provider-independent. It starts your installed `claude` and `codex` unmodified through your login shell, so sign-in, permissions and usage limits are the ones you already have.
 
 ## Who it's for
@@ -35,11 +37,28 @@ People who juggle several projects and want one quiet, keyboard-friendly place t
 | ⌘N | New project |
 | ⌘O | Open folder |
 | ⌘B | Show or hide the sidebar |
-| ⌘F | Search projects |
+| ⌘F | Find in the focused terminal's scrollback (⌘G / ⇧⌘G for next / previous) |
+| ⇧⌘F | Search projects |
+| ⌘D / ⇧⌘D | Split the focused pane right / down with a new shell |
+| ⌃⌘ + arrows | Move focus to the neighboring pane |
+| ⌃⇧⌘ + arrows | Move the focused session into the neighboring pane (swaps places) |
+| ⌃⌥⌘ + arrows | Resize: move the nearest divider |
+| ⌘] / ⌘[ | Next / previous pane |
+| ⇧⌘↩ | Maximize the focused pane, or restore |
+| ⌥⌘W | Close the pane (its session keeps running as a tab) |
 | ⌘, | Settings |
 | Esc | Close a dialog, palette or menu; leave Settings |
 
 On Windows and Linux, use Ctrl instead of ⌘. The sidebar also works with the arrow keys, Home and End.
+
+## Split panes
+
+Split a project's terminal with ⌘D (side by side) or ⇧⌘D (stacked), or right-click a terminal. Each pane is an independent terminal with its own focus; the unfocused ones are veiled slightly instead of framed, and there are no per-pane headers, so the terminals keep the room. Drag a divider (or use the keyboard) to resize.
+
+- **Sessions never restart.** Moving a session between panes, hiding it with *Close pane*, maximizing a pane or showing it again only changes what is on screen; the process keeps running. Closing a *running* session still asks first.
+- **Tabs still list every session.** Clicking a tab that is already visible focuses its pane; clicking a hidden one shows it in the focused pane. A tab's right-click menu can show a session to the right of, or below, the focused pane.
+- **Find (⌘F)** opens a small bar in the pane's corner. It searches the whole scrollback (lower-case ignores case, a capital makes it exact), highlights matches and jumps between them with Enter / ⇧Enter. Esc returns to the terminal.
+- A program that turns on mouse reporting (vim, htop) keeps its right clicks; use the tab menu, the palette or the shortcuts for pane actions there.
 
 ## Your data
 
@@ -65,7 +84,7 @@ It has been built and tested on macOS. Linux and Windows paths exist in the code
 
 ## What's not here yet
 
-- Command blocks, split panes, search in scrollback, IME composition, the kitty keyboard protocol and Sixel/image graphics in the terminal
+- Command blocks, saving split layouts between launches, regex search in scrollback, IME composition, the kitty keyboard protocol and Sixel/image graphics in the terminal
 - Agent SDK integration (optional Claude Code activity tracking uses documented hooks only)
 - Installable builds (`.app`, installers)
 
@@ -76,6 +95,7 @@ Foyer is pure Rust built on [GPUI](https://www.gpui.rs) with [gpuicn](https://ka
 ```text
 src/main.rs        entry point, window options, config loading
 src/workspace.rs   the app shell: sidebar, workspace, settings, palette, dialogs, tests
+src/panes.rs       the split-pane tree (pure data, unit tested)
 src/config.rs      atomic plain-text configuration
 src/ui/            gpuicn components (generated source you can edit)
 assets/            Geist fonts and the theme (theme.css)

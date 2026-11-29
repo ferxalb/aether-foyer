@@ -1,6 +1,7 @@
 mod agent;
 mod config;
 mod icons;
+mod panes;
 mod terminal;
 mod terminal_view;
 #[allow(unused_imports, dead_code)]
