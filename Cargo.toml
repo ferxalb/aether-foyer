@@ -17,3 +17,7 @@ lto = "thin"
 codegen-units = 4
 strip = true
 panic = "abort"
+
+# Metal shader fix for frames with more than ~512 sprites; see vendor/gpui-pre-apple/PATCHED.md
+[patch.crates-io]
+gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
