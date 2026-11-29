@@ -42,9 +42,47 @@ actions!(
         ToggleSidebar,
         OpenSettings,
         CloseSettings,
-        FocusSearch
+        FocusSearch,
+        Quit,
+        Minimize,
+        Zoom
     ]
 );
+
+/// Installs the native application menu bar. GPUI only creates a main menu on
+/// macOS when the app asks for one: without it the bar keeps showing the
+/// previously active app and Cmd+Q does nothing.
+fn install_menus(cx: &mut App) {
+    use gpui_kit::{Menu, MenuItem, OsAction, SystemMenuType};
+    use gpui_kit::base::input::{Copy, Cut, Paste, SelectAll};
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.set_menus([
+        Menu::new("AETHER Foyer").items([
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
+            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Quit AETHER Foyer", Quit),
+        ]),
+        Menu::new("Edit").items([
+            MenuItem::os_action("Cut", Cut, OsAction::Cut),
+            MenuItem::os_action("Copy", Copy, OsAction::Copy),
+            MenuItem::os_action("Paste", Paste, OsAction::Paste),
+            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("Command Palette", TogglePalette),
+            MenuItem::action("New Project", NewProject),
+            MenuItem::action("Open Folder…", OpenFolder),
+            MenuItem::separator(),
+            MenuItem::action("Toggle Sidebar", ToggleSidebar),
+        ]),
+        Menu::new("Window").items([
+            MenuItem::action("Minimize", Minimize),
+            MenuItem::action("Zoom", Zoom),
+        ]),
+    ]);
+}
 
 #[cfg(target_os = "macos")]
 macro_rules! m { () => { "cmd-" }; }
@@ -154,7 +192,10 @@ impl Workspace {
             KeyBinding::new(concat!(m!(), ","), OpenSettings, None),
             KeyBinding::new(concat!(m!(), "f"), FocusSearch, None),
             KeyBinding::new("escape", CloseSettings, Some("Settings")),
+            KeyBinding::new(concat!(m!(), "q"), Quit, None),
+            KeyBinding::new(concat!(m!(), "m"), Minimize, None),
         ]);
+        install_menus(cx);
         let focus = cx.focus_handle();
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search projects"));
         let name_input = cx.new(|cx| InputState::new(window, cx).placeholder("Project name"));
@@ -1304,6 +1345,8 @@ impl Render for Workspace {
             .bg(c.sidebar)
             .text_color(c.foreground)
             .font_family(theme.fonts.body.clone())
+            .on_action(|_: &Minimize, w, _| w.minimize_window())
+            .on_action(|_: &Zoom, w, _| w.zoom_window())
             .on_action(cx.listener(|this, _: &TogglePalette, w, cx| this.open_palette(w, cx)))
             .on_action(cx.listener(|this, _: &NewProject, w, cx| this.open_modal(Modal::Create, w, cx)))
             .on_action(cx.listener(|this, _: &OpenFolder, _, cx| this.choose_folder(true, cx)))
