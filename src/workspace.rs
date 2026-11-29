@@ -10,6 +10,9 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px,
 };
 
+mod agents;
+
+use crate::agent::{self, AgentKind, Detected};
 use crate::config::Config;
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant, style_button},
@@ -68,12 +71,14 @@ enum Section {
     General,
     Appearance,
     Shortcuts,
+    Agents,
     About,
 }
 
 impl Section {
-    const ALL: [Section; 4] = [
+    const ALL: [Section; 5] = [
         Section::General,
+        Section::Agents,
         Section::Appearance,
         Section::Shortcuts,
         Section::About,
@@ -81,6 +86,7 @@ impl Section {
     fn label(self) -> &'static str {
         match self {
             Self::General => "General",
+            Self::Agents => "Agents",
             Self::Appearance => "Appearance",
             Self::Shortcuts => "Keyboard shortcuts",
             Self::About => "About",
@@ -89,6 +95,7 @@ impl Section {
     fn icon(self) -> LucideIcon {
         match self {
             Self::General => LucideIcon::SlidersHorizontal,
+            Self::Agents => LucideIcon::Bot,
             Self::Appearance => LucideIcon::Palette,
             Self::Shortcuts => LucideIcon::Keyboard,
             Self::About => LucideIcon::Info,
@@ -114,6 +121,14 @@ pub struct Workspace {
     appearance: Appearance,
     confirm_remove: bool,
     show_paths: bool,
+    track_claude: bool,
+    agents: Detected,
+    sessions: Vec<agents::SessionView>,
+    agent_notice: Option<SharedString>,
+    poll_task: Option<Task<()>>,
+    /// Terminal.app hooks; replaced in tests so they never touch the real Terminal.
+    launcher: fn(&str) -> Result<String, String>,
+    focuser: fn(&str) -> Result<bool, String>,
     config_path: Option<PathBuf>,
     bounds: Option<[f32; 4]>,
     last_config: Config,
@@ -173,6 +188,11 @@ impl Workspace {
                 cx.notify();
             }
         }));
+        subs.push(cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.refresh_sessions(cx);
+            }
+        }));
         subs.push(cx.on_app_quit(|this, _| {
             this.save_now();
             async {}
@@ -208,6 +228,13 @@ impl Workspace {
             },
             confirm_remove: config.confirm_remove,
             show_paths: config.show_paths,
+            track_claude: config.track_claude,
+            agents: Detected::detect(),
+            sessions: Vec::new(),
+            agent_notice: None,
+            poll_task: None,
+            launcher: agent::terminal_launch,
+            focuser: agent::terminal_focus,
             config_path,
             bounds: config.window,
             last_config: config.clone(),
@@ -220,6 +247,10 @@ impl Workspace {
             this.push_project(name.clone().into(), path.clone(), cx);
         }
         this.selected = config.selected.and_then(|i| this.projects.get(i)).map(|p| p.id);
+        if let Some(base) = this.data_dir() {
+            agent::prune(&base, Duration::from_secs(14 * 24 * 3600));
+        }
+        this.refresh_sessions(cx);
         // Demo data for visual inspection only: AETHER_DEMO=1.
         if std::env::var_os("AETHER_DEMO").is_some() {
             this.config_path = None;
@@ -276,6 +307,7 @@ impl Workspace {
             .into(),
             confirm_remove: self.confirm_remove,
             show_paths: self.show_paths,
+            track_claude: self.track_claude,
             sidebar_open: self.sidebar_open,
             sidebar_width: f32::from(self.sidebar_width),
             window: self.bounds,
@@ -304,6 +336,23 @@ impl Workspace {
     }
 
     fn build_menu(&self, id: usize, has_path: bool, cx: &mut Context<Self>) -> Entity<MenuState> {
+        let items = self.menu_items(id, has_path, cx);
+        cx.new(|cx| MenuState::new(items, cx).width(px(208.)))
+    }
+
+    /// Re-evaluates which menu entries are enabled (e.g. after agents are re-detected).
+    fn rebuild_menus(&mut self, cx: &mut Context<Self>) {
+        let jobs: Vec<_> = self
+            .projects
+            .iter()
+            .map(|p| (p.menu.clone(), self.menu_items(p.id, p.path.is_some(), cx)))
+            .collect();
+        for (menu, items) in jobs {
+            menu.update(cx, |m, cx| m.set_items(items, cx));
+        }
+    }
+
+    fn menu_items(&self, id: usize, has_path: bool, cx: &mut Context<Self>) -> Vec<MenuItem> {
         let this = cx.entity().downgrade();
         let act = move |f: fn(&mut Workspace, usize, &mut Window, &mut Context<Workspace>)| {
             let this: WeakEntity<Workspace> = this.clone();
@@ -311,7 +360,8 @@ impl Workspace {
                 this.update(cx, |t, cx| f(t, id, window, cx)).ok();
             }
         };
-        let items = [
+        let launch = |kind: AgentKind| !self.launch_ok(kind, has_path);
+        vec![
             MenuItem::new("open", "Open")
                 .icon(LucideIcon::FolderOpen)
                 .on_click(act(|t, id, _, cx| {
@@ -322,6 +372,19 @@ impl Workspace {
                 .icon(LucideIcon::Pencil)
                 .shortcut("f2")
                 .on_click(act(|t, id, w, cx| t.open_modal(Modal::Rename(id), w, cx))),
+            MenuItem::separator(),
+            MenuItem::new("launch-claude", "Launch Claude Code")
+                .icon(LucideIcon::Sparkles)
+                .disabled(launch(AgentKind::Claude))
+                .on_click(act(|t, id, _, cx| t.launch_agent(AgentKind::Claude, id, cx))),
+            MenuItem::new("launch-codex", "Launch Codex")
+                .icon(LucideIcon::Bot)
+                .disabled(launch(AgentKind::Codex))
+                .on_click(act(|t, id, _, cx| t.launch_agent(AgentKind::Codex, id, cx))),
+            MenuItem::new("launch-shell", "Open shell in Terminal")
+                .icon(LucideIcon::SquareTerminal)
+                .disabled(launch(AgentKind::Shell))
+                .on_click(act(|t, id, _, cx| t.launch_agent(AgentKind::Shell, id, cx))),
             MenuItem::separator(),
             MenuItem::new("reveal", "Reveal in Finder")
                 .icon(LucideIcon::ExternalLink)
@@ -351,8 +414,7 @@ impl Workspace {
                         t.remove_project(id, cx);
                     }
                 })),
-        ];
-        cx.new(|cx| MenuState::new(items, cx).width(px(208.)))
+        ]
     }
 
     fn project(&self, id: usize) -> Option<&Project> {
@@ -486,6 +548,26 @@ impl Workspace {
                 .keywords(["project", "open"])
         });
         items.splice(0..0, projects);
+        if let Some(path) = self.selected.and_then(|id| self.project(id)).map(|p| p.path.is_some()) {
+            for (kind, icon) in [
+                (AgentKind::Claude, LucideIcon::Sparkles),
+                (AgentKind::Codex, LucideIcon::Bot),
+                (AgentKind::Shell, LucideIcon::SquareTerminal),
+            ] {
+                if self.launch_ok(kind, path) {
+                    let label = match kind {
+                        AgentKind::Shell => "Open shell in Terminal".to_string(),
+                        k => format!("Launch {}", k.label()),
+                    };
+                    items.push(
+                        CommandItem::new(format!("launch:{}", kind.key()), label)
+                            .group("Agents")
+                            .icon(icon)
+                            .keywords(["agent", "terminal", "project"]),
+                    );
+                }
+            }
+        }
         self.palette.update(cx, |palette, cx| {
             palette.set_items(items, cx);
             palette.set_query("", window, cx);
@@ -504,7 +586,11 @@ impl Workspace {
             "appearance:light" => self.set_appearance(Appearance::Light, cx),
             "appearance:system" => self.set_appearance(Appearance::System, cx),
             v => {
-                if let Some(id) = v.strip_prefix("project:").and_then(|s| s.parse().ok()) {
+                if let Some(kind) = v.strip_prefix("launch:").and_then(AgentKind::from_key) {
+                    if let Some(id) = self.selected {
+                        self.launch_agent(kind, id, cx);
+                    }
+                } else if let Some(id) = v.strip_prefix("project:").and_then(|s| s.parse().ok()) {
                     self.selected = Some(id);
                     self.settings = None;
                 }
@@ -667,6 +753,9 @@ impl Workspace {
                 .size(SidebarItemSize::Small)
                 .icon(lucide(LucideIcon::Folder).size(px(16.)).text_color(muted))
                 .selected(self.selected == Some(id))
+                .when(self.project_needs_input(id), |row| {
+                    row.trailing(lucide(LucideIcon::BellRing).size(px(14.)).text_color(theme.colors.warning))
+                })
                 .on_activate(cx.listener(move |this, _, _, cx| {
                     this.selected = Some(id);
                     cx.notify();
@@ -765,8 +854,10 @@ impl Workspace {
                             .child(Kbd::new("⌘K")),
                     ),
             );
-            let title = project.map(|p| p.name.clone());
-            body = self.render_empty(title, cx);
+            body = match self.selected.filter(|id| self.project(*id).is_some()) {
+                Some(id) => self.render_project(id, cx),
+                None => self.render_empty(None, cx),
+            };
         }
         div()
             .size_full()
@@ -871,7 +962,7 @@ impl Workspace {
     fn render_settings(&mut self, section: Section, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let theme = UiTheme::read(cx).clone();
         let c = &theme.colors;
-        let row = |title: &'static str, desc: &'static str, control: gpui_kit::AnyElement| {
+        let row = |title: SharedString, desc: SharedString, control: gpui_kit::AnyElement| {
             div()
                 .flex()
                 .items_center()
@@ -903,8 +994,8 @@ impl Workspace {
         let content = match section {
             Section::General => div()
                 .child(row(
-                    "Confirm before removing",
-                    "Ask for confirmation when removing a project from the sidebar.",
+                    "Confirm before removing".into(),
+                    "Ask for confirmation when removing a project from the sidebar.".into(),
                     Switch::new("confirm-remove")
                         .aria_label("Confirm before removing")
                         .checked(self.confirm_remove)
@@ -915,8 +1006,8 @@ impl Workspace {
                         .into_any_element(),
                 ))
                 .child(row(
-                    "Show project path",
-                    "Display the folder path next to the project name in the header.",
+                    "Show project path".into(),
+                    "Display the folder path next to the project name in the header.".into(),
                     Switch::new("show-paths")
                         .aria_label("Show project path")
                         .checked(self.show_paths)
@@ -927,8 +1018,8 @@ impl Workspace {
                         .into_any_element(),
                 ))
                 .child(row(
-                    "Sidebar width",
-                    "Drag the sidebar edge to resize it. Reset restores the default.",
+                    "Sidebar width".into(),
+                    "Drag the sidebar edge to resize it. Reset restores the default.".into(),
                     Button::new("reset-sidebar")
                         .variant(ButtonVariant::Outline)
                         .size(ButtonSize::Sm)
@@ -939,6 +1030,7 @@ impl Workspace {
                         }))
                         .into_any_element(),
                 )),
+            Section::Agents => self.render_agent_settings(&row, cx),
             Section::Appearance => {
                 let selected = match self.appearance {
                     Appearance::Dark => "dark",
@@ -947,8 +1039,8 @@ impl Workspace {
                 };
                 let weak = cx.entity().downgrade();
                 div().child(row(
-                    "Theme",
-                    "Follow the system or pick a fixed appearance.",
+                    "Theme".into(),
+                    "Follow the system or pick a fixed appearance.".into(),
                     Tabs::new("appearance")
                         .aria_label("Theme")
                         .selected(selected)
@@ -994,8 +1086,8 @@ impl Workspace {
             }
             Section::About => div()
                 .child(row(
-                    "AETHER Foyer",
-                    "A native, project-first workspace. Built with Rust and GPUI.",
+                    "AETHER Foyer".into(),
+                    "A native, project-first workspace. Built with Rust and GPUI.".into(),
                     div()
                         .text_size(theme.text(13.))
                         .text_color(c.muted_foreground)
@@ -1043,6 +1135,7 @@ fn focus_back(
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.persist_if_changed(cx);
+        self.ensure_polling(cx);
         let theme = UiTheme::read(cx).clone();
         let c = &theme.colors;
         let main = self.render_main(window, cx);
@@ -1383,6 +1476,106 @@ mod tests {
         assert_eq!(saved.appearance, "light");
         assert!(!saved.sidebar_open);
         assert!(!path.with_extension("tmp").exists());
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    static LAUNCHED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+    #[gpui_kit::test]
+    fn launches_track_hook_events_and_return_to_terminal(cx: &mut TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("foyer-agents-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let project = dir.join("proj");
+        std::fs::create_dir_all(&project).unwrap();
+        let config = Config {
+            projects: vec![("proj".into(), Some(project.clone())), ("bare".into(), None)],
+            selected: Some(0),
+            track_claude: true,
+            ..Config::default()
+        };
+        let (view, cx) = open(cx, config, Some(dir.join("config")));
+        view.update(cx, |t, _| {
+            t.agents.claude = Some("/fake/bin/claude".into());
+            t.agents.codex = None;
+            t.launcher = |cmd| {
+                LAUNCHED.lock().unwrap().push(cmd.to_string());
+                Ok("/dev/ttysTEST".into())
+            };
+            t.focuser = |tty| Ok(tty == "/dev/ttysTEST");
+        });
+        let id = view.read_with(cx, |t, _| t.projects[0].id);
+        let bare = view.read_with(cx, |t, _| t.projects[1].id);
+
+        // Availability rules: no folder or no executable means no launch.
+        assert!(view.read_with(cx, |t, _| t.launch_ok(AgentKind::Shell, true) && !t.launch_ok(AgentKind::Codex, true)));
+        assert!(!view.read_with(cx, |t, _| t.launch_ok(AgentKind::Shell, false)));
+        view.update(cx, |t, cx| t.launch_agent(AgentKind::Claude, bare, cx));
+        assert!(view.read_with(cx, |t, _| t.sessions.is_empty() && t.agent_notice.is_some()));
+
+        view.update(cx, |t, cx| t.launch_agent(AgentKind::Claude, id, cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let command = LAUNCHED.lock().unwrap().pop().expect("terminal launcher called");
+        assert!(command.starts_with(&format!("cd '{}' && env AETHER_FOYER_LAUNCH=", project.display())), "{command}");
+        assert!(command.contains("'/fake/bin/claude' --settings '"), "{command}");
+        assert!(!command.contains("dangerously") && !command.contains("permission"), "{command}");
+        let (launch_id, tty) = view.read_with(cx, |t, _| {
+            assert_eq!(t.sessions.len(), 1);
+            (t.sessions[0].session.launch.id.clone(), t.sessions[0].session.observed.tty.clone())
+        });
+        assert_eq!(tty.as_deref(), Some("/dev/ttysTEST"));
+        assert!(std::fs::read_to_string(dir.join("claude-hooks.json")).unwrap().contains("--hook"));
+
+        // A hook event written by `aether-foyer --hook` shows up through the poll, with no manual refresh.
+        let log = dir.join("sessions").join(format!("{launch_id}.log"));
+        let line = agent::event_line(
+            r#"{"hook_event_name":"PermissionRequest","session_id":"abcdef123456","tool_name":"Bash","model":"claude-x"}"#,
+            agent::now_ms(),
+        )
+        .unwrap();
+        use std::io::Write as _;
+        std::fs::OpenOptions::new().append(true).open(&log).unwrap().write_all(line.as_bytes()).unwrap();
+        cx.executor().advance_clock(Duration::from_millis(1600));
+        cx.run_until_parked();
+        view.read_with(cx, |t, _| {
+            let o = &t.sessions[0].session.observed;
+            assert_eq!(o.activity, agent::Activity::NeedsInput);
+            assert_eq!(o.model.as_deref(), Some("claude-x"));
+            assert!(t.project_needs_input(id) && !t.project_needs_input(bare));
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        // Return to the terminal: a live tab clears the notice, a closed tab reports it.
+        view.update(cx, |t, cx| t.open_session_terminal(&launch_id, cx));
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |t, _| t.agent_notice.is_none()));
+        view.update(cx, |t, _| t.sessions[0].session.observed.tty = Some("/dev/ttysGONE".into()));
+        view.update(cx, |t, cx| t.open_session_terminal(&launch_id, cx));
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |t, _| t.agent_notice.as_ref().is_some_and(|n| n.contains("closed"))));
+
+        // Untracked launches are listed honestly and never get hooks; failures leave no session.
+        view.update(cx, |t, cx| {
+            t.track_claude = false;
+            t.launch_agent(AgentKind::Shell, id, cx)
+        });
+        cx.run_until_parked();
+        assert_eq!(LAUNCHED.lock().unwrap().pop().unwrap(), format!("cd '{}'", project.display()));
+        view.update(cx, |t, cx| {
+            t.launcher = |_| Err("denied".into());
+            t.launch_agent(AgentKind::Claude, id, cx)
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |t, _| {
+            assert_eq!(t.sessions.len(), 2, "failed launch is removed");
+            assert!(t.agent_notice.as_ref().is_some_and(|n| n.contains("denied")));
+            let shell = t.sessions.iter().find(|s| s.session.launch.kind == AgentKind::Shell).unwrap();
+            assert!(!shell.session.launch.tracked);
+        });
+
+        // Forget removes the log; the project menu offers launch actions.
+        view.update(cx, |t, cx| t.forget_session(&launch_id, cx));
+        assert!(!log.exists());
         std::fs::remove_dir_all(dir).ok();
     }
 }

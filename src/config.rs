@@ -15,6 +15,8 @@ pub struct Config {
     pub appearance: String,
     pub confirm_remove: bool,
     pub show_paths: bool,
+    /// Opt-in: launch Claude Code with Foyer's lifecycle hooks.
+    pub track_claude: bool,
     pub sidebar_open: bool,
     pub sidebar_width: f32,
     /// x, y, width, height in logical pixels.
@@ -29,6 +31,7 @@ impl Default for Config {
             appearance: "dark".into(),
             confirm_remove: true,
             show_paths: true,
+            track_claude: false,
             sidebar_open: true,
             sidebar_width: 264.,
             window: None,
@@ -94,6 +97,7 @@ impl Config {
                 }
                 "confirm_remove" => config.confirm_remove = flag(),
                 "show_paths" => config.show_paths = flag(),
+                "track_claude" => config.track_claude = flag(),
                 "sidebar_open" => config.sidebar_open = flag(),
                 "sidebar_width" => {
                     if let Ok(w) = value.parse::<f32>() {
@@ -130,10 +134,11 @@ impl Config {
     pub fn serialize(&self) -> String {
         let b = |v: bool| if v { 1 } else { 0 };
         let mut out = format!(
-            "appearance={}\nconfirm_remove={}\nshow_paths={}\nsidebar_open={}\nsidebar_width={}\n",
+            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nsidebar_open={}\nsidebar_width={}\n",
             self.appearance,
             b(self.confirm_remove),
             b(self.show_paths),
+            b(self.track_claude),
             b(self.sidebar_open),
             self.sidebar_width,
         );
@@ -176,6 +181,7 @@ mod tests {
             appearance: "light".into(),
             confirm_remove: false,
             show_paths: false,
+            track_claude: true,
             sidebar_open: false,
             sidebar_width: 301.5,
             window: Some([10., 20., 900., 600.]),

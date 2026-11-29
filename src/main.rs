@@ -1,3 +1,4 @@
+mod agent;
 mod config;
 #[allow(unused_imports, dead_code)]
 mod ui;
@@ -18,6 +19,11 @@ use workspace::Workspace;
 pub static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 fn main() {
+    // `--hook`: Claude Code lifecycle hook recorder; must stay silent and never open a window.
+    if std::env::args().nth(1).as_deref() == Some("--hook") {
+        agent::run_hook();
+        return;
+    }
     START.get_or_init(std::time::Instant::now);
     // Demo runs never read or write the user's configuration.
     let path = if std::env::var_os("AETHER_DEMO").is_some() {
