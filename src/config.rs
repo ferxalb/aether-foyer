@@ -1,0 +1,198 @@
+//! Small plain-text configuration file, written atomically (temp file + rename).
+//!
+//! Lines are `key=value`; each project is `project=<name>\t<path>`. Unknown or
+//! malformed lines are ignored so older and newer builds can share a file.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    pub projects: Vec<(String, Option<PathBuf>)>,
+    pub selected: Option<usize>,
+    pub appearance: String,
+    pub confirm_remove: bool,
+    pub show_paths: bool,
+    pub sidebar_open: bool,
+    pub sidebar_width: f32,
+    /// x, y, width, height in logical pixels.
+    pub window: Option<[f32; 4]>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            projects: Vec::new(),
+            selected: None,
+            appearance: "dark".into(),
+            confirm_remove: true,
+            show_paths: true,
+            sidebar_open: true,
+            sidebar_width: 264.,
+            window: None,
+        }
+    }
+}
+
+fn escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
+}
+
+fn unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some(other) => out.push(other),
+            None => {}
+        }
+    }
+    out
+}
+
+impl Config {
+    /// `$AETHER_CONFIG_DIR`, else the platform's per-user configuration directory.
+    pub fn default_path() -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("AETHER_CONFIG_DIR") {
+            return Some(PathBuf::from(dir).join("config"));
+        }
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let base = if cfg!(target_os = "macos") {
+            home?.join("Library/Application Support")
+        } else if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+            PathBuf::from(xdg)
+        } else if cfg!(windows) {
+            PathBuf::from(std::env::var_os("APPDATA")?)
+        } else {
+            home?.join(".config")
+        };
+        Some(base.join("Aether").join("config"))
+    }
+
+    pub fn load(path: &Path) -> Self {
+        fs::read_to_string(path)
+            .map(|text| Self::parse(&text))
+            .unwrap_or_default()
+    }
+
+    pub fn parse(text: &str) -> Self {
+        let mut config = Self::default();
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else { continue };
+            let flag = || value == "1";
+            match key {
+                "appearance" if matches!(value, "dark" | "light" | "system") => {
+                    config.appearance = value.into()
+                }
+                "confirm_remove" => config.confirm_remove = flag(),
+                "show_paths" => config.show_paths = flag(),
+                "sidebar_open" => config.sidebar_open = flag(),
+                "sidebar_width" => {
+                    if let Ok(w) = value.parse::<f32>() {
+                        if w.is_finite() {
+                            config.sidebar_width = w.clamp(200., 420.);
+                        }
+                    }
+                }
+                "selected" => config.selected = value.parse().ok(),
+                "window" => {
+                    let parts: Vec<f32> =
+                        value.split(',').filter_map(|p| p.parse().ok()).collect();
+                    if parts.len() == 4 && parts.iter().all(|p| p.is_finite()) {
+                        config.window = Some([parts[0], parts[1], parts[2], parts[3]]);
+                    }
+                }
+                "project" => {
+                    let (name, path) = value.split_once('\t').unwrap_or((value, ""));
+                    let name = unescape(name);
+                    if !name.is_empty() {
+                        let path = (!path.is_empty()).then(|| PathBuf::from(unescape(path)));
+                        config.projects.push((name, path));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if config.selected.is_some_and(|i| i >= config.projects.len()) {
+            config.selected = None;
+        }
+        config
+    }
+
+    pub fn serialize(&self) -> String {
+        let b = |v: bool| if v { 1 } else { 0 };
+        let mut out = format!(
+            "appearance={}\nconfirm_remove={}\nshow_paths={}\nsidebar_open={}\nsidebar_width={}\n",
+            self.appearance,
+            b(self.confirm_remove),
+            b(self.show_paths),
+            b(self.sidebar_open),
+            self.sidebar_width,
+        );
+        if let Some(i) = self.selected {
+            out.push_str(&format!("selected={i}\n"));
+        }
+        if let Some([x, y, w, h]) = self.window {
+            out.push_str(&format!("window={x},{y},{w},{h}\n"));
+        }
+        for (name, path) in &self.projects {
+            let path = path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+            out.push_str(&format!("project={}\t{}\n", escape(name), escape(&path)));
+        }
+        out
+    }
+
+    /// Writes to a sibling temp file, then renames it over the target.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("tmp");
+        fs::write(&tmp, self.serialize())?;
+        fs::rename(&tmp, path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_and_survives_garbage() {
+        let config = Config {
+            projects: vec![
+                ("a\tb\\c".into(), Some("/tmp/x y".into())),
+                ("virtual".into(), None),
+            ],
+            selected: Some(1),
+            appearance: "light".into(),
+            confirm_remove: false,
+            show_paths: false,
+            sidebar_open: false,
+            sidebar_width: 301.5,
+            window: Some([10., 20., 900., 600.]),
+        };
+        assert_eq!(Config::parse(&config.serialize()), config);
+        let junk = Config::parse("nonsense\nselected=9\nsidebar_width=NaN\nwindow=1,2\n\u{0}=");
+        assert_eq!(junk, Config::default());
+    }
+
+    #[test]
+    fn save_is_atomic_and_leaves_no_temp_file() {
+        let dir = std::env::temp_dir().join(format!("aether-cfg-{}", std::process::id()));
+        let path = dir.join("nested").join("config");
+        let config = Config { selected: None, ..Config::default() };
+        config.save(&path).unwrap();
+        assert_eq!(Config::load(&path), config);
+        assert!(!path.with_extension("tmp").exists());
+        fs::remove_dir_all(dir).ok();
+    }
+}

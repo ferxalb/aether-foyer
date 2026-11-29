@@ -1,0 +1,20 @@
+# Known issues
+
+## 15 gpuicn component tests fail under `cargo test --release`
+
+They pass under `cargo test` (debug). The failing tests are generated component tests
+in `src/ui` (dialog, menu, popover, resizable, sidebar, tooltip) that query element
+bounds with `debug_bounds` or depend on drawn rows.
+
+Suspected cause (not yet verified against the pinned GPUI source): `gpui-pre 0.3.12`
+documents `debug_bounds` as returning `None` in builds without `debug_assertions`,
+and gpui, gpui-base and gpui-component gate selector recording on
+`debug_assertions` or their `inspector` feature. Release builds have both off, so
+the assertions see no bounds. This looks like a test-instrumentation limitation,
+not an application defect.
+
+Tried without success: enabling the `inspector` feature for dev builds, and
+`debug-assertions = true` under `[profile.bench]`. Both were removed. Which
+profile `cargo test --release` actually uses was not confirmed.
+
+Run tests with `cargo test`.

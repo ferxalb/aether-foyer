@@ -1,0 +1,20 @@
+[package]
+name = "aether-terminal"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+web-time = "1.1"
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit"] }
+gpui-icons = "=0.7.0"
+gpui-kit = { version = "=0.10.0", default-features = false, features = ["component"] }
+
+[dev-dependencies]
+gpui-kit = { version = "=0.10.0", default-features = false, features = ["component", "test-support"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "abort"
