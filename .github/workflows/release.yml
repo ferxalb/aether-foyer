@@ -53,6 +53,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       SIGNING_KEY: ${{ secrets.FOYER_RELEASE_SIGNING_KEY }}
+      SIGNING_KEY_PASSPHRASE: ${{ secrets.FOYER_RELEASE_SIGNING_KEY_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,8 +72,13 @@ jobs:
           umask 077
           key="$RUNNER_TEMP/release-signing-key"
           printf '%s\n' "$SIGNING_KEY" > "$key"
+          # An encrypted key cannot be used non-interactively: decrypt this temporary copy only.
+          if [ -n "$SIGNING_KEY_PASSPHRASE" ]; then
+            ssh-keygen -p -q -P "$SIGNING_KEY_PASSPHRASE" -N "" -f "$key" </dev/null \
+              || { rm -f "$key"; echo "Could not decrypt FOYER_RELEASE_SIGNING_KEY with FOYER_RELEASE_SIGNING_KEY_PASSPHRASE." >&2; exit 1; }
+          fi
           status=0
-          sh scripts/release/sign.sh "$RELEASE_TAG" --key "$key" --directory dist || status=$?
+          sh scripts/release/sign.sh "$RELEASE_TAG" --key "$key" --directory dist </dev/null || status=$?
           rm -f "$key"
           exit $status
       - name: Publish release with archive, manifest and signature

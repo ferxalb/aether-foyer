@@ -60,6 +60,12 @@ The workflow signs with the existing release key stored as a secret of the `rele
 gh secret set FOYER_RELEASE_SIGNING_KEY --env release --repo ferxalb/aether-foyer < /path/to/existing-signing-key
 ```
 
+If the key is protected by a passphrase, also store the passphrase; the workflow decrypts a temporary copy on the runner and deletes it:
+
+```sh
+gh secret set FOYER_RELEASE_SIGNING_KEY_PASSPHRASE --env release --repo ferxalb/aether-foyer
+```
+
 The signing step refuses any key that does not match the pinned one. Trade-off: the key is now held by GitHub Actions, so anyone who can push tags or change workflows on this repository can publish a release the installer will trust. Consider protecting `main` and restricting who can create `v*` tags in the repository settings. Rotating the key means changing the pin in `install.sh` and releasing a new installer.
 
 Signed releases are authenticated by the SSH signature and archive SHA-256; the signature proves the bytes came from this repository's workflow, not that the build is reproducible. Releases are not Apple Developer ID signed or notarized.
