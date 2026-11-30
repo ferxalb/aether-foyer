@@ -153,7 +153,10 @@ impl Workspace {
             return self.render_settings(section, cx);
         }
         match self.selected.filter(|id| self.project(*id).is_some()) {
-            Some(id) => self.render_project(id, window, cx),
+            Some(id) => {
+                enter_motion::forget("empty");
+                self.render_project(id, window, cx)
+            }
             None => self.render_empty(None, cx),
         }
     }
@@ -203,7 +206,7 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_center()
-            .child(enter_motion::enter_up(block, "empty-enter", 0))
+            .child(enter_motion::enter_up(block, ("empty", 0), 0))
             .into_any_element()
     }
 
