@@ -355,6 +355,8 @@ mod terminals;
 mod usage_demo;
 #[path = "usage_cards.rs"]
 mod usage_cards;
+#[path = "usage_guidance.rs"]
+mod usage_guidance;
 #[path = "usage_launch.rs"]
 mod usage_launch;
 #[path = "usage_settings.rs"]

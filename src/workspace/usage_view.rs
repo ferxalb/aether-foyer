@@ -320,22 +320,7 @@ impl Workspace {
         section.child(self.claude_sessions(theme, now, cx))
     }
 
-    fn claude_empty(&self, theme: &UiTheme, cx: &mut Context<Self>) -> gpui_kit::Div {
-        if self.usage.claude {
-            note_card(
-                "No limits reported yet. Claude Code reports them after its first reply in a session started from Foyer. Only subscription plans report limits, and a status line of your own (user, project or organization) is kept, so nothing is collected from sessions that use one.",
-                theme,
-            )
-        } else {
-            self.setting_hint(
-                "Not collecting. Turn on “Claude Code usage” in Settings › Agents; it applies to new Claude Code sessions.",
-                theme,
-                cx,
-            )
-        }
-    }
-
-    fn setting_hint(
+    pub(super) fn setting_hint(
         &self,
         text: &'static str,
         theme: &UiTheme,
