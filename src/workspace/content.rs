@@ -51,7 +51,7 @@ impl Workspace {
             let toggle = self.icon_button(
                 "sidebar-open",
                 HugeIcon::PanelLeft,
-                "Show sidebar (⌘B)",
+                super::hints::SHOW_SIDEBAR_TIP,
                 |this, _, cx| this.toggle_sidebar(cx),
                 window,
                 cx,
@@ -140,7 +140,7 @@ impl Workspace {
                     .gap(px(8.))
                     .text_color(theme.colors.muted_foreground)
                     .child("Search commands")
-                    .child(Kbd::new("⌘K")),
+                    .child(Kbd::new(super::hints::PALETTE)),
             )
     }
 
@@ -198,9 +198,9 @@ impl Workspace {
             .child(self.empty_icon(icon, theme))
             .child(self.empty_copy(title, subtitle, theme))
             .child(self.empty_actions(cx))
-            .child(self.empty_hint("Command palette", "⌘K", theme))
-            .child(self.empty_hint("New project", "⌘N", theme))
-            .child(self.empty_hint("Toggle sidebar", "⌘B", theme));
+            .child(self.empty_hint("Command palette", super::hints::PALETTE, theme))
+            .child(self.empty_hint("New project", super::hints::NEW_PROJECT, theme))
+            .child(self.empty_hint("Toggle sidebar", super::hints::SIDEBAR, theme));
         div()
             .flex_1()
             .flex()

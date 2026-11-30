@@ -198,11 +198,11 @@ fn setting_row(
 fn shortcuts_settings(theme: &UiTheme) -> gpui_kit::Div {
     let mut list = div();
     for (label, keys) in [
-        ("Command palette", "⌘K"),
-        ("New project", "⌘N"),
-        ("Open folder", "⌘O"),
-        ("Toggle sidebar", "⌘B"),
-        ("Search projects", "⌘F"),
+        ("Command palette", super::hints::PALETTE),
+        ("New project", super::hints::NEW_PROJECT),
+        ("Open folder", super::hints::OPEN_FOLDER),
+        ("Toggle sidebar", super::hints::SIDEBAR),
+        ("Search projects", super::hints::SEARCH_PROJECTS),
         (
             "New shell session",
             if cfg!(target_os = "macos") {
@@ -259,7 +259,7 @@ fn shortcuts_settings(theme: &UiTheme) -> gpui_kit::Div {
                 "Ctrl+Shift+C / V"
             },
         ),
-        ("Settings", "⌘,"),
+        ("Settings", super::hints::SETTINGS),
         ("Leave settings", "Esc"),
     ] {
         list = list.child(shortcut_row(label, keys, theme));

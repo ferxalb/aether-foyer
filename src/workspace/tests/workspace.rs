@@ -16,7 +16,7 @@ fn shortcuts_drive_palette_settings_sidebar_and_search(cx: &mut TestAppContext) 
             )
         })
     };
-    cx.simulate_keystrokes("cmd-k");
+    cx.simulate_keystrokes(concat!(m!(), "k"));
     assert_eq!(
         state(cx),
         (true, false, true, false),
@@ -24,19 +24,19 @@ fn shortcuts_drive_palette_settings_sidebar_and_search(cx: &mut TestAppContext) 
     );
     cx.simulate_keystrokes("escape");
     assert!(!state(cx).0, "escape closes the palette");
-    cx.simulate_keystrokes("cmd-,");
+    cx.simulate_keystrokes(concat!(m!(), ","));
     assert!(state(cx).1, "cmd-, opens settings");
     cx.simulate_keystrokes("escape");
     assert!(!state(cx).1, "escape leaves settings");
-    cx.simulate_keystrokes("cmd-b");
+    cx.simulate_keystrokes(concat!(m!(), "b"));
     assert!(!state(cx).2, "cmd-b collapses the sidebar");
-    cx.simulate_keystrokes("cmd-b");
+    cx.simulate_keystrokes(concat!(m!(), "b"));
     assert!(state(cx).2);
-    cx.simulate_keystrokes("cmd-n");
+    cx.simulate_keystrokes(concat!(m!(), "n"));
     assert!(state(cx).3, "cmd-n opens the dialog");
     cx.simulate_keystrokes("escape");
     assert!(!state(cx).3, "escape closes the dialog");
-    cx.simulate_keystrokes("cmd-f");
+    cx.simulate_keystrokes(concat!(m!(), "f"));
     let focused = view.read_with(cx, |t, cx| t.search.read(cx).focus_handle(cx));
     cx.update(|window, _| assert!(focused.is_focused(window), "cmd-f focuses search"));
 }
@@ -44,7 +44,7 @@ fn shortcuts_drive_palette_settings_sidebar_and_search(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn dialog_creates_renames_and_removes_with_the_keyboard(cx: &mut TestAppContext) {
     let (view, cx) = open(cx, Config::default(), None);
-    cx.simulate_keystrokes("cmd-n");
+    cx.simulate_keystrokes(concat!(m!(), "n"));
     cx.simulate_input("Demo");
     cx.simulate_keystrokes("enter");
     let names = |cx: &mut VisualTestContext| {
@@ -58,12 +58,12 @@ fn dialog_creates_renames_and_removes_with_the_keyboard(cx: &mut TestAppContext)
     assert_eq!(names(cx), ["Demo"]);
     assert!(!view.read_with(cx, |t, _| t.modal_handle.is_open()));
     // Focus returns to the workspace so shortcuts keep working.
-    cx.simulate_keystrokes("cmd-k");
+    cx.simulate_keystrokes(concat!(m!(), "k"));
     assert!(view.read_with(cx, |t, _| t.palette_handle.is_open()));
     cx.simulate_keystrokes("escape");
     // Palette search field is focused: type to filter, Enter opens the match.
     view.update(cx, |t, _| t.selected = None);
-    cx.simulate_keystrokes("cmd-k");
+    cx.simulate_keystrokes(concat!(m!(), "k"));
     cx.simulate_input("dem");
     cx.simulate_keystrokes("enter");
     assert!(view.read_with(cx, |t, _| t.selected.is_some()
@@ -71,7 +71,7 @@ fn dialog_creates_renames_and_removes_with_the_keyboard(cx: &mut TestAppContext)
 
     let id = view.read_with(cx, |t, _| t.projects[0].id);
     cx.update(|window, cx| view.update(cx, |t, cx| t.open_modal(Modal::Rename(id), window, cx)));
-    cx.simulate_keystrokes("cmd-a");
+    cx.simulate_keystrokes(concat!(m!(), "a"));
     cx.simulate_input("Renamed");
     cx.simulate_keystrokes("enter");
     assert_eq!(names(cx), ["Renamed"]);
@@ -156,7 +156,7 @@ fn state_persists_and_restores(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("foyer-ws-{}", std::process::id()));
     let path = dir.join("config");
     let (view, cx) = open(cx, seeded(), Some(path.clone()));
-    cx.simulate_keystrokes("cmd-b");
+    cx.simulate_keystrokes(concat!(m!(), "b"));
     cx.update(|window, cx| {
         view.update(cx, |t, cx| {
             t.add_project("delta".into(), Some("/tmp/delta".into()), cx);

@@ -122,7 +122,7 @@ fn keyboard_reaches_the_focused_terminal_including_control_keys(cx: &mut TestApp
         core.text().matches("back-42").count() >= 2
     });
     // App shortcuts still work while the terminal has focus, and never reach the process.
-    cx.simulate_keystrokes("cmd-k");
+    cx.simulate_keystrokes(concat!(m!(), "k"));
     assert!(view.read_with(cx, |t, _| t.palette_handle.is_open()));
     assert!(!core.text().contains('\u{b}'));
     cx.simulate_keystrokes("escape");

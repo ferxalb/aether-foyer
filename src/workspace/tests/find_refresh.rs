@@ -7,7 +7,7 @@ fn output_refreshes_find_once_after_a_burst_and_leaves_no_idle_timer(cx: &mut Te
     let (view, cx, _, dir) = split_setup(cx, "find-refresh");
     let core = core_of(&view, cx, 0);
     let term = view.read_with(cx, |t, _| t.terminals[0].view.clone());
-    cx.simulate_keystrokes("cmd-f");
+    cx.simulate_keystrokes(concat!(m!(), "f"));
     draw(cx);
     draw(cx);
     cx.simulate_input("refreshhit");

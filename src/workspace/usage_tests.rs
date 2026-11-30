@@ -28,7 +28,7 @@ fn usage_opens_from_the_sidebar_and_palette_and_closes_with_escape_or_button(
     assert!(cx.debug_bounds("usage-refresh").is_some() && cx.debug_bounds("usage-close").is_some());
     cx.simulate_keystrokes("escape");
     assert!(!usage_open(&view, cx), "escape leaves Usage");
-    cx.simulate_keystrokes("cmd-shift-u");
+    cx.simulate_keystrokes(concat!(m!(), "shift-u"));
     assert!(usage_open(&view, cx), "the shortcut opens Usage");
     click(cx, "usage-close");
     assert!(!usage_open(&view, cx), "the close button leaves Usage");

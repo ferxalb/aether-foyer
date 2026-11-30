@@ -19,7 +19,7 @@ impl Workspace {
         let toggle = self.icon_button(
             "sidebar-toggle",
             HugeIcon::PanelLeft,
-            "Toggle sidebar (⌘B)",
+            super::hints::TOGGLE_SIDEBAR_TIP,
             |this, _, cx| this.toggle_sidebar(cx),
             window,
             cx,
@@ -111,7 +111,7 @@ impl Workspace {
         let new_button = self.icon_button(
             "new-project",
             HugeIcon::Plus,
-            "New project (⌘N)",
+            super::hints::NEW_PROJECT_TIP,
             |this, window, cx| this.open_modal(Modal::Create, window, cx),
             window,
             cx,
@@ -186,13 +186,13 @@ impl Workspace {
                     .size(SidebarItemSize::Default)
                     .icon(hugeicon(HugeIcon::ChartBar).size(px(16.)).text_color(muted))
                     .selected(self.usage.open)
-                    .trailing(Kbd::new("⌘⇧U"))
+                    .trailing(Kbd::new(super::hints::USAGE))
                     .on_activate(cx.listener(|this, _, window, cx| this.open_usage(window, cx)))),
             ).child(
                 SidebarItem::new("open-settings", "Settings")
                     .size(SidebarItemSize::Default)
                     .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))
-                    .trailing(Kbd::new("⌘,"))
+                    .trailing(Kbd::new(super::hints::SETTINGS))
                     .on_activate(cx.listener(|this, _, _, cx| {
                         this.settings = Some(Section::General);
                         cx.notify();

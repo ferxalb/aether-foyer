@@ -1,0 +1,40 @@
+name: Linux CI
+
+# Builds and tests on Linux. It never packages, signs or publishes anything.
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install GPUI system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libxcb1-dev libxcb-xkb-dev libx11-xcb-dev \
+            libfontconfig1-dev libvulkan-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test application
+        run: cargo test --locked
+      - name: Build release
+        run: cargo build --release --locked
+      - name: Check executable version
+        run: |
+          version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
+          test "$(target/release/aether-foyer --version)" = "aether-foyer $version"
