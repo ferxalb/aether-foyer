@@ -2,7 +2,7 @@ use super::super::test_support::*;
 use super::super::*;
 use gpui_kit::TestAppContext;
 use gpui_kit::VisualTestContext;
-use gpui_kit::{MouseButton, point};
+use gpui_kit::point;
 
 #[gpui_kit::test]
 fn tabs_rename_reorder_and_custom_commands(cx: &mut TestAppContext) {
