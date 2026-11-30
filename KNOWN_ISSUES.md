@@ -1,9 +1,9 @@
 # Known issues
 
-Current scope: the first public release, **v0.0.1**.
+Current scope: **v0.0.2**, including universal macOS binary distribution.
 
 - The app has been tested on macOS; full Linux and Windows support remains unverified.
-- Verified installation requires a trusted release public key and a signed, published release, which are not yet provisioned.
+- Universal binary distribution starts at v0.0.2; the earlier ARM64-only v0.0.1 draft is not compatible with the new binary installer. Intel GUI behavior and the macOS 12 deployment target still require manual testing on the corresponding hardware/OS.
 - macOS archives are not Apple Developer ID signed or notarized.
 - Terminal processes and split layouts are not restored after quitting.
 

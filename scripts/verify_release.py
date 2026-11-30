@@ -12,6 +12,9 @@ def main():
     tag = sys.argv[1]
     key = source.public_key(os.environ.get("FOYER_RELEASE_PUBLIC_KEY", ""))
     repository = Path(__file__).resolve().parents[1]
+    installer = (repository / "scripts/install.sh").read_text()
+    if "key='" + key + "'" not in installer:
+        raise ValueError("Binary installer public key differs from the pinned release signer")
     with tempfile.TemporaryDirectory(prefix="foyer-release-") as temp:
         commit = source.fetch(Path(temp) / "source", tag, key, repository.as_uri())
     head = source.git(["rev-parse", "HEAD"], repository)

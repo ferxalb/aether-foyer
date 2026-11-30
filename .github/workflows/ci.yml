@@ -1,53 +1,108 @@
-name: CI
+name: macOS universal CI
 
-# Manual only for now. To enable automatic runs later, add to `on:`:
-#   push: { branches: [main] }
-#   pull_request:
 on:
   workflow_dispatch:
+  workflow_call:
     inputs:
-      release:
-        description: "Also build the release binary (slow: full GPUI rebuild)"
-        type: boolean
-        default: false
+      ref:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
 
 env:
-  CARGO_TERM_COLOR: always
+  MACOSX_DEPLOYMENT_TARGET: "12.0"
+  RELEASE_TAG: ${{ inputs.tag }}
 
 jobs:
-  build-test:
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+  native:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+            arch: arm64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Rust (stable)
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-
-      - name: Linux system libraries
-        if: runner.os == 'Linux'
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read package version for build checks
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config cmake clang \
-            libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
-            libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libfontconfig-dev \
-            libfreetype-dev libasound2-dev libvulkan-dev libssl-dev libdbus-1-dev
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [ -n "$RELEASE_TAG" ]; then test "$RELEASE_TAG" = "v$version"; fi
+          echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Test application natively
+        run: cargo test --locked --target '${{ matrix.target }}'
+      - name: Build native release
+        run: cargo build --release --locked --target '${{ matrix.target }}'
+      - name: Check native executable version and architecture
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          binary="target/$TARGET/release/aether-foyer"
+          test "$("$binary" --version)" = "aether-foyer ${RELEASE_TAG#v}"
+          test "$(lipo -archs "$binary")" = "$ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slice-${{ matrix.arch }}
+          path: target/${{ matrix.target }}/release/aether-foyer
+          if-no-files-found: error
 
-      - name: Build (debug)
-        run: cargo build --locked
-
-      # Debug only: `cargo test --release` fails 15 generated ui tests by design (see KNOWN_ISSUES.md).
-      - name: Test (debug)
-        run: cargo test --locked
-
-      - name: Build (release)
-        if: ${{ inputs.release }}
-        run: cargo build --release --locked
+  package:
+    needs: native
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read package version for build checks
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [ -n "$RELEASE_TAG" ]; then test "$RELEASE_TAG" = "v$version"; fi
+          echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test source installer and binary distribution
+        run: python3 -m unittest discover -s scripts/installer -p 'test_*.py'
+      - uses: actions/download-artifact@v4
+        with:
+          name: slice-arm64
+          path: target/aarch64-apple-darwin/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: slice-x86_64
+          path: target/x86_64-apple-darwin/release
+      - name: Package universal app (no Python or Rust shipped)
+        run: |
+          chmod +x target/*-apple-darwin/release/aether-foyer
+          python3 scripts/package_release.py "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: dist/*
+          if-no-files-found: error

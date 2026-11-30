@@ -2,6 +2,15 @@
 
 Notable changes to AETHER Foyer are recorded here, grouped by release.
 
+## [0.0.2] - 2026-11-29
+
+### Changed
+
+- macOS distribution is a single universal app with native Apple silicon and Intel slices, built and tested on their respective GitHub runners.
+- End-user installation, updates and rollback download precompiled binaries using macOS tools, with an embedded release key and SSH-signed checksum manifest. No Python, Rust, Git or Xcode is required by users.
+- Universal archives contain only the app, with ad-hoc bundle signing and checks for external runtime libraries. Developer ID signing and notarization remain unavailable.
+- Source builds remain an optional contributor workflow. Compilation is performed in GitHub Actions, not on the maintainer workstation.
+
 ## [0.0.1] - 2026-11-29
 
 First public release.

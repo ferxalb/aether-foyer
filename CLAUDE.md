@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-"AETHER Foyer" (crate `aether-foyer`): a native, project-first desktop shell in pure Rust on GPUI + gpuicn components. The first public version is v0.0.1; earlier version numbers were development milestones, not public releases. It includes an integrated terminal: real PTYs (`portable-pty`) feeding the `alacritty_terminal` VT engine, drawn with GPUI. Deliberately out of scope for now: a custom VT parser, agent SDK integration, command blocks, databases, daemons, web runtime, custom renderer. Keep it that way unless asked.
+"AETHER Foyer" (crate `aether-foyer`): a native, project-first desktop shell in pure Rust on GPUI + gpuicn components. The current version is v0.0.2, with universal macOS binary distribution; v0.0.1 was the initial release draft. It includes an integrated terminal: real PTYs (`portable-pty`) feeding the `alacritty_terminal` VT engine, drawn with GPUI. Deliberately out of scope for now: a custom VT parser, agent SDK integration, command blocks, databases, daemons, web runtime, custom renderer. Keep it that way unless asked.
 
 ## Commands
 
@@ -77,9 +77,14 @@ Every feature, integration and fix is built as small modules, components and sec
 - `alacritty_terminal`/`portable-pty` have no GPUI dependency and resolve beside the pinned `gpui-pre 0.3.12`. Do **not** add `gpui-terminal` (it depends on crates.io `gpui`, a second runtime).
 - The macOS menu bar only exists if the app calls `cx.set_menus` (`install_menus` in `workspace.rs`); without it ⌘Q and the Edit menu don't work. Keep `Quit` wired there.
 
+## Build execution
+
+- Do not run local builds or tests that compile code on the maintainer's machine. Use GitHub Actions for Rust builds/tests and the macOS packaging/installer integration tests. Local syntax checks and static inspection are permitted.
+
 ## Release integrity (mandatory)
 
-- Keep release authentication in `scripts/installer/source.py`, atomic activation and receipts in `scripts/installer/storage.py`, and CLI orchestration in `scripts/install.py`. Preserve the fail-closed SSH signer pin, stable tag/package version match and `Cargo.lock` requirement before invoking Cargo.
+- End-user macOS distribution uses `scripts/install.sh` and the universal app from `scripts/package_release.py`. Preserve artifact SSH verification with the embedded key before extraction, version checks, complete staged activation and retained rollback builds. `scripts/sign_artifacts.py` is maintainer-only and never uploads or publishes.
+- The optional developer source path retains authentication in `scripts/installer/source.py`, atomic activation and receipts in `scripts/installer/storage.py`, and orchestration in `scripts/install.py`. Preserve its fail-closed SSH signer pin, stable tag/package version match and `Cargo.lock` requirement before invoking Cargo.
 - Never bypass release verification, silently rotate the trusted key, downgrade through update, overwrite an unmanaged installation, stop user sessions, or remove rollback builds as part of installation.
-- Before changing distribution behavior, run the installer tests with real temporary SSH-signed tags and Cargo builds, including invalid signatures, failed builds, interrupted activation, concurrent installs and rollback integrity. These tests must not use the production signing key or real installation directory.
+- Before releasing distribution changes, run installer tests in GitHub Actions with temporary SSH-signed tags, Cargo fixtures and signed universal archives, including invalid signatures, failed builds/activation, concurrent installs and rollback integrity. Never use the production signing key or real installation directory for tests.
 - Release CI verifies an existing signed tag and prepares a draft. Private release keys stay outside the repository and CI. Do not publish, move tags or replace release assets without explicit authorization.
