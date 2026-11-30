@@ -10,7 +10,7 @@
 //! is the output path, `writer` the input path, `search` Find, `commands` what to run.
 
 use std::{
-    io::{Read, Write},
+    io::Read,
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard,
@@ -130,7 +130,11 @@ impl Core {
     /// Queues input for the child without ever blocking. `false` means the bytes were dropped
     /// because the child is not reading and the bounded queue is full (see `writer`).
     pub fn write(&self, bytes: &[u8]) -> bool {
-        self.writer.send(bytes)
+        let ok = self.writer.send(bytes);
+        if !ok {
+            eprintln!("foyer: dropped {} input bytes: the program is not reading its input", bytes.len());
+        }
+        ok
     }
 
     /// Input accepted but not yet delivered to the child.

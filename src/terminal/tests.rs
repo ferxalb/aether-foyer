@@ -180,3 +180,33 @@ fn the_exec_wrapper_passes_arguments_with_spaces_through() {
     wait_until("exit", || core.exit().is_some());
     wait_until("echo", || core.text().contains("a b $HOME"));
 }
+
+#[test]
+fn a_stalled_child_never_blocks_input_and_queued_bytes_stay_bounded() {
+    let (core, _rx) = Core::spawn(&spec("/bin/sleep", &["5"])).unwrap();
+    let t = Instant::now();
+    assert!(core.write(&vec![b'a'; 4 << 20]));
+    assert!(core.write(&vec![b'b'; 4 << 20]));
+    // Over the cap: refused as a whole, reported, and not queued.
+    assert!(!core.write(&vec![b'c'; 4 << 20]));
+    assert!(t.elapsed() < Duration::from_secs(2), "write blocked: {:?}", t.elapsed());
+    assert!(core.pending_input() <= 8 << 20);
+    core.kill();
+}
+
+#[test]
+fn bell_floods_are_coalesced_until_the_view_paints() {
+    let (core, rx) = Core::spawn(&spec(
+        "/bin/sh",
+        &["-c", "i=0; while [ $i -lt 500 ]; do printf '\\a'; i=$((i+1)); done"],
+    ))
+    .unwrap();
+    wait_until("exit", || core.exit().is_some());
+    wait_until("output", || core.with_term(|t| t.history_size()) == 0);
+    std::thread::sleep(Duration::from_millis(100));
+    let mut bells = 0;
+    while let Ok(m) = rx.try_recv() {
+        bells += matches!(m, Msg::Bell) as usize;
+    }
+    assert_eq!(bells, 1);
+}

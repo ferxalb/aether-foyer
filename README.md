@@ -77,7 +77,7 @@ Measured on a desktop-class machine running macOS, release profile (thin LTO). N
 
 | Measure | Result |
 | --- | --- |
-| First frame (warm, 6 runs) | 306 to 366 ms (a cold first launch took 1.0 s) |
+| Launch to first presented frame (warm, 40 launches, p50 / p95 / p99) | 353 ms / 378 ms / 380 ms |
 | Idle CPU | 0.0 to 0.1% (no timers or animation loops) |
 | Memory | 32 MB footprint (`top`), 69 MB RSS (`ps`) |
 | Binary | 15.4 MiB, stripped |
@@ -91,7 +91,8 @@ Measured on a desktop-class machine running macOS, release profile (thin LTO). N
 What these do and do not say:
 
 - The core numbers cover everything Foyer controls between a key press and a repaint request. They stop before GPUI draws the frame and before the display scans out, so they are not end-to-end input latency, and no desktop app on a 60 Hz display can show a first frame in under 1 ms. The honest target is "work per event stays far below one 16.6 ms frame", which the table shows.
-- Startup is the slowest number here. It is above the earlier 180 to 230 ms baseline on this machine; it has not been profiled yet.
+- Startup was profiled. The native menu bar cost about 100 ms inside the operating system, so Foyer now installs it right after the first frame is on screen (before: 472 / 500 / 529 ms). What remains is mostly window and graphics setup in the platform. The earlier 180 to 230 ms baseline is not met on this metric.
+- Startup method: warm launches only (a cold start was not measured), 40 launches alternated with the previous build on an idle desktop-class machine, timed from process start to the first frame being presented, release profile. Key-to-screen latency was not measured.
 
 ## Your data
 
