@@ -19,6 +19,7 @@ AETHER_DEMO=1 cargo run --release   # sample projects, never touches the real co
 - `cargo test --release` fails 15 generated `src/ui` tests (gpui only records `debug_bounds` selectors with `debug_assertions`). Known, unverified against pinned GPUI source; see `KNOWN_ISSUES.md`. Don't "fix" by editing assertions.
 - Release builds are slow (full GPUI dependency rebuild when profile settings change); avoid needless profile experiments.
 - Inspection env vars: `AETHER_DEMO=palette|settings|appearance|new|remove|menu|folder|terminal` opens that surface at startup; `AETHER_TIMING=1` prints first-frame time; `AETHER_CONFIG_DIR` relocates the config.
+- `AETHER_TERMINAL_TIMING=1` logs cumulative PTY-to-GPUI canvas throughput and paint CPU time per output frame. Run a finite output workload in a visible terminal; elapsed time includes UI scheduling, grid snapshot, shaping and scene construction, but excludes GPU presentation. The core benchmark remains PTY/VT only. Timing is disabled by default and creates no timers.
 - Performance baseline to preserve: ~180–230 ms to first frame, 0% idle CPU, ~30 MB. Idle means no timers/animation loops; work happens only on events.
 
 ## Architecture

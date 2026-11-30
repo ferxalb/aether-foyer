@@ -1,6 +1,6 @@
 //! Core benchmarks. No GPUI: they time what the app controls between the PTY and the paint.
 //! Run `cargo bench --bench core` (release profile, thin LTO). Numbers print as a table.
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 #[path = "../src/terminal.rs"]
 mod terminal;
 

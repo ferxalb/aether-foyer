@@ -8,7 +8,7 @@
 
 use std::{
     io::{Read, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
@@ -24,6 +24,9 @@ use alacritty_terminal::{
 };
 use async_channel::{Receiver, Sender};
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+
+#[path = "terminal/metrics.rs"]
+mod metrics;
 
 pub const SCROLLBACK: usize = 10_000;
 
@@ -154,6 +157,7 @@ pub struct Core {
     /// (cols, rows, cell width px, cell height px)
     size: Mutex<(u16, u16, u16, u16)>,
     pub pid: Option<u32>,
+    metrics: Option<Arc<Mutex<metrics::Metrics>>>,
 }
 
 impl Core {
@@ -215,11 +219,14 @@ impl Core {
         let dirty = Arc::new(AtomicBool::new(false));
         let exit = Arc::new(Mutex::new(None));
 
+        let metrics = std::env::var_os("AETHER_TERMINAL_TIMING")
+            .map(|_| Arc::new(Mutex::new(metrics::Metrics::default())));
         {
+            let metrics = metrics.clone();
             let (term, tx, dirty) = (term.clone(), tx.clone(), dirty.clone());
             std::thread::Builder::new()
                 .name("foyer-pty-read".into())
-                .spawn(move || read_loop(reader, term, tx, dirty))
+                .spawn(move || read_loop(reader, term, tx, dirty, metrics))
                 .map_err(|e| e.to_string())?;
         }
         {
@@ -244,6 +251,7 @@ impl Core {
             exit,
             size: Mutex::new((cols, rows, 0, 0)),
             pid,
+            metrics,
         };
         Ok((Arc::new(core), rx))
     }
@@ -304,100 +312,6 @@ impl Core {
         }
     }
 
-    /// Finds `query` in scrollback and on screen, oldest first. Lower-case queries ignore case;
-    /// a query with a capital letter is exact. Matches never span a wrapped line.
-    pub fn search(&self, query: &str) -> Vec<Match> {
-        use alacritty_terminal::{
-            index::{Column, Line},
-            term::cell::Flags,
-        };
-        if query.is_empty() {
-            return Vec::new();
-        }
-        let exact = query.chars().any(char::is_uppercase);
-        let fold = |c: char| {
-            if exact {
-                c
-            } else {
-                c.to_lowercase().next().unwrap_or(c)
-            }
-        };
-        let needle: Vec<char> = query.chars().map(fold).collect();
-        self.with_term(|t| {
-            let mut out = Vec::new();
-            let columns = t.columns();
-            let (mut chars, mut at): (Vec<char>, Vec<(usize, usize)>) = (Vec::new(), Vec::new());
-            for line in t.topmost_line().0..=t.bottommost_line().0 {
-                chars.clear();
-                at.clear();
-                let row = &t.grid()[Line(line)];
-                // Blank tails cannot start a match; keep `needle.len()` of them for queries
-                // that end in spaces. Most history rows are mostly blank.
-                let used = (0..columns)
-                    .rev()
-                    .find(|&c| !matches!(row[Column(c)].c, ' ' | '\0'))
-                    .map_or(0, |c| c + 1);
-                for col in 0..(used + needle.len()).min(columns) {
-                    let cell = &row[Column(col)];
-                    if cell
-                        .flags
-                        .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
-                    {
-                        continue;
-                    }
-                    let c = if cell.c == '\0' { ' ' } else { cell.c };
-                    chars.push(fold(c));
-                    at.push((
-                        col,
-                        if cell.flags.contains(Flags::WIDE_CHAR) {
-                            2
-                        } else {
-                            1
-                        },
-                    ));
-                }
-                if chars.len() < needle.len() {
-                    continue;
-                }
-                let mut i = 0;
-                while i + needle.len() <= chars.len() {
-                    if chars[i..i + needle.len()] == needle[..] {
-                        let (start, _) = at[i];
-                        let (last, width) = at[i + needle.len() - 1];
-                        out.push(Match {
-                            line,
-                            col: start,
-                            cells: last + width - start,
-                        });
-                        if out.len() >= MAX_MATCHES {
-                            return out;
-                        }
-                        i += needle.len();
-                    } else {
-                        i += 1;
-                    }
-                }
-            }
-            out
-        })
-    }
-
-    /// Scrolls the view so grid `line` is visible, centered when it has to move.
-    pub fn reveal(&self, line: i32) {
-        use alacritty_terminal::grid::Scroll;
-        self.with_term(|t| {
-            let rows = t.screen_lines() as i32;
-            let offset = t.grid().display_offset() as i32;
-            let shown = line + offset;
-            if (0..rows).contains(&shown) {
-                return;
-            }
-            let history = t.history_size() as i32;
-            let want = (rows / 2 - line).clamp(0, history);
-            t.scroll_display(Scroll::Delta(want - offset));
-        });
-    }
-
     /// Everything on the grid and in scrollback as plain text.
     #[cfg(test)]
     pub fn text(&self) -> String {
@@ -421,6 +335,7 @@ fn read_loop(
     term: Arc<Mutex<Term<Proxy>>>,
     tx: Sender<Msg>,
     dirty: Arc<AtomicBool>,
+    metrics: Option<Arc<Mutex<metrics::Metrics>>>,
 ) {
     let mut parser: Processor = Processor::new();
     let mut buf = vec![0u8; 64 * 1024];
@@ -428,7 +343,13 @@ fn read_loop(
         match reader.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => {
-                parser.advance(&mut *lock(&term), &buf[..n]);
+                {
+                    let mut term = lock(&term);
+                    if let Some(metrics) = &metrics {
+                        lock(metrics).output(n);
+                    }
+                    parser.advance(&mut *term, &buf[..n]);
+                }
                 if !dirty.swap(true, Ordering::AcqRel) && tx.send_blocking(Msg::Wakeup).is_err() {
                     break;
                 }
@@ -440,242 +361,11 @@ fn read_loop(
     }
 }
 
-// ---- what to run ---------------------------------------------------------
-
-/// The user's login shell, falling back to the platform default.
-pub fn default_shell() -> PathBuf {
-    std::env::var_os("SHELL")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute() && p.exists())
-        .unwrap_or_else(|| {
-            PathBuf::from(if cfg!(target_os = "macos") {
-                "/bin/zsh"
-            } else {
-                "/bin/sh"
-            })
-        })
-}
-
-fn posix_like(shell: &Path) -> bool {
-    matches!(
-        shell.file_name().and_then(|n| n.to_str()),
-        Some("zsh" | "bash" | "sh" | "dash" | "ksh")
-    )
-}
-
-/// Program and arguments for an interactive login shell.
-pub fn shell_command(shell: &Path) -> (PathBuf, Vec<String>) {
-    (shell.to_path_buf(), vec!["-l".into()])
-}
-
-/// Program and arguments to run an agent CLI unmodified, `exec`'d by the user's login shell
-/// so it sees the same `PATH`, node version managers and credentials helpers as it would in
-/// a normal terminal (apps started from Finder get a bare environment). The binary replaces
-/// the shell, so it owns the PTY directly. Shells with other syntax run the binary directly.
-pub fn agent_command(shell: &Path, exe: &Path, args: &[String]) -> (PathBuf, Vec<String>) {
-    if !posix_like(shell) {
-        return (exe.to_path_buf(), args.to_vec());
-    }
-    let mut a: Vec<String> = ["-l", "-i", "-c", r#"exec "$0" "$@""#]
-        .into_iter()
-        .map(String::from)
-        .collect();
-    a.push(exe.to_string_lossy().into_owned());
-    a.extend(args.iter().cloned());
-    (shell.to_path_buf(), a)
-}
-
-/// Program and arguments to run a user-written command line through the login shell. The
-/// line is the shell's to interpret (pipes, `&&`, quoting); nothing is rewritten or added.
-pub fn custom_command(shell: &Path, line: &str) -> (PathBuf, Vec<String>) {
-    let args = ["-l", "-i", "-c", line]
-        .into_iter()
-        .map(String::from)
-        .collect();
-    (shell.to_path_buf(), args)
-}
-
+#[path = "terminal/commands.rs"]
+mod commands;
+#[path = "terminal/search.rs"]
+mod search;
+pub use commands::*;
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::{Duration, Instant};
-
-    fn spec(program: &str, args: &[&str]) -> SpawnSpec {
-        SpawnSpec {
-            program: program.into(),
-            args: args.iter().map(|s| s.to_string()).collect(),
-            cwd: std::env::temp_dir(),
-            env: Vec::new(),
-            cols: 80,
-            rows: 24,
-        }
-    }
-
-    fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
-        let start = Instant::now();
-        while !f() {
-            assert!(
-                start.elapsed() < Duration::from_secs(10),
-                "timed out waiting for {what}"
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
-    #[test]
-    fn output_reaches_the_grid_and_exit_status_is_reported() {
-        let (core, rx) = Core::spawn(&spec(
-            "/bin/sh",
-            &["-c", "printf 'foyer-%s\\r\\n' ok; exit 7"],
-        ))
-        .unwrap();
-        wait_until("exit", || core.exit().is_some());
-        assert_eq!(core.exit(), Some(Exit { code: 7 }));
-        wait_until("output", || core.text().contains("foyer-ok"));
-        let mut saw_exit = false;
-        while let Ok(m) = rx.try_recv() {
-            saw_exit |= matches!(m, Msg::Exited(Exit { code: 7 }));
-        }
-        assert!(saw_exit);
-    }
-
-    #[test]
-    fn input_round_trips_through_a_real_pty_and_resize_reaches_the_child() {
-        let (core, _rx) = Core::spawn(&spec("/bin/sh", &[])).unwrap();
-        core.write(b"echo typed-$((6*7))\r");
-        wait_until("echo", || core.text().contains("typed-42"));
-        core.resize(100, 30, 8, 16);
-        core.write(b"stty size\r");
-        wait_until("stty", || core.text().contains("30 100"));
-        core.write(b"exit 3\r");
-        wait_until("exit", || core.exit().is_some());
-        assert_eq!(core.exit(), Some(Exit { code: 3 }));
-    }
-
-    #[test]
-    fn terminal_queries_are_answered_and_titles_are_reported() {
-        // Device status report: the engine must answer on the PTY; `od` shows the bytes it received.
-        let (core, rx) = Core::spawn(&spec(
-            "/bin/sh",
-            &[
-                "-c",
-                "stty -icanon -echo; printf '\\033]2;my-title\\007\\033[6n'; head -c 6 | od -c",
-            ],
-        ))
-        .unwrap();
-        wait_until("title", || {
-            let mut found = false;
-            while let Ok(m) = rx.try_recv() {
-                found |= matches!(m, Msg::Title(Some(t)) if t == "my-title");
-            }
-            found
-        });
-        wait_until("cursor position report", || core.text().contains("033"));
-        wait_until("exit", || core.exit().is_some());
-    }
-
-    #[test]
-    fn wakeups_are_coalesced_until_the_view_paints() {
-        let (core, rx) = Core::spawn(&spec(
-            "/bin/sh",
-            &["-c", "for i in 1 2 3 4 5; do echo line$i; sleep 0.05; done"],
-        ))
-        .unwrap();
-        wait_until("exit", || core.exit().is_some());
-        wait_until("output", || core.text().contains("line5"));
-        let wakeups = std::iter::from_fn(|| rx.try_recv().ok())
-            .filter(|m| matches!(m, Msg::Wakeup))
-            .count();
-        assert_eq!(
-            wakeups, 1,
-            "no repaint happened, so only the first wakeup is sent"
-        );
-        core.take_dirty();
-    }
-
-    #[test]
-    fn search_covers_scrollback_with_smart_case_and_reveals_old_lines() {
-        let script = "for i in $(seq 1 80); do echo \"row $i Needle\"; done; echo done-marker";
-        let (core, _rx) = Core::spawn(&SpawnSpec {
-            rows: 10,
-            cols: 40,
-            ..spec("/bin/sh", &["-c", script])
-        })
-        .unwrap();
-        wait_until("output", || core.text().contains("done-marker"));
-        assert_eq!(core.search("needle").len(), 80, "lower case ignores case");
-        assert_eq!(core.search("Needle").len(), 80);
-        assert!(core.search("NEEDLE").is_empty(), "a capital makes it exact");
-        assert!(core.search("").is_empty());
-        let all = core.search("row 1 ");
-        assert_eq!(all.len(), 1);
-        assert!(all[0].line < 0, "row 1 is in the scrollback");
-        assert_eq!(all[0].cells, 6);
-        core.reveal(all[0].line);
-        let shown = core.with_term(|t| all[0].line + t.grid().display_offset() as i32);
-        assert!((0..10).contains(&shown));
-    }
-
-    #[test]
-    fn dropping_a_session_hangs_up_its_process() {
-        let (core, rx) = Core::spawn(&spec("/bin/sh", &["-c", "sleep 60"])).unwrap();
-        let pid = core.pid.expect("pid");
-        drop(core);
-        wait_until("process to exit", || {
-            // `kill -0` fails once the process is gone and reaped.
-            !std::process::Command::new("kill")
-                .args(["-0", &pid.to_string()])
-                .status()
-                .unwrap()
-                .success()
-        });
-        while rx.try_recv().is_ok() {}
-    }
-
-    #[test]
-    fn failing_to_start_is_an_error_not_a_dead_tab() {
-        assert!(Core::spawn(&spec("/definitely/not/here", &[])).is_err());
-    }
-
-    #[test]
-    fn agents_exec_through_a_login_shell_but_stay_unmodified() {
-        let (p, a) = agent_command(
-            Path::new("/bin/zsh"),
-            Path::new("/x/claude"),
-            &["--settings".into(), "f".into()],
-        );
-        assert_eq!(p, Path::new("/bin/zsh"));
-        assert_eq!(
-            a,
-            [
-                "-l",
-                "-i",
-                "-c",
-                r#"exec "$0" "$@""#,
-                "/x/claude",
-                "--settings",
-                "f"
-            ]
-        );
-        let (p, a) = agent_command(Path::new("/usr/bin/fish"), Path::new("/x/codex"), &[]);
-        assert_eq!((p.as_path(), a.len()), (Path::new("/x/codex"), 0));
-        assert_eq!(shell_command(Path::new("/bin/zsh")).1, ["-l"]);
-    }
-
-    #[test]
-    fn the_exec_wrapper_passes_arguments_with_spaces_through() {
-        let (p, a) = agent_command(
-            Path::new("/bin/sh"),
-            Path::new("/bin/echo"),
-            &["a b".into(), "$HOME".into()],
-        );
-        let (core, _rx) = Core::spawn(&SpawnSpec {
-            program: p,
-            args: a,
-            ..spec("", &[])
-        })
-        .unwrap();
-        wait_until("exit", || core.exit().is_some());
-        wait_until("echo", || core.text().contains("a b $HOME"));
-    }
-}
+#[path = "terminal/tests.rs"]
+mod tests;
