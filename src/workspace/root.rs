@@ -332,6 +332,8 @@ pub struct Workspace {
 mod app_menu;
 #[path = "chrome.rs"]
 mod chrome;
+#[path = "hints.rs"]
+mod hints;
 #[path = "content.rs"]
 mod content;
 #[path = "demo.rs"]

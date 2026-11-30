@@ -2,6 +2,18 @@
 
 Notable changes to AETHER Foyer are recorded here, grouped by release.
 
+## [Unreleased]
+
+### Added
+
+- Linux continuous integration that builds the app and runs the test suite on every pull request.
+
+### Fixed
+
+- Keyboard shortcut hints, tooltips and the Shortcuts settings now show Ctrl-based keys on Linux instead of macOS ⌘ symbols.
+- The fallback shell now prefers bash on Linux, and uses the system command interpreter on Windows without passing it a POSIX-only login flag.
+- The UI test suite now passes on Linux: tests use each platform's real key bindings instead of macOS-only chords.
+
 ## [0.0.1] - 2026-11-29
 
 First public release.
