@@ -22,6 +22,13 @@
       "skillPath": "skills/apple-design/SKILL.md",
       "computedHash": "163ba8b42c7d9d5ccb08674266d4727c9ec610b9d876c906b1f29ce5e0d933da"
     },
+    "ask-emil": {
+      "source": "emilkowalski/skills",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "sourceType": "github",
+      "skillPath": "skills/ask-emil/SKILL.md",
+      "computedHash": "e7a92fe034a4151a27fbe2fad8813ffd18a9c98d6db8689930a1fdb3a7d536f5"
+    },
     "emil-design-eng": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",

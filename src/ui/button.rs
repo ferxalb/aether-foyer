@@ -236,7 +236,10 @@ impl RenderOnce for Button {
 }
 
 #[doc(hidden)]
-pub fn style_button<T: Styled + gpui_kit::InteractiveElement + gpui_kit::prelude::FluentBuilder>(
+pub fn style_button<T: Styled
+        + gpui_kit::InteractiveElement
+        + gpui_kit::StatefulInteractiveElement
+        + gpui_kit::prelude::FluentBuilder>(
     base: T,
     disabled: bool,
     variant: ButtonVariant,
@@ -247,7 +250,10 @@ pub fn style_button<T: Styled + gpui_kit::InteractiveElement + gpui_kit::prelude
 }
 
 fn style_button_with<
-    T: Styled + gpui_kit::InteractiveElement + gpui_kit::prelude::FluentBuilder,
+    T: Styled
+        + gpui_kit::InteractiveElement
+        + gpui_kit::StatefulInteractiveElement
+        + gpui_kit::prelude::FluentBuilder,
 >(
     base: T,
     disabled: bool,
@@ -289,7 +295,11 @@ fn style_button_with<
         let base = base
             .bg(fill)
             .text_color(foreground)
-            .when(!disabled, |base| base.hover(move |style| style.bg(hover)));
+            .when(!disabled, |base| {
+                let down = press_fill(hover, foreground);
+                base.hover(move |style| style.bg(hover))
+                    .active(move |style| style.bg(down))
+            });
         return disabled_style::interactive(base, disabled);
     }
     let base = match variant {
@@ -298,6 +308,9 @@ fn style_button_with<
             .text_color(colors.primary_foreground)
             .when(!disabled, |base| {
                 base.hover(move |style| style.bg(colors.primary.opacity(0.80)))
+                    .active(move |style| {
+                        style.bg(press_fill(colors.primary.opacity(0.80), colors.primary_foreground))
+                    })
             }),
         ButtonVariant::Outline => base
             .bg(control.background)
@@ -305,6 +318,7 @@ fn style_button_with<
             .border_color(control.border)
             .when(!disabled, |base| {
                 base.hover(move |style| style.bg(control.hover).text_color(colors.foreground))
+                    .active(move |style| style.bg(press_fill(control.hover, colors.foreground)))
             }),
         ButtonVariant::Secondary => {
             let hover = colors
@@ -312,19 +326,29 @@ fn style_button_with<
                 .blend(colors.secondary_foreground.opacity(0.08));
             base.bg(colors.secondary)
                 .text_color(colors.secondary_foreground)
-                .when(!disabled, |base| base.hover(move |style| style.bg(hover)))
+                .when(!disabled, |base| {
+                    let down = press_fill(hover, colors.secondary_foreground);
+                    base.hover(move |style| style.bg(hover))
+                        .active(move |style| style.bg(down))
+                })
         }
         ButtonVariant::Ghost => base
             .bg(colors.background.opacity(0.0))
             .text_color(colors.foreground)
             .when(!disabled, |base| {
                 base.hover(move |style| style.bg(control.ghost_hover).text_color(colors.foreground))
+                    .active(move |style| {
+                        style.bg(press_fill(control.ghost_hover, colors.foreground))
+                    })
             }),
         ButtonVariant::Destructive => base
             .bg(control.destructive_background)
             .text_color(colors.destructive)
             .when(!disabled, |base| {
                 base.hover(move |style| style.bg(control.destructive_hover))
+                    .active(move |style| {
+                        style.bg(press_fill(control.destructive_hover, colors.destructive))
+                    })
             }),
         ButtonVariant::Link => base
             .bg(colors.background.opacity(0.0))
@@ -339,6 +363,12 @@ fn style_button_with<
                         .bg(colors.sidebar_accent)
                         .text_color(colors.sidebar_accent_foreground)
                 })
+                .active(move |style| {
+                    style.bg(press_fill(
+                        colors.sidebar_accent,
+                        colors.sidebar_accent_foreground,
+                    ))
+                })
             }),
     };
 
@@ -348,6 +378,12 @@ fn style_button_with<
         base
     };
     disabled_style::interactive(base, disabled)
+}
+
+/// Fill while the button is held down: the hover fill pushed slightly toward the text color.
+/// Instant on purpose: press feedback must land on the frame of the mouse-down.
+fn press_fill(hover: Rgba, foreground: Rgba) -> Rgba {
+    hover.blend(foreground.opacity(0.10))
 }
 
 /// WCAG relative luminance of an opaque color.
@@ -384,7 +420,10 @@ pub fn tint_colors(tint: Rgba, theme: &UiTheme) -> (Rgba, Rgba, Rgba) {
 
 #[doc(hidden)]
 pub fn style_tinted_button<
-    T: Styled + gpui_kit::InteractiveElement + gpui_kit::prelude::FluentBuilder,
+    T: Styled
+        + gpui_kit::InteractiveElement
+        + gpui_kit::StatefulInteractiveElement
+        + gpui_kit::prelude::FluentBuilder,
 >(
     base: T,
     disabled: bool,
@@ -443,7 +482,7 @@ mod tests {
             ] {
                 for disabled in [false, true] {
                     let mut button = style_button(
-                        gpui_kit::div(),
+                        gpui_kit::InteractiveElement::id(gpui_kit::div(), "button-test"),
                         disabled,
                         variant,
                         ButtonSize::Default,
