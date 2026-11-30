@@ -30,10 +30,7 @@ jobs:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Tag matches Cargo.toml, commit is on main and verified
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - name: Tag matches Cargo.toml and is on main
         run: sh scripts/release/verify.sh "$RELEASE_TAG"
       - id: commit
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

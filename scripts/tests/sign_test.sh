@@ -21,5 +21,7 @@ check 'no signature written for wrong key' test ! -e "$temp/d/SHA256SUMS.sig"
 fresh; printf 'tampered' >> "$temp/d/foyer-v0.5.0-macos-universal.tar.gz"
 check 'refuses an archive that differs from the manifest' fails sign "$temp/key" "$temp/d"
 fresh
+fresh; printf '\n' >> "$temp/d/SHA256SUMS"
+check 'refuses a manifest with an extra blank line' fails sign "$temp/key" "$temp/d"
 check 'refuses a tag that differs from the bundle' fails env FOYER_ROOT="$temp/root" sh "$repo/scripts/release/sign.sh" v0.5.1 --key "$temp/key" --directory "$temp/d"
 finish

@@ -50,7 +50,7 @@ git tag v0.0.1
 git push origin v0.0.1
 ```
 
-The tag must match the `Cargo.toml` version and point at a commit on `main` that GitHub reports as signed and verified (commits made in the web interface and squash merges are). An unsigned commit stops the release before anything is built. The `Release` workflow then verifies this, builds and tests natively on ARM64 and Intel, packages the universal app, signs the checksum manifest, creates the release with the archive, `SHA256SUMS` and `SHA256SUMS.sig` in one operation and installs the published release on both architectures. Nobody needs to be present, and a release is never visible without its signature. If a step before publication fails, nothing is published. If only the final install test fails, the release exists and the run is marked failed; fix forward with a new version and never move a tag.
+The tag must match the `Cargo.toml` version and point at a commit on `main`. The `Release` workflow then verifies this, builds and tests natively on ARM64 and Intel, packages the universal app, signs the checksum manifest, creates the release with the archive, `SHA256SUMS` and `SHA256SUMS.sig` in one operation and installs the published release on both architectures. Nobody needs to be present, and a release is never visible without its signature. If a step before publication fails, nothing is published. If only the final install test fails, the release exists and the run is marked failed; fix forward with a new version and never move a tag.
 
 ### One-time setup
 
@@ -60,7 +60,7 @@ The workflow signs with the existing release key stored as a secret of the `rele
 gh secret set FOYER_RELEASE_SIGNING_KEY --env release --repo ferxalb/aether-foyer < /path/to/existing-signing-key
 ```
 
-The signing step refuses any key that does not match the pinned one. Trade-off: the key is now held by GitHub Actions, so anyone who can push tags or change workflows on this repository can publish a release the installer will trust. The repository enforces this with rulesets, described below. Rotating the key means changing the pin in `install.sh` and releasing a new installer.
+The signing step refuses any key that does not match the pinned one. Trade-off: the key is now held by GitHub Actions, so anyone who can push tags or change workflows on this repository can publish a release the installer will trust. Consider protecting `main` and restricting who can create `v*` tags in the repository settings. Rotating the key means changing the pin in `install.sh` and releasing a new installer.
 
 Signed releases are authenticated by the SSH signature and archive SHA-256; the signature proves the bytes came from this repository's workflow, not that the build is reproducible. Releases are not Apple Developer ID signed or notarized.
 
@@ -72,13 +72,6 @@ Contributors build with Cargo as described in the README. There is no source ins
 
 `assets/brand/foyer.png` is the transparent master and `assets/brand/Foyer.icns` contains the macOS icon sizes. About uses the embedded PNG; app bundles use the ICNS. Generation details are retained in `assets/brand/provenance.json`.
 
-## Repository protections
+## Repository settings
 
-These are configured on GitHub (Settings › Rules and Environments), not in the repository files:
-
-- **`main`**: no deletion or force push, linear history, **signed commits required**, changes only through pull requests merged with squash, review threads resolved, stale approvals dismissed. There are no bypass actors. Commits made in the web interface and squash merges are signed by GitHub.
-- **Release tags `v*`**: only repository admins can create them; they cannot be updated, moved or force-pushed, and deletion is blocked. Admins keep a bypass so a stuck tag can be removed deliberately; never reuse a released version.
-- **Environment `release`**: the signing key is a secret of this environment, and only runs for `v*` tags may use it. Branch and pull-request runs never see it.
-- **Already enabled**: secret scanning with push protection, and read-only default workflow permissions.
-
-After the first workflow run, add the `Installer integrity` checks (`installer (macos-15)` and `installer (macos-15-intel)`) as required status checks on `main`. They cannot be required before they have run once.
+The `release` environment holds the signing secret and only runs for `v*` tags. No branch or tag rulesets are configured; add them in Settings › Rules if you want signed-commit or review requirements.

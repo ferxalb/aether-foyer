@@ -23,6 +23,8 @@ key=$(normalise_key "$(ssh-keygen -y -f "$keyfile")")
 name="foyer-$tag-macos-universal"
 archive="$dir/$name.tar.gz"
 manifest="$dir/SHA256SUMS"
+# Command substitution strips trailing newlines, so also require exactly one line.
+[ "$(wc -l < "$manifest" | tr -d ' ')" = 1 ] || fail 'SHA256SUMS must contain exactly one line.'
 [ "$(cat "$manifest")" = "$(manifest_line "$archive")" ] || fail 'Artifact does not match the release manifest.'
 [ ! -e "$manifest.sig" ] || fail 'Artifact signature already exists; refusing to overwrite.'
 temp=$(mktemp -d)

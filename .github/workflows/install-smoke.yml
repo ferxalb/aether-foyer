@@ -19,8 +19,10 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: sh scripts/tests/published_install.sh "${{ inputs.tag }}"
+      - run: sh scripts/tests/published_install.sh "$TAG"
