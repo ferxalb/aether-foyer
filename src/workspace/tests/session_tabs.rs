@@ -34,7 +34,7 @@ fn tabs_rename_reorder_and_custom_commands(cx: &mut TestAppContext) {
 
     // Rename through the dialog; an empty name goes back to the automatic one.
     cx.update(|w, cx| view.update(cx, |t, cx| t.open_modal(Modal::RenameSession(a), w, cx)));
-    cx.simulate_keystrokes("cmd-a");
+    cx.simulate_keystrokes(concat!(m!(), "a"));
     cx.simulate_input("build");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |t, cx| {
@@ -122,7 +122,7 @@ fn switcher_spans_projects_and_attention_navigates_from_settings(cx: &mut TestAp
     view.update(cx, |t, _| t.selected = Some(one));
     draw(cx);
     draw(cx);
-    cx.simulate_keystrokes("cmd-p");
+    cx.simulate_keystrokes(concat!(m!(), "p"));
     assert!(view.read_with(cx, |t, _| t.switcher_handle.is_open()));
     cx.simulate_input("claude");
     cx.simulate_keystrokes("enter");

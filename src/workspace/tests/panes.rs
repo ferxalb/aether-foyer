@@ -11,7 +11,7 @@ fn splits_route_keys_to_the_focused_pane_and_never_restart_processes(cx: &mut Te
     let a = core_of(&view, cx, 0);
 
     // ⌘D splits right with a new shell that takes the keyboard.
-    cx.simulate_keystrokes("cmd-d");
+    cx.simulate_keystrokes(pane_keys!().0);
     draw(cx);
     draw(cx);
     let second = view.read_with(cx, |t, _| {
@@ -37,7 +37,7 @@ fn splits_route_keys_to_the_focused_pane_and_never_restart_processes(cx: &mut Te
         b.text().contains("r-7")
     });
     assert!(!a.text().contains("r-7"));
-    cx.simulate_keystrokes("cmd-ctrl-left");
+    cx.simulate_keystrokes(concat!(focus_prefix!(), "left"));
     draw(cx);
     assert_eq!(focused_session(&view, cx), first);
     cx.update(|window, _| assert!(view_a.is_focused(window)));
@@ -58,7 +58,7 @@ fn splits_route_keys_to_the_focused_pane_and_never_restart_processes(cx: &mut Te
     view.update_in(cx, |t, _, cx| t.terminal_focused(first, cx));
 
     // Moving a session to the other side swaps places; the processes are the same ones.
-    cx.simulate_keystrokes("cmd-ctrl-shift-right");
+    cx.simulate_keystrokes(concat!(move_prefix!(), "right"));
     draw(cx);
     view.read_with(cx, |t, _| {
         let l = t.layouts.get(&p).unwrap();
@@ -81,19 +81,19 @@ fn splits_route_keys_to_the_focused_pane_and_never_restart_processes(cx: &mut Te
         })
     };
     assert_eq!(ratio(&view, cx), 0.5);
-    cx.simulate_keystrokes("cmd-ctrl-alt-right");
+    cx.simulate_keystrokes(concat!(resize_prefix!(), "right"));
     assert!((ratio(&view, cx) - 0.55).abs() < 1e-5);
-    cx.simulate_keystrokes("cmd-shift-enter");
+    cx.simulate_keystrokes(pane_keys!().4);
     view.read_with(cx, |t, _| {
         assert!(t.layouts.get(&p).unwrap().zoomed);
         assert_eq!(t.visible_sessions(p), [first]);
     });
     draw(cx);
-    cx.simulate_keystrokes("cmd-shift-enter");
+    cx.simulate_keystrokes(pane_keys!().4);
     view.read_with(cx, |t, _| assert!(!t.layouts.get(&p).unwrap().zoomed));
 
     // Closing a pane hides the session; it keeps running and stays a tab.
-    cx.simulate_keystrokes("cmd-alt-w");
+    cx.simulate_keystrokes(pane_keys!().5);
     view.read_with(cx, |t, _| {
         assert!(t.layouts.is_empty(), "one pane left means no split");
         assert_eq!(t.terminals.len(), 2);
@@ -241,7 +241,7 @@ fn find_searches_scrollback_and_escape_returns_to_the_terminal(cx: &mut TestAppC
     });
     let term = view.read_with(cx, |t, _| t.terminals[0].view.clone());
 
-    cx.simulate_keystrokes("cmd-f");
+    cx.simulate_keystrokes(concat!(m!(), "f"));
     draw(cx);
     draw(cx);
     cx.simulate_input("needle");
