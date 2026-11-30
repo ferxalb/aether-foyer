@@ -25,76 +25,55 @@ impl Workspace {
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
-        let mut cards = div().flex().flex_wrap().gap(px(16.));
-        for (kind, variant) in [
-            (AgentKind::Shell, ButtonVariant::Default),
-            (AgentKind::Claude, ButtonVariant::Outline),
-            (AgentKind::Codex, ButtonVariant::Outline),
-        ] {
-            cards = cards.child(self.agent_launcher_card(id, kind, variant, has_path, theme, cx));
+        let mut cards = div().flex().flex_col().gap(px(8.));
+        for kind in [AgentKind::Shell, AgentKind::Claude, AgentKind::Codex] {
+            let enabled = self.launch_ok(kind, has_path);
+            let (label, description, icon) = match kind {
+                AgentKind::Shell => (
+                    "Terminal",
+                    "Your shell, ready to work.",
+                    HugeIcon::SquareTerminal,
+                ),
+                AgentKind::Claude => (
+                    "Claude Code",
+                    "Build alongside Claude.",
+                    HugeIcon::ClaudeCode,
+                ),
+                _ => ("Codex", "Turn ideas into working code.", HugeIcon::Codex),
+            };
+            let description = if enabled {
+                description
+            } else if !has_path {
+                "Add a project folder to get started."
+            } else {
+                "Not installed on this Mac."
+            };
+            cards = cards.child(
+                Button::new(("launch", kind as usize))
+                    .variant(ButtonVariant::Outline)
+                    .disabled(!enabled)
+                    .aria_label(format!("Open {} in this project", label))
+                    .w_full()
+                    .h(px(76.))
+                    .px(px(18.))
+                    .rounded(px(12.))
+                    .child(launcher_row(label, description, icon, theme))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.launch_agent(kind, id, window, cx)
+                    })),
+            );
         }
-        cards.child(self.command_launcher_card(id, theme, cx))
-    }
-
-    fn agent_launcher_card(
-        &self,
-        id: usize,
-        kind: AgentKind,
-        variant: ButtonVariant,
-        has_path: bool,
-        theme: &UiTheme,
-        cx: &mut Context<Self>,
-    ) -> gpui_kit::Div {
-        let enabled = self.launch_ok(kind, has_path);
-        let caption = self.launcher_caption(kind);
-        let label = if kind == AgentKind::Shell {
-            "Open shell"
-        } else {
-            kind.label()
-        };
-        launcher_card(
-            Button::new(("launch", kind as usize))
-                .variant(variant)
-                .size(ButtonSize::Default)
-                .disabled(!enabled)
-                .aria_label(format!("Open {} in this project", kind.label()))
-                .label(label)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.launch_agent(kind, id, window, cx)
-                })),
-            caption,
-            theme,
-        )
-    }
-
-    fn launcher_caption(&self, kind: AgentKind) -> SharedString {
-        match kind {
-            AgentKind::Shell | AgentKind::Custom => self.shell.display().to_string().into(),
-            _ => self
-                .agents
-                .path(kind)
-                .map(|path| path.display().to_string().into())
-                .unwrap_or_else(|| "Not found on this Mac".into()),
-        }
-    }
-
-    fn command_launcher_card(
-        &self,
-        id: usize,
-        theme: &UiTheme,
-        cx: &mut Context<Self>,
-    ) -> gpui_kit::Div {
-        launcher_card(
-            Button::new("launch-command")
-                .variant(ButtonVariant::Outline)
-                .size(ButtonSize::Default)
-                .aria_label("Run a command in this project")
-                .label("Command…")
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.open_modal(Modal::Command(id), window, cx)
-                })),
-            "Any command line".into(),
-            theme,
+        cards.child(
+            div().mt(px(8.)).child(
+                Button::new("launch-command")
+                    .variant(ButtonVariant::Ghost)
+                    .w_full()
+                    .text_color(theme.colors.muted_foreground)
+                    .label("Run a command…")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_modal(Modal::Command(id), window, cx)
+                    })),
+            ),
         )
     }
 
@@ -110,17 +89,20 @@ impl Workspace {
         div()
             .id("project-scroll")
             .flex_1()
+            .flex()
+            .flex_col()
+            .justify_center()
             .overflow_y_scroll()
             .child(
                 div()
                     .w_full()
-                    .max_w(px(720.))
+                    .max_w(px(488.))
                     .mx_auto()
                     .px(px(24.))
-                    .py(px(24.))
+                    .py(px(48.))
                     .flex()
                     .flex_col()
-                    .gap(px(20.))
+                    .gap(px(28.))
                     .child(launcher_heading(name, path, theme))
                     .when_some(self.agent_notice.clone(), |element, text| {
                         element.child(self.notice(text, cx).mx(px(0.)).mt(px(0.)))
@@ -137,7 +119,7 @@ impl Workspace {
     ) -> gpui_kit::Div {
         let found = |path: Option<&std::path::Path>| -> SharedString {
             match path {
-                Some(path) => path.display().to_string().into(),
+                Some(path) => display_project_path(&path).into(),
                 None => "Not found. Install it, then re-detect.".into(),
             }
         };
@@ -186,19 +168,55 @@ impl Workspace {
     }
 }
 
-fn launcher_card(button: Button, caption: SharedString, theme: &UiTheme) -> gpui_kit::Div {
+fn launcher_row(
+    label: &'static str,
+    description: &'static str,
+    icon: HugeIcon,
+    theme: &UiTheme,
+) -> gpui_kit::Div {
     div()
+        .w_full()
         .flex()
-        .flex_col()
-        .gap(px(6.))
-        .w(px(188.))
-        .child(button)
+        .items_center()
+        .gap(px(16.))
         .child(
             div()
-                .truncate()
-                .text_size(theme.text(12.))
-                .text_color(theme.colors.muted_foreground)
-                .child(caption),
+                .size(px(36.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(9.))
+                .bg(theme.colors.muted.opacity(0.5))
+                .child(
+                    hugeicon(icon)
+                        .size(px(20.))
+                        .text_color(theme.colors.foreground),
+                ),
+        )
+        .child(
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .child(
+                    div()
+                        .text_size(theme.text(14.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(theme.text(12.))
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(theme.colors.muted_foreground)
+                        .child(description),
+                ),
+        )
+        .child(
+            hugeicon(HugeIcon::ArrowRight)
+                .size(px(16.))
+                .text_color(theme.colors.muted_foreground),
         )
 }
 
@@ -209,47 +227,48 @@ fn muted_text(text: SharedString, theme: &UiTheme) -> gpui_kit::Div {
         .child(text)
 }
 
-fn launcher_heading(
-    name: SharedString,
-    path: Option<PathBuf>,
-    theme: &UiTheme,
-) -> gpui_kit::Div {
+fn launcher_heading(name: SharedString, path: Option<PathBuf>, theme: &UiTheme) -> gpui_kit::Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(2.))
+        .gap(px(8.))
         .child(
             div()
-                .text_size(theme.text(20.))
+                .text_size(theme.text(26.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(name),
         )
         .when_some(path, |element, path| {
-            element.child(muted_text(path.display().to_string().into(), theme))
+            element.child(muted_text(display_project_path(&path).into(), theme))
         })
 }
 
-fn launcher_section(
-    cards: gpui_kit::Div,
-    has_path: bool,
-    theme: &UiTheme,
-) -> gpui_kit::Div {
-    let explanation = if has_path {
-        "Sessions run inside Foyer, in this project's folder. Each one is an independent terminal."
-    } else {
-        "This project has no folder, so a shell opens in your home folder and agents are unavailable."
-    };
+fn launcher_section(cards: gpui_kit::Div, has_path: bool, theme: &UiTheme) -> gpui_kit::Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(10.))
+        .gap(px(12.))
         .child(
             div()
-                .text_size(theme.text(13.))
+                .text_size(theme.text(12.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.muted_foreground)
                 .child("Start a session"),
         )
         .child(cards)
-        .child(muted_text(explanation.into(), theme))
+        .when(!has_path, |element| {
+            element.child(muted_text(
+                "No folder selected. Terminal opens in your home folder.".into(),
+                theme,
+            ))
+        })
+}
+
+fn display_project_path(path: &std::path::Path) -> String {
+    if let Some(home) = std::env::var_os("HOME") {
+        if let Ok(relative) = path.strip_prefix(home) {
+            return format!("~/{}", relative.display());
+        }
+    }
+    path.display().to_string()
 }

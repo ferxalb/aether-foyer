@@ -10,7 +10,6 @@ pub use keys::key_bytes;
 mod palette;
 use keys::{mouse_report, paste_bytes};
 pub use palette::Palette;
-use palette::hsla;
 
 #[path = "terminal_view/paint.rs"]
 mod paint;
