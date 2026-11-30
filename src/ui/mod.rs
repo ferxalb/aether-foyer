@@ -8,6 +8,7 @@ pub mod field;
 pub mod input;
 pub mod kbd;
 pub mod menu;
+pub mod enter_motion;
 pub mod menu_motion;
 pub mod popover;
 pub mod radio_group;

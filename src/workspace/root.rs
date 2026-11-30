@@ -19,6 +19,7 @@ use crate::terminal_view::{Find, FindNext, FindPrev, SendBackTab, SendTab};
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant, style_button},
     command::{CommandEvent, CommandItem, CommandState, command_dialog_popup},
+    enter_motion,
     dialog::{
         DialogHandle, dialog_description, dialog_footer, dialog_header, dialog_popup, dialog_title,
         dialog_with,
@@ -260,6 +261,8 @@ pub struct Workspace {
     focus: FocusHandle,
     projects: Vec<Project>,
     next_id: usize,
+    /// Project row that fades in once after being added (never on startup load or search).
+    entering_project: Option<usize>,
     selected: Option<usize>,
     search: Entity<InputState>,
     name_input: Entity<InputState>,

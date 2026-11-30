@@ -71,6 +71,7 @@ impl Workspace {
             focus: controls.focus,
             projects: Vec::new(),
             next_id: 1,
+            entering_project: None,
             selected: None,
             search: controls.search,
             name_input: controls.name_input,

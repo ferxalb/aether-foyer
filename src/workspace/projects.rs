@@ -25,7 +25,9 @@ impl Workspace {
         path: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) {
-        self.selected = Some(self.push_project(name, path, cx));
+        let id = self.push_project(name, path, cx);
+        self.entering_project = Some(id);
+        self.selected = Some(id);
         cx.notify();
     }
 

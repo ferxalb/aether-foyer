@@ -151,10 +151,14 @@ impl Workspace {
                 this.usage.open = false;
                 cx.notify();
             }));
-        Menu::new(&project.menu, "Project actions")
+        let row = Menu::new(&project.menu, "Project actions")
             .w_full()
-            .context_area(row)
-            .into_any_element()
+            .context_area(row);
+        if self.entering_project == Some(id) {
+            return enter_motion::fade_in(div().w_full().child(row), ("project-enter", id))
+                .into_any_element();
+        }
+        row.into_any_element()
     }
 
     fn empty_projects_message(&self, theme: &UiTheme, muted: gpui_kit::Rgba) -> gpui_kit::Div {

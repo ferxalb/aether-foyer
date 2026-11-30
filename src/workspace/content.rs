@@ -187,24 +187,23 @@ impl Workspace {
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
+        let block = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(6.))
+            .child(self.empty_icon(icon, theme))
+            .child(self.empty_copy(title, subtitle, theme))
+            .child(self.empty_actions(cx))
+            .child(self.empty_hint("Command palette", "⌘K", theme))
+            .child(self.empty_hint("New project", "⌘N", theme))
+            .child(self.empty_hint("Toggle sidebar", "⌘B", theme));
         div()
             .flex_1()
             .flex()
             .items_center()
             .justify_center()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(self.empty_icon(icon, theme))
-                    .child(self.empty_copy(title, subtitle, theme))
-                    .child(self.empty_actions(cx))
-                    .child(self.empty_hint("Command palette", "⌘K", theme))
-                    .child(self.empty_hint("New project", "⌘N", theme))
-                    .child(self.empty_hint("Toggle sidebar", "⌘B", theme)),
-            )
+            .child(enter_motion::enter_up(block, "empty-enter", 0))
             .into_any_element()
     }
 
