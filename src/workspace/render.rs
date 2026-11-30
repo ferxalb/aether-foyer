@@ -220,7 +220,7 @@ impl Workspace {
         let theme = UiTheme::read(cx).clone();
         let root = div()
             .id("root")
-            .key_context(if self.settings.is_some() {
+            .key_context(if self.settings.is_some() || self.usage.open {
                 "Workspace Settings"
             } else {
                 "Workspace"
@@ -324,9 +324,12 @@ impl Workspace {
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
         root.on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
             this.settings = Some(this.settings.unwrap_or(Section::General));
+            this.usage.open = false;
             cx.notify();
         }))
+        .on_action(cx.listener(|this, _: &OpenUsage, _, cx| this.open_usage(cx)))
         .on_action(cx.listener(|this, _: &CloseSettings, window, cx| {
+            this.usage.open = false;
             this.settings = None;
             window.focus(&this.focus, cx);
             cx.notify();

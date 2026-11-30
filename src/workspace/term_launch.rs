@@ -102,45 +102,6 @@ impl Workspace {
         Some((cwd, exe))
     }
 
-    fn prepare_tracking(
-        &mut self,
-        kind: AgentKind,
-        cwd: &Path,
-        launch_id: &str,
-    ) -> Option<(PathBuf, PathBuf)> {
-        if kind != AgentKind::Claude || !self.track_claude {
-            return None;
-        }
-        let base = self.data_dir()?;
-        let settings = match std::env::current_exe()
-            .and_then(|exe| agent::write_hooks_settings(&base, &exe))
-        {
-            Ok(settings) => settings,
-            Err(error) => {
-                self.agent_notice = Some(
-                    format!("Tracking is unavailable ({error}). Claude Code started without it.")
-                        .into(),
-                );
-                return None;
-            }
-        };
-        let launch = Launch {
-            id: launch_id.to_string(),
-            kind,
-            project: cwd.to_path_buf(),
-            tracked: true,
-            started_ms: agent::now_ms(),
-        };
-        if let Err(error) = agent::write_launch(&base, &launch) {
-            self.agent_notice = Some(
-                format!("Tracking is unavailable ({error}). Claude Code started without it.")
-                    .into(),
-            );
-            return None;
-        }
-        Some((base, settings))
-    }
-
     fn build_launch_plan(
         &self,
         kind: AgentKind,

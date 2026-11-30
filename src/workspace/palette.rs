@@ -42,6 +42,15 @@ impl Workspace {
                 .group("Actions")
                 .icon(HugeIcon::Settings)
                 .shortcut("secondary-,"),
+            CommandItem::new("usage", "Open usage")
+                .group("Actions")
+                .icon(HugeIcon::ChartBar)
+                .shortcut("secondary-shift-u")
+                .keywords(["quota", "limits", "cost", "context", "codex", "claude"]),
+            CommandItem::new("refresh-usage", "Refresh Codex usage")
+                .group("Actions")
+                .icon(HugeIcon::RefreshCw)
+                .keywords(["quota", "limits", "codex"]),
             CommandItem::new("appearance:dark", "Theme: Dark")
                 .group("Appearance")
                 .icon(HugeIcon::Moon),
@@ -192,7 +201,15 @@ impl Workspace {
                 self.palette_handle.close(window, cx);
                 self.find_in_terminal(window, cx);
             }
-            "settings" => self.settings = Some(Section::General),
+            "settings" => {
+                self.settings = Some(Section::General);
+                self.usage.open = false;
+            }
+            "usage" => self.open_usage(cx),
+            "refresh-usage" => {
+                self.open_usage(cx);
+                self.refresh_codex(cx);
+            }
             "appearance:dark" => self.set_appearance(Appearance::Dark, cx),
             "appearance:light" => self.set_appearance(Appearance::Light, cx),
             "appearance:system" => self.set_appearance(Appearance::System, cx),
@@ -204,6 +221,7 @@ impl Workspace {
                 } else if let Some(id) = v.strip_prefix("project:").and_then(|s| s.parse().ok()) {
                     self.selected = Some(id);
                     self.settings = None;
+                    self.usage.open = false;
                     self.focus_terminal = true;
                 }
             }

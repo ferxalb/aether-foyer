@@ -4,6 +4,8 @@
 
 Foyer is the front door: you keep a list of your projects in a sidebar, jump between them in a keystroke, and each one opens into its own clean workspace. It is a real desktop application, not a web page in disguise. It starts in about a fifth of a second, sits at roughly 0% CPU when idle and uses about 30 MB of memory.
 
+> **v0.5.** A Usage view (sidebar footer, ⌘⇧U, command palette) shows what Claude Code and Codex report about your account limits, with reset times and how fresh each value is. Both adapters are optional and read-only; see *Usage* below.
+>
 > **v0.4.** Terminals split into panes, horizontally or vertically, and every pane can search its scrollback. See *Split panes* below.
 >
 > **v0.2.** Each project now opens into an integrated terminal workspace: any number of independent shell, Claude Code and Codex sessions per project, as compact tabs, running on real system PTYs. Foyer is provider-independent. It starts your installed `claude` and `codex` unmodified through your login shell, so sign-in, permissions and usage limits are the ones you already have.
@@ -59,6 +61,15 @@ Split a project's terminal with ⌘D (side by side) or ⇧⌘D (stacked), or rig
 - **Tabs still list every session.** Clicking a tab that is already visible focuses its pane; clicking a hidden one shows it in the focused pane. A tab's right-click menu can show a session to the right of, or below, the focused pane.
 - **Find (⌘F)** opens a small bar in the pane's corner. It searches the whole scrollback (lower-case ignores case, a capital makes it exact), highlights matches and jumps between them with Enter / ⇧Enter. Esc returns to the terminal.
 - A program that turns on mouse reporting (vim, htop) keeps its right clicks; use the tab menu, the palette or the shortcuts for pane actions there.
+
+## Usage
+
+Open **Usage** from the sidebar footer, ⌘⇧U or the palette. It shows account limits per provider, with a progress bar, the time to reset, the source and how old the observation is. Values past their reset time show as expired; nothing is ever estimated or summed.
+
+- **Claude Code** (Settings › Agents › *Claude Code usage*, off by default). New Claude Code sessions started from Foyer report model, effort, context use, subscription limits and Claude Code's own cost estimate through a status line Foyer adds with `--settings`. If you, a project or your organization already set a status line, it is kept and nothing is collected. Context is a snapshot at the last report, not tokens used. Costs are estimates and are never added together.
+- **Codex** (Settings › Agents › *Codex usage*, on by default but only acts when you refresh or open Usage with stale data). Foyer asks the installed Codex app-server (`account/read`, `account/rateLimits/read`) for your account limits and shuts it down. It uses Codex's existing sign-in, never reads credential files and never starts a model request.
+
+Last known values survive closing terminals and restarts (`usage-cache.json`, next to the config).
 
 ## Your data
 

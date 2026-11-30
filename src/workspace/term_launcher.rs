@@ -167,6 +167,7 @@ impl Workspace {
                     }))
                     .into_any_element(),
             ))
+            .child(self.render_usage_settings(row, cx))
             .child(row(
                 "Claude Code".into(),
                 found(self.agents.claude.as_deref()),

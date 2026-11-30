@@ -74,7 +74,8 @@ actions!(
         PrevPane,
         ToggleZoomPane,
         ClosePane,
-        FindInTerminal
+        FindInTerminal,
+        OpenUsage
     ]
 );
 
@@ -292,6 +293,8 @@ pub struct Workspace {
     active: HashMap<usize, usize>,
     /// Hook-log data of tracked Claude Code sessions (optional; empty when tracking is off).
     observed: Vec<Session>,
+    /// Usage Observatory: observations, opt-ins and the Usage view state.
+    usage: usage_state::UsageUi,
     /// Last seen size/time of each tracked hook log, so quiet logs are never re-read.
     stamps: HashMap<String, Stamp>,
     /// Sessions that need the user right now (derived; see `sync_attention`).
@@ -348,6 +351,21 @@ mod sidebar;
 mod splits;
 #[path = "terminals.rs"]
 mod terminals;
+#[path = "usage_demo.rs"]
+mod usage_demo;
+#[path = "usage_cards.rs"]
+mod usage_cards;
+#[path = "usage_launch.rs"]
+mod usage_launch;
+#[path = "usage_settings.rs"]
+mod usage_settings;
+#[path = "usage_state.rs"]
+mod usage_state;
+#[path = "usage_view.rs"]
+mod usage_view;
+#[cfg(test)]
+#[path = "usage_tests.rs"]
+mod usage_tests;
 #[cfg(test)]
 #[path = "test_support.rs"]
 mod test_support;

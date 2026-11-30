@@ -262,25 +262,13 @@ impl Workspace {
     ) -> gpui_kit::Div {
         match (session.kind, self.reported(session)) {
             (AgentKind::Shell | AgentKind::Custom, _) => div(),
-            (AgentKind::Claude, Some(report)) => {
-                claude_report_facts(report, exited, theme)
+            (AgentKind::Claude, report) => {
+                self.claude_inspector_facts(session, report, exited, theme)
             }
-            (AgentKind::Claude, None) if session.launch_id.is_some() => div()
-                .child(inspector_section("Reported by Claude Code", theme))
-                .child(inspector_note(
-                    "Tracking is on. Nothing has been reported yet.",
-                    theme,
-                )),
-            (AgentKind::Claude, None) => div()
-                .child(inspector_section("Reported by Claude Code", theme))
-                .child(inspector_note(
-                    "Not tracked. Turn on “Track Claude Code sessions” in Settings › Agents; it applies to new sessions.",
-                    theme,
-                )),
             (AgentKind::Codex, _) => div()
                 .child(inspector_section("Reported by Codex", theme))
                 .child(inspector_note(
-                    "Codex does not report activity to Foyer. Only process facts are shown.",
+                    "Codex does not report activity or session metrics to Foyer. Account limits are in Usage.",
                     theme,
                 )),
         }
@@ -306,7 +294,7 @@ impl Workspace {
     }
 }
 
-fn inspector_section(name: &'static str, theme: &UiTheme) -> gpui_kit::Div {
+pub(super) fn inspector_section(name: &'static str, theme: &UiTheme) -> gpui_kit::Div {
     div()
         .pt(px(14.))
         .pb(px(4.))
@@ -316,7 +304,7 @@ fn inspector_section(name: &'static str, theme: &UiTheme) -> gpui_kit::Div {
         .child(name)
 }
 
-fn inspector_row(key: &'static str, value: String, theme: &UiTheme) -> gpui_kit::Div {
+pub(super) fn inspector_row(key: &'static str, value: String, theme: &UiTheme) -> gpui_kit::Div {
     div()
         .flex()
         .items_baseline()
@@ -333,7 +321,7 @@ fn inspector_row(key: &'static str, value: String, theme: &UiTheme) -> gpui_kit:
         .child(div().min_w_0().truncate().child(value))
 }
 
-fn inspector_note(text: &'static str, theme: &UiTheme) -> gpui_kit::Div {
+pub(super) fn inspector_note(text: &'static str, theme: &UiTheme) -> gpui_kit::Div {
     div()
         .py(px(3.))
         .text_size(theme.text(12.))
@@ -341,7 +329,7 @@ fn inspector_note(text: &'static str, theme: &UiTheme) -> gpui_kit::Div {
         .child(text)
 }
 
-fn claude_report_facts(
+pub(super) fn claude_report_facts(
     report: &agent::Observed,
     exited: bool,
     theme: &UiTheme,
@@ -362,8 +350,5 @@ fn claude_report_facts(
         .when_some(report.last_ms, |element, ms| {
             element.child(inspector_row("Last report", ago(ms), theme))
         })
-        .child(inspector_note(
-            "From Claude Code hooks. Foyer reads no usage, cost or quota data.",
-            theme,
-        ))
+        .child(inspector_note("From Claude Code hooks.", theme))
 }

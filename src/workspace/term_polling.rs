@@ -4,6 +4,7 @@ impl Workspace {
     /// Re-reads the hook logs of tracked sessions, every project at once, whatever is on screen.
     /// Only logs whose size or time changed are read (see `agent::refresh_tracked`).
     pub(in crate::workspace::root) fn refresh_sessions(&mut self, cx: &mut Context<Self>) {
+        self.poll_usage(cx);
         let Some(base) = self.data_dir() else { return };
         let ids: Vec<&str> = self
             .terminals

@@ -148,6 +148,7 @@ impl Workspace {
             .when_some(self.project_badge(id, cx), |row, badge| row.trailing(badge))
             .on_activate(cx.listener(move |this, _, _, cx| {
                 this.selected = Some(id);
+                this.usage.open = false;
                 cx.notify();
             }));
         Menu::new(&project.menu, "Project actions")
@@ -178,6 +179,13 @@ impl Workspace {
     ) -> Sidebar {
         sidebar.footer(
             div().flex().flex_col().child(
+                div().debug_selector(|| "open-usage".into()).child(SidebarItem::new("open-usage", "Usage")
+                    .size(SidebarItemSize::Small)
+                    .icon(hugeicon(HugeIcon::ChartBar).size(px(16.)).text_color(muted))
+                    .selected(self.usage.open)
+                    .trailing(Kbd::new("⌘⇧U"))
+                    .on_activate(cx.listener(|this, _, _, cx| this.open_usage(cx)))),
+            ).child(
                 SidebarItem::new("open-settings", "Settings")
                     .size(SidebarItemSize::Small)
                     .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))

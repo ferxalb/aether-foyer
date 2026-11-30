@@ -19,7 +19,7 @@ use gpui_kit::{
 };
 
 use super::{Modal, Workspace};
-use crate::agent::{self, Activity, AgentKind, Launch, Session, Tracking};
+use crate::agent::{self, Activity, AgentKind, Session, Tracking};
 use crate::terminal::{self, Core, SpawnSpec};
 use crate::terminal_view::{TerminalEvent, TerminalView};
 use crate::ui::menu::MenuState;
@@ -113,6 +113,8 @@ mod term_polling;
 mod term_project_view;
 #[path = "term_state.rs"]
 mod term_state;
+#[path = "usage_inspector.rs"]
+mod usage_inspector;
 #[path = "term_status.rs"]
 mod term_status;
 #[path = "term_tabs.rs"]

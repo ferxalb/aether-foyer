@@ -17,6 +17,7 @@ pub enum HugeIcon {
     Claude,
     ClaudeCode,
     Codex,
+    ChartBar,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -41,6 +42,7 @@ pub enum HugeIcon {
     PanelRight,
     Pencil,
     Plus,
+    RefreshCw,
     Search,
     Settings,
     SlidersHorizontal,
@@ -117,6 +119,12 @@ impl AssetSource for HugeiconsAssets {
             }
             "icons/hugeicons/Check.svg" => {
                 Some(include_bytes!("../assets/icons/hugeicons/Check.svg") as &'static [u8])
+            }
+            "icons/hugeicons/ChartBar.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/ChartBar.svg") as &'static [u8])
+            }
+            "icons/hugeicons/RefreshCw.svg" => {
+                Some(include_bytes!("../assets/icons/hugeicons/RefreshCw.svg") as &'static [u8])
             }
             "icons/hugeicons/ChevronDown.svg" => {
                 Some(include_bytes!("../assets/icons/hugeicons/ChevronDown.svg") as &'static [u8])

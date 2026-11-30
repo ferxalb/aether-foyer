@@ -101,7 +101,7 @@ impl Workspace {
     /// The terminal currently on screen, if any.
 
     pub(in crate::workspace::root) fn visible_terminal(&self) -> Option<Entity<TerminalView>> {
-        if self.settings.is_some() {
+        if self.settings.is_some() || self.usage.open {
             return None;
         }
         self.active_session(self.selected?).map(|t| t.view.clone())

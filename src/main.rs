@@ -6,6 +6,7 @@ mod terminal;
 mod terminal_view;
 #[allow(unused_imports, dead_code)]
 mod ui;
+mod usage;
 mod workspace;
 
 use config::Config;
@@ -24,6 +25,11 @@ fn main() {
     // `--hook`: Claude Code lifecycle hook recorder; must stay silent and never open a window.
     if std::env::args().nth(1).as_deref() == Some("--hook") {
         agent::run_hook();
+        return;
+    }
+    // `--statusline`: Claude Code status line recorder (opt-in usage adapter); also silent.
+    if std::env::args().nth(1).as_deref() == Some("--statusline") {
+        usage::claude::run_statusline();
         return;
     }
     START.get_or_init(std::time::Instant::now);

@@ -7,6 +7,7 @@ impl Workspace {
         session: usize,
         cx: &mut Context<Self>,
     ) {
+        self.usage.open = false;
         // In a split, the tab's session takes the focused pane (or its pane takes focus).
         self.show_in_layout(project, session);
         self.active.insert(project, session);
@@ -176,6 +177,8 @@ impl Workspace {
         let Some(i) = self.terminals.iter().position(|t| t.id == id) else {
             return;
         };
+        // Take the session's last status line report before its files go.
+        self.poll_usage(cx);
         let closed = self.terminals.remove(i);
         // Dropping the session hangs up its process.
         closed.view.read(cx).core().kill();
@@ -241,6 +244,7 @@ impl Workspace {
         project: Option<usize>,
         cx: &mut Context<Self>,
     ) {
+        self.poll_usage(cx);
         let base = self.data_dir();
         self.terminals.retain(|t| {
             if project.is_some_and(|p| p != t.project) {

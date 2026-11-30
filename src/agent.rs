@@ -243,7 +243,7 @@ pub fn new_launch_id() -> String {
     )
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() < 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
@@ -306,6 +306,7 @@ pub fn remove_session(base: &Path, id: &str) {
     if let Some(path) = log_path(base, id) {
         fs::remove_file(path).ok();
     }
+    crate::usage::claude::remove_status(base, id);
 }
 
 /// Modification time and length of a hook log; compared before the file is read again.
@@ -377,7 +378,7 @@ pub fn prune(base: &Path, max_age: Duration) {
             .ok()
             .and_then(|t| t.elapsed().ok())
             .is_some_and(|age| age > max_age);
-        if old && e.path().extension().is_some_and(|x| x == "log") {
+        if old && e.path().extension().is_some_and(|x| x == "log" || x == "json") {
             fs::remove_file(e.path()).ok();
         }
     }

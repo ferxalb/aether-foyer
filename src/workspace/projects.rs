@@ -48,6 +48,8 @@ impl Workspace {
             confirm_remove: self.confirm_remove,
             show_paths: self.show_paths,
             track_claude: self.track_claude,
+            usage_claude: self.usage.claude,
+            usage_codex: self.usage.codex,
             confirm_close: self.confirm_close,
             inspector_open: self.inspector_open,
             commands: self.commands.clone(),
@@ -135,6 +137,7 @@ impl Workspace {
                 .on_click(act(|t, id, _, cx| {
                     t.selected = Some(id);
                     t.settings = None;
+                    t.usage.open = false;
                     cx.notify();
                 })),
             MenuItem::new("rename", "Rename…")
