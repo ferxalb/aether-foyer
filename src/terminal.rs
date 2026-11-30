@@ -2,9 +2,12 @@
 //! `alacritty_terminal` VT state machine. Foyer owns no escape-sequence parser; this module
 //! only wires bytes in, bytes out, resize and process lifecycle.
 //!
-//! Threads: one reader per session (PTY -> VT grid) and one waiter (child exit status).
-//! Both wake the UI through an `async_channel`, so an idle session costs nothing: there are
-//! no timers and no polling anywhere.
+//! Threads: one reader per session (PTY -> VT grid), one writer (bounded input queue, see
+//! `writer`) and one waiter (child exit status). The reader and waiter wake the UI through an
+//! `async_channel`, so an idle session costs nothing: there are no timers and no polling.
+//!
+//! Layout: this file holds the types and `Core`'s methods; `spawn` starts a session, `reader`
+//! is the output path, `writer` the input path, `search` Find, `commands` what to run.
 
 use std::{
     io::{Read, Write},
@@ -27,6 +30,14 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 
 #[path = "terminal/metrics.rs"]
 mod metrics;
+#[path = "terminal/reader.rs"]
+mod reader;
+#[path = "terminal/spawn.rs"]
+mod spawn;
+#[path = "terminal/writer.rs"]
+mod writer;
+pub use reader::Proxy;
+use writer::Writer;
 
 pub const SCROLLBACK: usize = 10_000;
 
@@ -90,69 +101,19 @@ impl Dimensions for Size {
     }
 }
 
-/// Bytes for the child. Sending never blocks: a dedicated thread owns the PTY writer, so a
-/// stalled child (full input buffer) can freeze neither the UI nor the reader thread that
-/// answers its terminal queries.
-type SharedWriter = Sender<Vec<u8>>;
-
-/// Receives what the VT engine wants to tell the host. Answers to terminal queries
-/// (device attributes, cursor position, ...) go straight back into the PTY.
-#[derive(Clone)]
-pub struct Proxy {
-    tx: Sender<Msg>,
-    writer: SharedWriter,
-}
-
-impl EventListener for Proxy {
-    fn send_event(&self, event: Event) {
-        let msg = match event {
-            Event::PtyWrite(text) => {
-                write_all(&self.writer, text.as_bytes());
-                return;
-            }
-            Event::Title(t) => Msg::Title(Some(t)),
-            Event::ResetTitle => Msg::Title(None),
-            Event::Bell => Msg::Bell,
-            Event::ClipboardStore(_, text) => Msg::ClipboardStore(text),
-            Event::ColorRequest(i, f) => Msg::ColorRequest(i, f),
-            Event::TextAreaSizeRequest(f) => Msg::SizeRequest(f),
-            _ => return,
-        };
-        self.tx.send_blocking(msg).ok();
-    }
-}
-
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn write_all(writer: &SharedWriter, bytes: &[u8]) {
-    // A closed channel means the child is gone; the waiter thread reports that.
-    writer.try_send(bytes.to_vec()).ok();
-}
-
-fn spawn_writer(mut w: Box<dyn Write + Send>) -> Result<SharedWriter, String> {
-    let (tx, rx) = async_channel::unbounded::<Vec<u8>>();
-    std::thread::Builder::new()
-        .name("foyer-pty-write".into())
-        .spawn(move || {
-            while let Ok(bytes) = rx.recv_blocking() {
-                if w.write_all(&bytes).and_then(|_| w.flush()).is_err() {
-                    break;
-                }
-            }
-        })
-        .map_err(|e| e.to_string())?;
-    Ok(tx)
 }
 
 /// One running process behind one VT grid.
 pub struct Core {
     term: Arc<Mutex<Term<Proxy>>>,
-    writer: SharedWriter,
+    writer: Writer,
     master: Mutex<Box<dyn MasterPty + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     dirty: Arc<AtomicBool>,
+    /// A bell is pending for the UI; re-armed with `dirty` (see [`Proxy`]).
+    bell: Arc<AtomicBool>,
     exit: Arc<Mutex<Option<Exit>>>,
     /// (cols, rows, cell width px, cell height px)
     size: Mutex<(u16, u16, u16, u16)>,
@@ -161,108 +122,21 @@ pub struct Core {
 }
 
 impl Core {
-    pub fn spawn(spec: &SpawnSpec) -> Result<(Arc<Core>, Receiver<Msg>), String> {
-        let (cols, rows) = (spec.cols.max(2), spec.rows.max(1));
-        let pair = native_pty_system()
-            .openpty(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|e| format!("could not open a terminal device: {e}"))?;
-
-        let mut cmd = CommandBuilder::new(&spec.program);
-        cmd.args(&spec.args);
-        cmd.cwd(&spec.cwd);
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
-        cmd.env("TERM_PROGRAM", "AETHER Foyer");
-        cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
-        if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
-            // Apps started from Finder carry no locale; without one most CLIs fall back to ASCII.
-            cmd.env("LANG", "en_US.UTF-8");
-        }
-        for (k, v) in &spec.env {
-            cmd.env(k, v);
-        }
-
-        let mut child = pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|e| format!("could not start {}: {e}", spec.program.display()))?;
-        // The child holds the only slave end now; dropping ours lets EOF reach the reader.
-        drop(pair.slave);
-        let killer = child.clone_killer();
-        let pid = child.process_id();
-        let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let writer: SharedWriter =
-            spawn_writer(pair.master.take_writer().map_err(|e| e.to_string())?)?;
-
-        let (tx, rx) = async_channel::unbounded();
-        let proxy = Proxy {
-            tx: tx.clone(),
-            writer: writer.clone(),
-        };
-        let config = TermConfig {
-            scrolling_history: SCROLLBACK,
-            ..TermConfig::default()
-        };
-        let term = Arc::new(Mutex::new(Term::new(
-            config,
-            &Size {
-                cols: cols as usize,
-                rows: rows as usize,
-            },
-            proxy,
-        )));
-        let dirty = Arc::new(AtomicBool::new(false));
-        let exit = Arc::new(Mutex::new(None));
-
-        let metrics = std::env::var_os("AETHER_TERMINAL_TIMING")
-            .map(|_| Arc::new(Mutex::new(metrics::Metrics::default())));
-        {
-            let metrics = metrics.clone();
-            let (term, tx, dirty) = (term.clone(), tx.clone(), dirty.clone());
-            std::thread::Builder::new()
-                .name("foyer-pty-read".into())
-                .spawn(move || read_loop(reader, term, tx, dirty, metrics))
-                .map_err(|e| e.to_string())?;
-        }
-        {
-            let (exit, tx) = (exit.clone(), tx);
-            std::thread::Builder::new()
-                .name("foyer-pty-wait".into())
-                .spawn(move || {
-                    let code = child.wait().map(|s| s.exit_code()).unwrap_or(1);
-                    let status = Exit { code };
-                    *lock(&exit) = Some(status);
-                    tx.send_blocking(Msg::Exited(status)).ok();
-                })
-                .map_err(|e| e.to_string())?;
-        }
-
-        let core = Core {
-            term,
-            writer,
-            master: Mutex::new(pair.master),
-            killer: Mutex::new(killer),
-            dirty,
-            exit,
-            size: Mutex::new((cols, rows, 0, 0)),
-            pid,
-            metrics,
-        };
-        Ok((Arc::new(core), rx))
-    }
-
     /// Runs `f` with the VT state locked. Keep it short: the reader thread waits on it.
     pub fn with_term<R>(&self, f: impl FnOnce(&mut Term<Proxy>) -> R) -> R {
         f(&mut lock(&self.term))
     }
 
-    pub fn write(&self, bytes: &[u8]) {
-        write_all(&self.writer, bytes);
+    /// Queues input for the child without ever blocking. `false` means the bytes were dropped
+    /// because the child is not reading and the bounded queue is full (see `writer`).
+    pub fn write(&self, bytes: &[u8]) -> bool {
+        self.writer.send(bytes)
+    }
+
+    /// Input accepted but not yet delivered to the child.
+    #[cfg(test)]
+    pub fn pending_input(&self) -> usize {
+        self.writer.pending()
     }
 
     pub fn exit(&self) -> Option<Exit> {
@@ -273,6 +147,7 @@ impl Core {
     /// the next wakeup; a session that is not painted therefore never wakes the UI again.
     pub fn take_dirty(&self) {
         self.dirty.store(false, Ordering::Release);
+        self.bell.store(false, Ordering::Release);
     }
 
     pub fn size(&self) -> (u16, u16, u16, u16) {
@@ -327,37 +202,7 @@ impl Core {
 impl Drop for Core {
     fn drop(&mut self) {
         self.kill();
-    }
-}
-
-fn read_loop(
-    mut reader: Box<dyn Read + Send>,
-    term: Arc<Mutex<Term<Proxy>>>,
-    tx: Sender<Msg>,
-    dirty: Arc<AtomicBool>,
-    metrics: Option<Arc<Mutex<metrics::Metrics>>>,
-) {
-    let mut parser: Processor = Processor::new();
-    let mut buf = vec![0u8; 64 * 1024];
-    loop {
-        match reader.read(&mut buf) {
-            Ok(0) => break,
-            Ok(n) => {
-                {
-                    let mut term = lock(&term);
-                    if let Some(metrics) = &metrics {
-                        lock(metrics).output(n);
-                    }
-                    parser.advance(&mut *term, &buf[..n]);
-                }
-                if !dirty.swap(true, Ordering::AcqRel) && tx.send_blocking(Msg::Wakeup).is_err() {
-                    break;
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            // EIO is how a PTY reports that the child side closed.
-            Err(_) => break,
-        }
+        self.writer.close();
     }
 }
 

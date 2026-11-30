@@ -2,6 +2,7 @@ mod agent;
 mod config;
 mod icons;
 mod panes;
+mod startup;
 mod terminal;
 mod terminal_view;
 #[allow(unused_imports, dead_code)]
@@ -19,8 +20,6 @@ use ui::{
 };
 use workspace::Workspace;
 
-pub static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-
 fn main() {
     // `--hook`: Claude Code lifecycle hook recorder; must stay silent and never open a window.
     if std::env::args().nth(1).as_deref() == Some("--hook") {
@@ -32,7 +31,7 @@ fn main() {
         usage::claude::run_statusline();
         return;
     }
-    START.get_or_init(std::time::Instant::now);
+    startup::begin();
     // Demo runs never read or write the user's configuration.
     let path = if std::env::var_os("AETHER_DEMO").is_some() {
         None
@@ -40,6 +39,7 @@ fn main() {
         Config::default_path()
     };
     let config = path.as_deref().map(Config::load).unwrap_or_default();
+    startup::mark("config loaded");
 
     let sane = |v: f32, lo: f32, hi: f32| v.is_finite() && (lo..=hi).contains(&v);
     let [x, y, w, h] = match config.window {
@@ -67,6 +67,7 @@ fn main() {
         "system" => Appearance::System,
         _ => Appearance::Dark,
     };
+    startup::mark("options built, entering run");
     run(
         AppConfig::new("AETHER Foyer")
             .themes(app_theme::light(), app_theme::dark())

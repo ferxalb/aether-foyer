@@ -96,12 +96,18 @@ pub fn run<V: Render>(
     root: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
 ) {
     let launch = move |cx: &mut App| {
+        crate::startup::mark("platform ready, app launch callback");
         let options = config.install(cx);
+        crate::startup::mark("fonts + theme installed");
         cx.open_window(options, |window, cx| {
+            crate::startup::mark("native window created");
             follow_system(window, cx).detach();
-            cx.new(|cx| root(window, cx))
+            let view = cx.new(|cx| root(window, cx));
+            crate::startup::mark("root view built");
+            view
         })
         .expect("open the application window");
+        crate::startup::mark("open_window returned");
         cx.activate(true);
     };
     let application = gpui_kit::platform::application().with_assets(HugeiconsAssets);

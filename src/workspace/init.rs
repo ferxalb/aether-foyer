@@ -42,16 +42,23 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        crate::startup::mark("Workspace::new begin");
         bind_workspace_keys(cx);
-        app_menu::install_menus(cx);
+        crate::startup::mark("keys bound");
         let controls = WorkspaceControls::new(window, cx);
+        crate::startup::mark("inputs + dialogs built");
         let mut this = Self::from_config(&config, config_path, controls);
+        crate::startup::mark("state from config (agent detection)");
         this.subscribe_controls(window, cx);
         this.observe_window(window, cx);
         this.install_window_hooks(window, cx);
+        // After the window hooks: callbacks run in registration order, and the menu bar must
+        // not delay the first-frame marker (nor, in practice, the first frame).
+        app_menu::install_menus_after_first_frame(window);
         window.focus(&this.focus, cx);
         this.restore_projects(&config, cx);
         this.start_demo(window, cx);
+        crate::startup::mark("Workspace::new done");
         this
     }
 
@@ -197,10 +204,13 @@ impl Workspace {
             .unwrap_or(true)
         });
         if std::env::var_os("AETHER_TIMING").is_some() {
-            window.on_next_frame(|_, _| {
-                if let Some(start) = crate::START.get() {
+            window.on_next_frame(|window, _| {
+                if let Some(start) = crate::startup::START.get() {
                     eprintln!("first frame: {:?}", start.elapsed());
                 }
+                // Callbacks run before their frame is drawn, so this one runs once the first
+                // frame has been presented: the moment the window shows content.
+                window.on_next_frame(|_, _| crate::startup::mark("first frame presented"));
             });
         }
     }

@@ -1,5 +1,19 @@
 use super::*;
 
+/// Installs the menu bar once the first frame is on screen. Building the native menu bar costs
+/// about 100 ms inside AppKit (measured with Time Profiler, independent of the Services item),
+/// and nothing needs it before the window is visible: every shortcut is a GPUI key binding.
+/// Callbacks registered here run before the *next* frame is drawn, so the inner one runs after
+/// the first frame has been presented.
+pub(super) fn install_menus_after_first_frame(window: &mut Window) {
+    window.on_next_frame(|window, _| {
+        window.on_next_frame(|_, cx| {
+            install_menus(cx);
+            crate::startup::mark("menus installed (deferred)");
+        })
+    });
+}
+
 /// Installs the native application menu bar. GPUI only creates a main menu on
 /// macOS when the app asks for one: without it the bar keeps showing the
 /// previously active app and Cmd+Q does nothing.
