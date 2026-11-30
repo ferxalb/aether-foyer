@@ -1,5 +1,6 @@
 //! Nova menus composed from Kit buttons and popup positioning.
 use super::{
+    menu_motion,
     button::{ButtonSize, ButtonVariant, style_button},
     kbd::{format_shortcut, key_label},
     theme::{
@@ -179,6 +180,10 @@ pub struct MenuState {
     typed_at: Option<web_time::Instant>,
     submenu_timer: Option<gpui_kit::Task<()>>,
     width: Option<Pixels>,
+    /// Bumped per open so the arrival animation replays; `animate` is false for
+    /// keyboard opens and context menus (instant, per the animation rules).
+    opened: u64,
+    animate: bool,
 }
 
 /// How long the pointer rests on a submenu row before the submenu opens.
@@ -228,6 +233,8 @@ impl MenuState {
             typed_at: None,
             submenu_timer: None,
             width: None,
+            opened: 0,
+            animate: false,
         }
     }
     /// Gives the root panel a fixed width instead of sizing it to its widest
@@ -254,6 +261,11 @@ impl MenuState {
     /// Opens the menu at its trigger and transfers keyboard focus into it.
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_at(None, window, cx);
+        self.animate = true;
+    }
+    /// Opens at the trigger without the arrival animation (keyboard opens).
+    pub fn open_instant(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_at(None, window, cx);
     }
     /// Opens at a pointer position, or at the trigger when the position is
     /// absent. A menu with no entries stays closed, so a context area whose
@@ -277,6 +289,8 @@ impl MenuState {
             self.anchor = Bounds::new(point, gpui_kit::size(gpui_kit::px(0.), gpui_kit::px(0.)));
         }
         self.open = true;
+        self.animate = false;
+        self.opened += 1;
         self.path.clear();
         self.query.clear();
         self.highlighted = vec![self.items.iter().position(MenuItem::enabled)];
@@ -724,7 +738,12 @@ impl Render for MenuState {
                         }))
                         .offset(t.space(1.))
                         .occlude()
-                        .child(popup),
+                        .child(if depth == 0 && self.animate {
+                            let id = (ElementId::from(("menu-open", cx.entity_id())), self.opened.to_string());
+                            menu_motion::open_in(popup, id).into_any_element()
+                        } else {
+                            popup.into_any_element()
+                        }),
                 )
                 .with_priority(gpui_kit::base::POPUP_PRIORITY + depth),
             );
@@ -810,7 +829,7 @@ impl RenderOnce for Menu {
                     && ((!context && (key == "down" || key == "up"))
                         || (context && key == "f10" && event.keystroke.modifiers.shift))
                 {
-                    keyboard.update(cx, |this, cx| this.open(window, cx));
+                    keyboard.update(cx, |this, cx| this.open_instant(window, cx));
                     cx.stop_propagation();
                 }
             });
