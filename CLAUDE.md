@@ -34,6 +34,14 @@ AETHER_DEMO=1 cargo run --release   # sample projects, never touches the real co
 - v0.5 Usage Observatory: `src/usage/` (no GPUI) holds the model (`mod.rs`: `Quota`, `QuotaState`, account vs session types), Claude status line parsing and `--statusline` mode (`claude.rs`; payload stored per launch as `sessions/<id>.status.json`, read with stat-before-read through `refresh_sessions`), existing-`statusLine` detection and the per-launch settings file (`claude_settings.rs`; never replaces a user/project/managed status line, no `refreshInterval`), the read-only Codex app-server client (`codex_rpc.rs`: only `initialize`, `initialized`, `account/read`, `account/rateLimits/read`; always killed and reaped) and parser (`codex.rs`), `store.rs` (last known snapshots, independent of terminals), `cache.rs` (`usage-cache.json`) and `present.rs` (what a quota row says: current/stale/expired). Workspace side is `src/workspace/usage_*.rs` (state hook `Workspace::usage`, launch settings, view, inspector section, settings switches, demo). Account quotas are never summed; unreported values are `None`, never zero. Opt-ins: `usage_claude` (default off) and `usage_codex`. `AETHER_DEMO=usage|usagestale` show fixtures and never start a helper. Tests use stand-in `claude`/`codex` scripts only.
 - `src/ui/` is **generated gpuicn v0.13.8 source** (editable, but prefer `gpuicn status|diff|add <component>`). Don't restyle it ad hoc; compose these components. `#[allow(unused_imports, dead_code)]` is applied to `mod ui` only, so warnings in your own code still show.
 
+## Public docs rules (mandatory)
+
+`README.md`, `KNOWN_ISSUES.md` and any other file a user or visitor reads are public.
+
+- **Never put machine or personal details in them**: CPU/RAM/disk model, OS or toolchain versions, hostnames, usernames, home-directory paths, emails, or anything that identifies the author's machine. Describe benchmark results generically ("a desktop-class machine") and say numbers vary with hardware.
+- **Never put debug/inspection env vars or raw dev commands in them** (`AETHER_DEMO`, `AETHER_TIMING`, `AETHER_CONFIG_DIR`, `target/release/...` paths). Those live only in this file. The only run commands allowed in public docs are `cargo build --release`, `cargo run --release`, `cargo test` and `cargo bench --bench core`.
+- Before finishing any docs edit, grep the public files for the above and remove hits.
+
 ## Modularity rules (mandatory)
 
 Every feature, integration and fix is built as small modules, components and sections. Never as more lines in a file that is already big.

@@ -951,17 +951,22 @@ fn snapshot(core: &Core, pal: &Palette, focused: bool, hl: &Highlights) -> Snaps
                 && (line as usize) < term.screen_lines()
                 && content.cursor.shape != CursorShape::Hidden
             {
-                let wide = cells.iter().any(|c| {
-                    c.line == line as usize
-                        && c.col == p.column.0
-                        && c.flags.contains(Flags::WIDE_CHAR)
-                });
+                let wide = cells
+                    .get(line as usize * columns + p.column.0)
+                    .is_some_and(|c| {
+                        c.line == line as usize
+                            && c.col == p.column.0
+                            && c.flags.contains(Flags::WIDE_CHAR)
+                    });
                 cursor = Some((p.column.0, line as usize, content.cursor.shape, wide));
             }
         }
         // A block cursor repaints its glyph in the background color for contrast.
         if let (Some((col, line, CursorShape::Block, _)), true) = (cursor, focused) {
-            if let Some(c) = cells.iter_mut().find(|c| c.line == line && c.col == col) {
+            if let Some(c) = cells
+                .get_mut(line * columns + col)
+                .filter(|c| c.line == line && c.col == col)
+            {
                 c.fg = pal.bg;
             }
         }

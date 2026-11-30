@@ -87,7 +87,10 @@ impl Dimensions for Size {
     }
 }
 
-type SharedWriter = Arc<Mutex<Box<dyn Write + Send>>>;
+/// Bytes for the child. Sending never blocks: a dedicated thread owns the PTY writer, so a
+/// stalled child (full input buffer) can freeze neither the UI nor the reader thread that
+/// answers its terminal queries.
+type SharedWriter = Sender<Vec<u8>>;
 
 /// Receives what the VT engine wants to tell the host. Answers to terminal queries
 /// (device attributes, cursor position, ...) go straight back into the PTY.
@@ -121,9 +124,23 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn write_all(writer: &SharedWriter, bytes: &[u8]) {
-    let mut w = lock(writer);
-    // A failed write means the child is gone; the waiter thread reports that.
-    w.write_all(bytes).and_then(|_| w.flush()).ok();
+    // A closed channel means the child is gone; the waiter thread reports that.
+    writer.try_send(bytes.to_vec()).ok();
+}
+
+fn spawn_writer(mut w: Box<dyn Write + Send>) -> Result<SharedWriter, String> {
+    let (tx, rx) = async_channel::unbounded::<Vec<u8>>();
+    std::thread::Builder::new()
+        .name("foyer-pty-write".into())
+        .spawn(move || {
+            while let Ok(bytes) = rx.recv_blocking() {
+                if w.write_all(&bytes).and_then(|_| w.flush()).is_err() {
+                    break;
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(tx)
 }
 
 /// One running process behind one VT grid.
@@ -175,9 +192,8 @@ impl Core {
         let killer = child.clone_killer();
         let pid = child.process_id();
         let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let writer: SharedWriter = Arc::new(Mutex::new(
-            pair.master.take_writer().map_err(|e| e.to_string())?,
-        ));
+        let writer: SharedWriter =
+            spawn_writer(pair.master.take_writer().map_err(|e| e.to_string())?)?;
 
         let (tx, rx) = async_channel::unbounded();
         let proxy = Proxy {
@@ -315,7 +331,13 @@ impl Core {
                 chars.clear();
                 at.clear();
                 let row = &t.grid()[Line(line)];
-                for col in 0..columns {
+                // Blank tails cannot start a match; keep `needle.len()` of them for queries
+                // that end in spaces. Most history rows are mostly blank.
+                let used = (0..columns)
+                    .rev()
+                    .find(|&c| !matches!(row[Column(c)].c, ' ' | '\0'))
+                    .map_or(0, |c| c + 1);
+                for col in 0..(used + needle.len()).min(columns) {
                     let cell = &row[Column(col)];
                     if cell
                         .flags

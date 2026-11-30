@@ -2,7 +2,7 @@
 
 **A fast, native desktop app that organizes your work around projects.**
 
-Foyer is the front door: you keep a list of your projects in a sidebar, jump between them in a keystroke, and each one opens into its own clean workspace. It is a real desktop application, not a web page in disguise. It starts in about a fifth of a second, sits at roughly 0% CPU when idle and uses about 30 MB of memory.
+Foyer is the front door: you keep a list of your projects in a sidebar, jump between them in a keystroke, and each one opens into its own clean workspace. It is a real desktop application, not a web page in disguise. It shows its first frame in roughly a third of a second, sits at about 0% CPU when idle and uses about 32 MB of memory. Measured numbers are in *Performance* below.
 
 > **v0.5.** A Usage view (sidebar footer, ⌘⇧U, command palette) shows what Claude Code and Codex report about your account limits, with reset times and how fresh each value is. Both adapters are optional and read-only; see *Usage* below.
 >
@@ -71,6 +71,28 @@ Open **Usage** from the sidebar footer, ⌘⇧U or the palette. It shows account
 
 Last known values survive closing terminals and restarts (`usage-cache.json`, next to the config).
 
+## Performance
+
+Measured on a desktop-class machine running macOS, release profile (thin LTO). Numbers vary with hardware. Reproduce the core numbers with `cargo bench --bench core`.
+
+| Measure | Result |
+| --- | --- |
+| First frame (warm, 6 runs) | 306 to 366 ms (a cold first launch took 1.0 s) |
+| Idle CPU | 0.0 to 0.1% (no timers or animation loops) |
+| Memory | 32 MB footprint (`top`), 69 MB RSS (`ps`) |
+| Binary | 15.4 MiB, stripped |
+| Keystroke to parsed output and UI wakeup (PTY echo, p50 / p99) | 14 µs / 18 µs |
+| `Core::write` on the UI thread (p50 / p99) | 0.1 µs / 0.6 µs |
+| 4 MiB paste into a child that is not reading | 2 ms, UI never blocks |
+| Walking a 200x50 grid under the VT lock (p50) | 23 µs |
+| Scrollback find, 10,000 lines (p50 / p99) | 3.6 ms / 4.0 ms (was 17.3 ms / 63.8 ms) |
+| PTY + VT throughput (`cat` of a 32 MiB file) | 53 MB/s |
+
+What these do and do not say:
+
+- The core numbers cover everything Foyer controls between a key press and a repaint request. They stop before GPUI draws the frame and before the display scans out, so they are not end-to-end input latency, and no desktop app on a 60 Hz display can show a first frame in under 1 ms. The honest target is "work per event stays far below one 16.6 ms frame", which the table shows.
+- Startup is the slowest number here. It is above the earlier 180 to 230 ms baseline on this machine; it has not been profiled yet.
+
 ## Your data
 
 Foyer stores one small text file with your project list, preferences and window position. It is saved safely (written to a temporary file, then swapped in), so a crash won't corrupt it. Nothing is sent anywhere; there is no account, network access or database.
@@ -114,5 +136,3 @@ assets/            Geist fonts and the theme (theme.css)
 
 - Run tests with `cargo test`. Fifteen generated component tests fail in `--release` mode; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 - Manage components with the `gpuicn` CLI (`gpuicn status`, `gpuicn add <component>`, `gpuicn theme set`).
-- `AETHER_DEMO=1` launches with sample projects and never touches your real config. It also accepts `palette`, `settings`, `appearance`, `new`, `remove`, `menu` or `folder` to open that screen at startup. `AETHER_TIMING=1` prints the time to first frame.
-- `AETHER_CONFIG_DIR` points Foyer at a different config directory.
