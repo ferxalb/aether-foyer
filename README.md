@@ -6,7 +6,7 @@
 
 Foyer is the front door: you keep a list of your projects in a sidebar, jump between them in a keystroke, and each one opens into its own clean workspace. It is a real desktop application, not a web page in disguise. It shows its first frame in roughly a third of a second, sits at about 0% CPU when idle and uses about 32 MB of memory. Measured numbers are in *Performance* below.
 
-**Current version: v0.0.2.** This version includes project management, integrated terminal tabs, split panes, scrollback search and optional Claude Code/Codex integrations. Version 0.0.2 adds universal macOS binary distribution; see the [changelog](CHANGELOG.md).
+**Current version: v0.0.1.** This version includes project management, integrated terminal tabs, split panes, scrollback search and optional Claude Code/Codex integrations. Distributed as a universal macOS app; see the [changelog](CHANGELOG.md).
 
 Foyer starts your installed `claude` and `codex` through your login shell, preserving their existing sign-in, permissions and usage limits.
 
@@ -98,7 +98,7 @@ What these do and do not say:
 
 Foyer stores your project list, preferences and window position in a local text configuration file, replaced atomically on save. Optional usage integrations also save a local cache; Claude Code tracking and usage can create session logs, status snapshots and integration settings beside the config. Prompts and tool inputs are not recorded in the activity logs.
 
-Foyer has no separate account or database. Agent sessions use the installed providers' clients and may access their services. The binary installer accesses GitHub to discover and download releases and verifies them with the embedded public signing key. The optional developer source installer also accesses Cargo dependency sources.
+Foyer has no separate account or database. Agent sessions use the installed providers' clients and may access their services. The binary installer accesses GitHub to discover and download releases and verifies them with the embedded public signing key.
 
 - macOS: `~/Library/Application Support/AETHER Foyer/config`
 - Linux: `~/.config/AETHER Foyer/config`
@@ -116,7 +116,7 @@ Install the latest published universal release:
 curl -fsSL https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/install.sh | sh
 ```
 
-Update by appending `-s -- update` to `sh`; use `status` or `rollback` for inspection or recovery. The [installation and release guide](docs/installation.md) explains the release requirements, verification and installation paths. Universal distribution starts at v0.0.2; the earlier v0.0.1 ARM64 draft does not support this installer.
+The same command installs a first time and updates later, always to the latest published release. Use `-s -- status` or `-s -- rollback` for inspection or recovery. The [installation and release guide](docs/installation.md) explains the release requirements, verification and installation paths.
 
 For source development with the [Rust toolchain](https://rustup.rs):
 

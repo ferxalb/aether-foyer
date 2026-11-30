@@ -37,12 +37,9 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Read package version for build checks
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
           if [ -n "$RELEASE_TAG" ]; then test "$RELEASE_TAG" = "v$version"; fi
           echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
@@ -78,17 +75,14 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Read package version for build checks
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
           if [ -n "$RELEASE_TAG" ]; then test "$RELEASE_TAG" = "v$version"; fi
           echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
-      - name: Test source installer and binary distribution
-        run: python3 -m unittest discover -s scripts/installer -p 'test_*.py'
+      - name: Test release tooling and binary installer
+        run: sh scripts/tests/run.sh
       - uses: actions/download-artifact@v4
         with:
           name: slice-arm64
@@ -97,10 +91,10 @@ jobs:
         with:
           name: slice-x86_64
           path: target/x86_64-apple-darwin/release
-      - name: Package universal app (no Python or Rust shipped)
+      - name: Package universal app
         run: |
           chmod +x target/*-apple-darwin/release/aether-foyer
-          python3 scripts/package_release.py "$RELEASE_TAG"
+          sh scripts/release/package.sh "$RELEASE_TAG"
       - uses: actions/upload-artifact@v4
         with:
           name: verified-release
