@@ -50,6 +50,7 @@ impl Workspace {
             track_claude: self.track_claude,
             usage_claude: self.usage.claude,
             usage_codex: self.usage.codex,
+            usage_bridge: self.usage.bridge,
             confirm_close: self.confirm_close,
             inspector_open: self.inspector_open,
             commands: self.commands.clone(),

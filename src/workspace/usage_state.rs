@@ -15,6 +15,8 @@ pub(super) struct UsageUi {
     pub claude: bool,
     /// Whether Codex may be asked for read-only account data.
     pub codex: bool,
+    /// Consent to forward an existing status line through Foyer's collector.
+    pub bridge: bool,
     /// Demo runs show fixtures and never start a helper.
     pub demo: bool,
     /// Where Claude Code's user and managed settings live (replaced in tests).
@@ -34,6 +36,7 @@ impl UsageUi {
             open: false,
             claude: config.usage_claude,
             codex: config.usage_codex,
+            bridge: config.usage_bridge,
             demo: false,
             user_dir: crate::usage::claude_settings::user_dir(),
             managed_dir: crate::usage::claude_settings::managed_dir(),

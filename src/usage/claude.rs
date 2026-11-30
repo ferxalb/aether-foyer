@@ -147,7 +147,9 @@ pub fn status_path(base: &Path, id: &str) -> Option<PathBuf> {
 
 pub fn remove_status(base: &Path, id: &str) {
     if let Some(path) = status_path(base, id) {
-        fs::remove_file(path).ok();
+        fs::remove_file(&path).ok();
+        // A bridge's per-launch settings file sits beside it.
+        fs::remove_file(path.with_file_name(format!("{id}.settings.json"))).ok();
     }
 }
 
@@ -191,22 +193,59 @@ pub fn status_text(report: &Report) -> String {
     parts.join(" · ")
 }
 
-/// Entry point of `aether-foyer --statusline`. Silent on failure and always successful, so it
-/// can never get in the way of Claude Code.
+/// Largest payload read from stdin; collection only looks at the first [`MAX_INPUT`] bytes
+/// but a forwarded payload is passed on whole.
+const MAX_FORWARD: u64 = 4 * 1024 * 1024;
+
+/// Entry point of `aether-foyer --statusline [--forward <command>]`. Silent on failure, so it
+/// can never get in the way of Claude Code. With `--forward` (the user's consented bridge) the
+/// original stdin is passed unchanged to the user's own status line command, whose output
+/// and exit status become ours; collection happens first and its failure is ignored.
 pub fn run_statusline() {
-    let mut input = String::new();
-    if std::io::stdin()
-        .take(MAX_INPUT)
-        .read_to_string(&mut input)
-        .is_err()
-    {
-        return;
-    }
-    let Some(report) = parse(&input, 0) else {
-        return;
+    let mut args = std::env::args().skip(2);
+    let forward = match args.next().as_deref() {
+        Some("--forward") => args.next(),
+        _ => None,
     };
-    store_payload(&input);
-    println!("{}", status_text(&report));
+    let mut input = Vec::new();
+    std::io::stdin().take(MAX_FORWARD).read_to_end(&mut input).ok();
+    let report = (input.len() as u64 <= MAX_INPUT)
+        .then(|| std::str::from_utf8(&input).ok())
+        .flatten()
+        .and_then(|text| parse(text, 0).map(|r| (text, r)));
+    if let Some((text, _)) = &report {
+        store_payload(text);
+    }
+    match forward {
+        Some(command) => std::process::exit(forward_to(&command, &input)),
+        None => {
+            if let Some((_, report)) = report {
+                println!("{}", status_text(&report));
+            }
+        }
+    }
+}
+
+/// Runs the user's command through the shell with `input` on stdin; stdout and stderr are
+/// inherited so its output reaches Claude Code untouched. Returns its exit code.
+fn forward_to(command: &str, input: &[u8]) -> i32 {
+    use std::process::{Command, Stdio};
+    let Ok(mut child) = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(command)
+        .stdin(Stdio::piped())
+        .spawn()
+    else {
+        return 0;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let data = input.to_vec();
+        std::thread::spawn(move || {
+            use std::io::Write;
+            stdin.write_all(&data).ok();
+        });
+    }
+    child.wait().ok().and_then(|s| s.code()).unwrap_or(0)
 }
 
 fn store_payload(input: &str) -> Option<()> {

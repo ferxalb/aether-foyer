@@ -19,12 +19,13 @@ impl Workspace {
         if kind != AgentKind::Claude || !(hooks || self.usage.claude) {
             return None;
         }
-        let status = self.status_mode(cwd);
-        if !hooks && status != StatusMode::Active {
+        let (status, bridge) = self.status_mode(cwd);
+        let collects = matches!(status, StatusMode::Active | StatusMode::Bridged(_));
+        if !hooks && !collects {
             return None;
         }
         let base = self.data_dir()?;
-        match self.write_tracking(&base, cwd, launch_id, hooks, status == StatusMode::Active) {
+        match self.write_tracking(&base, cwd, launch_id, hooks, collects, bridge.as_ref()) {
             Ok(settings) => {
                 self.usage
                     .store
@@ -41,28 +42,37 @@ impl Workspace {
         }
     }
 
-    /// Off without the opt-in; otherwise active unless a status line already exists.
-    fn status_mode(&mut self, cwd: &Path) -> StatusMode {
+    /// Off without the opt-in; otherwise active unless a status line already exists. An
+    /// existing one is only ever forwarded to with the user's consent (the second value is
+    /// the entry to forward to); managed policy is always left alone.
+    fn status_mode(&mut self, cwd: &Path) -> (StatusMode, Option<serde_json::Value>) {
         if !self.usage.claude {
-            return StatusMode::Off;
+            return (StatusMode::Off, None);
         }
-        match claude_settings::existing_status_line(
+        let found = claude_settings::find_status_line(
             cwd,
             self.usage.user_dir.as_deref(),
             &self.usage.managed_dir,
-        ) {
-            Some(origin) => {
-                self.agent_notice = Some(
-                    format!(
-                        "Your Claude Code status line in {} was kept, so Foyer reads no usage from this session.",
-                        origin.label()
-                    )
-                    .into(),
-                );
-                StatusMode::Kept(origin)
-            }
-            None => StatusMode::Active,
+        );
+        let Some((origin, existing)) = found else {
+            return (StatusMode::Active, None);
+        };
+        if self.usage.bridge && claude_settings::bridgeable(origin, &existing) {
+            return (StatusMode::Bridged(origin), Some(existing));
         }
+        let hint = if origin == claude_settings::Origin::Managed {
+            ""
+        } else {
+            " Allow forwarding in Settings › Agents to collect usage through it."
+        };
+        self.agent_notice = Some(
+            format!(
+                "Your Claude Code status line in {} was kept, so Foyer reads no usage from this session.{hint}",
+                origin.label()
+            )
+            .into(),
+        );
+        (StatusMode::Kept(origin), None)
     }
 
     fn write_tracking(
@@ -72,10 +82,11 @@ impl Workspace {
         launch_id: &str,
         hooks: bool,
         status_line: bool,
+        bridge: Option<&serde_json::Value>,
     ) -> std::io::Result<PathBuf> {
         let exe = std::env::current_exe()?;
         let settings = if status_line {
-            claude_settings::write_settings(base, &exe, hooks)?
+            claude_settings::write_settings(base, &exe, hooks, bridge.map(|v| (launch_id, v)))?
         } else {
             agent::write_hooks_settings(base, &exe)?
         };

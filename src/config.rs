@@ -21,6 +21,8 @@ pub struct Config {
     pub usage_claude: bool,
     /// Allow read-only Codex account queries (on refresh or when opening Usage).
     pub usage_codex: bool,
+    /// Consent: forward an existing Claude Code status line through Foyer's collector.
+    pub usage_bridge: bool,
     /// Ask before closing a session whose process is still running.
     pub confirm_close: bool,
     /// Whether the session inspector is shown beside the terminal.
@@ -46,6 +48,7 @@ impl Default for Config {
             track_claude: false,
             usage_claude: false,
             usage_codex: true,
+            usage_bridge: false,
             confirm_close: true,
             inspector_open: false,
             commands: Vec::new(),
@@ -124,6 +127,7 @@ impl Config {
                 "track_claude" => config.track_claude = flag(),
                 "usage_claude" => config.usage_claude = flag(),
                 "usage_codex" => config.usage_codex = flag(),
+                "usage_bridge" => config.usage_bridge = flag(),
                 "confirm_close" => config.confirm_close = flag(),
                 "inspector_open" => config.inspector_open = flag(),
                 "remember_commands" => config.remember_commands = flag(),
@@ -174,13 +178,14 @@ impl Config {
     pub fn serialize(&self) -> String {
         let b = |v: bool| if v { 1 } else { 0 };
         let mut out = format!(
-            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsidebar_open={}\nsidebar_width={}\n",
+            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nusage_bridge={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsidebar_open={}\nsidebar_width={}\n",
             self.appearance,
             b(self.confirm_remove),
             b(self.show_paths),
             b(self.track_claude),
             b(self.usage_claude),
             b(self.usage_codex),
+            b(self.usage_bridge),
             b(self.confirm_close),
             b(self.inspector_open),
             b(self.remember_commands),
@@ -235,6 +240,7 @@ mod tests {
             track_claude: true,
             usage_claude: true,
             usage_codex: false,
+            usage_bridge: true,
             confirm_close: false,
             inspector_open: true,
             commands: vec!["npm run dev".into(), "tail -f\tlog".into()],

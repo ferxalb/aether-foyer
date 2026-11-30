@@ -29,13 +29,15 @@ impl Origin {
     }
 }
 
-fn defines_status_line(path: &Path) -> bool {
+fn status_line_of(path: &Path) -> Option<Value> {
     let mut text = String::new();
     let read = fs::File::open(path).and_then(|f| f.take(256 * 1024).read_to_string(&mut text));
-    read.is_ok()
-        && serde_json::from_str::<Value>(&text)
-            .ok()
-            .is_some_and(|v| v.get("statusLine").is_some_and(|s| !s.is_null()))
+    read.ok()?;
+    let mut root: Value = serde_json::from_str(&text).ok()?;
+    match root.get_mut("statusLine").map(Value::take) {
+        Some(v) if !v.is_null() => Some(v),
+        _ => None,
+    }
 }
 
 /// Folder of the managed settings file on this platform.
@@ -71,6 +73,15 @@ fn managed_files(dir: &Path) -> Vec<PathBuf> {
 /// policy delivered by MDM or the server cannot be read here; Claude Code gives it
 /// precedence over our setting anyway, so it is never overridden.
 pub fn existing_status_line(project: &Path, user: Option<&Path>, managed: &Path) -> Option<Origin> {
+    find_status_line(project, user, managed).map(|(origin, _)| origin)
+}
+
+/// The effective existing `statusLine` (strongest source first) and where it comes from.
+pub fn find_status_line(
+    project: &Path,
+    user: Option<&Path>,
+    managed: &Path,
+) -> Option<(Origin, Value)> {
     let candidates = managed_files(managed)
         .into_iter()
         .map(|p| (Origin::Managed, p))
@@ -81,39 +92,67 @@ pub fn existing_status_line(project: &Path, user: Option<&Path>, managed: &Path)
         .chain(user.map(|u| (Origin::User, u.join("settings.json"))));
     candidates
         .into_iter()
-        .find(|(_, p)| defines_status_line(p))
-        .map(|(origin, _)| origin)
+        .find_map(|(origin, p)| status_line_of(&p).map(|v| (origin, v)))
+}
+
+/// A status line Foyer may forward to: a command from the user's or a project's settings.
+/// Managed policy is never bridged, and other kinds of status line are left alone.
+pub fn bridgeable(origin: Origin, status_line: &Value) -> bool {
+    origin != Origin::Managed
+        && status_line.get("type").and_then(Value::as_str) == Some("command")
+        && status_line
+            .get("command")
+            .and_then(Value::as_str)
+            .is_some_and(|c| !c.trim().is_empty())
 }
 
 /// Settings JSON for `claude --settings` with the status line, plus the hooks when tracking is
 /// on. The status line has no `refreshInterval`: Claude Code reports on its own events.
-pub fn settings_json(exe: &Path, hooks: bool) -> String {
-    let command = format!(
+pub fn settings_json(exe: &Path, hooks: bool, bridge: Option<&Value>) -> String {
+    let mut command = format!(
         "{} --statusline",
         crate::agent::sh_quote(&exe.to_string_lossy())
     );
+    let mut status_line = json!({"type": "command"});
+    if let Some(original) = bridge {
+        // The user's own entry, unchanged except that the bridge runs first and forwards to it.
+        status_line = original.clone();
+        let theirs = original.get("command").and_then(Value::as_str).unwrap_or_default();
+        command = format!("{command} --forward {}", crate::agent::sh_quote(theirs));
+    }
     let mut root = if hooks {
         serde_json::from_str(&crate::agent::hooks_settings(exe)).unwrap_or_else(|_| json!({}))
     } else {
         json!({})
     };
-    root["statusLine"] = json!({"type": "command", "command": command});
+    status_line["command"] = json!(command);
+    root["statusLine"] = status_line;
     let mut out = serde_json::to_string(&root).unwrap_or_default();
     out.push('\n');
     out
 }
 
-/// Writes the settings file for this variant (atomically) and returns its path.
-pub fn write_settings(base: &Path, exe: &Path, hooks: bool) -> std::io::Result<PathBuf> {
-    fs::create_dir_all(base)?;
-    let name = if hooks {
-        "claude-hooks-statusline.json"
-    } else {
-        "claude-statusline.json"
+/// Writes the settings file for this variant (atomically) and returns its path. A bridge is
+/// specific to its launch, so it lives beside that launch's session files.
+pub fn write_settings(
+    base: &Path,
+    exe: &Path,
+    hooks: bool,
+    bridge: Option<(&str, &Value)>,
+) -> std::io::Result<PathBuf> {
+    let path = match bridge {
+        Some((id, _)) => {
+            let sessions = crate::agent::sessions_dir(base);
+            fs::create_dir_all(&sessions)?;
+            sessions.join(format!("{id}.settings.json"))
+        }
+        None => {
+            fs::create_dir_all(base)?;
+            base.join(if hooks { "claude-hooks-statusline.json" } else { "claude-statusline.json" })
+        }
     };
-    let path = base.join(name);
     let tmp = path.with_extension("tmp");
-    fs::write(&tmp, settings_json(exe, hooks))?;
+    fs::write(&tmp, settings_json(exe, hooks, bridge.map(|(_, v)| v)))?;
     fs::rename(&tmp, &path)?;
     Ok(path)
 }
@@ -132,7 +171,7 @@ mod tests {
     #[test]
     fn settings_carry_the_status_line_and_optionally_the_hooks() {
         let exe = Path::new("/Apps/Foyer's/aether-foyer");
-        let only: Value = serde_json::from_str(&settings_json(exe, false)).unwrap();
+        let only: Value = serde_json::from_str(&settings_json(exe, false, None)).unwrap();
         assert!(only.get("hooks").is_none());
         assert_eq!(only["statusLine"]["type"], "command");
         assert!(only["statusLine"].get("refreshInterval").is_none());
@@ -141,7 +180,7 @@ mod tests {
             cmd.ends_with(" --statusline") && cmd.contains("Foyer'\\''s"),
             "{cmd}"
         );
-        let both: Value = serde_json::from_str(&settings_json(exe, true)).unwrap();
+        let both: Value = serde_json::from_str(&settings_json(exe, true, None)).unwrap();
         assert!(both["hooks"]["Stop"].is_array());
         assert_eq!(both["statusLine"], only["statusLine"]);
     }
@@ -189,9 +228,23 @@ mod tests {
     }
 
     #[test]
+    fn bridge_keeps_the_users_entry_and_only_prefixes_the_command() {
+        let mine = json!({"type": "command", "command": "bash ~/it's.sh", "padding": 2});
+        assert!(bridgeable(Origin::User, &mine) && bridgeable(Origin::Local, &mine));
+        assert!(!bridgeable(Origin::Managed, &mine), "managed policy is never bridged");
+        assert!(!bridgeable(Origin::User, &json!({"type": "static", "command": "x"})));
+        assert!(!bridgeable(Origin::User, &json!({"type": "command", "command": " "})));
+        let out: Value = serde_json::from_str(&settings_json(Path::new("/x/foyer"), false, Some(&mine))).unwrap();
+        let sl = &out["statusLine"];
+        assert_eq!(sl["padding"], 2);
+        assert_eq!(sl["command"], "'/x/foyer' --statusline --forward 'bash ~/it'\\''s.sh'");
+        assert!(sl.get("refreshInterval").is_none(), "no refresh added");
+    }
+
+    #[test]
     fn written_file_is_valid_json() {
         let d = scratch("sw");
-        let p = write_settings(&d, Path::new("/x/foyer"), true).unwrap();
+        let p = write_settings(&d, Path::new("/x/foyer"), true, None).unwrap();
         assert!(serde_json::from_str::<Value>(&fs::read_to_string(p).unwrap()).is_ok());
         fs::remove_dir_all(&d).ok();
     }

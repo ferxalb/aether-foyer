@@ -47,7 +47,7 @@ impl Workspace {
             .launch_id
             .as_deref()
             .and_then(|l| self.usage.store.session(l));
-        let (Some(s), Some(StatusMode::Active)) = (snapshot, status) else {
+        let (Some(s), Some(StatusMode::Active | StatusMode::Bridged(_))) = (snapshot, status) else {
             return match status {
                 Some(StatusMode::Kept(origin)) => div()
                     .child(inspector_section("Usage", theme))
@@ -60,7 +60,7 @@ impl Workspace {
                         },
                         theme,
                     )),
-                Some(StatusMode::Active) => {
+                Some(StatusMode::Active | StatusMode::Bridged(_)) => {
                     div()
                         .child(inspector_section("Usage", theme))
                         .child(inspector_note(

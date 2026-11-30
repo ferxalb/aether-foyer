@@ -28,6 +28,22 @@ impl Workspace {
                     .into_any_element(),
             ))
             .child(row(
+                "Forward my status line".into(),
+                "Optional. If you already have a Claude Code status line (user or project settings), Foyer can \
+                 run it for new sessions through a small bridge that records the usage data and passes Claude \
+                 Code's input to your command unchanged. Your command, its output and your settings files are \
+                 not modified, and organization-managed status lines are never touched. Needs “Claude Code usage”."
+                    .into(),
+                Switch::new("usage-bridge")
+                    .aria_label("Forward my status line through Foyer")
+                    .checked(self.usage.bridge)
+                    .on_change(cx.listener(|this, value: &bool, _, cx| {
+                        this.usage.bridge = *value;
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+            ))
+            .child(row(
                 "Codex usage".into(),
                 "Optional. Asks the installed Codex, through its app-server, for your account and rate limits, only \
                  when you refresh or open Usage and the data is stale. Uses Codex’s existing sign-in; Foyer reads no \

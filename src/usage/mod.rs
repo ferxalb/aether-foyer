@@ -128,6 +128,8 @@ pub enum StatusMode {
     Active,
     /// An existing status line (user, project or managed) was left alone.
     Kept(claude_settings::Origin),
+    /// The user's status line is kept and fed through Foyer's bridge (with their consent).
+    Bridged(claude_settings::Origin),
 }
 
 /// How a Claude Code launch was set up.
