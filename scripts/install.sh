@@ -100,7 +100,7 @@ if [ -z "$tag" ]; then
     latest=$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -o /dev/null -w '%{url_effective}' "$repo/releases/latest")
     case "$latest" in "$repo/releases/tag/"*) tag=${latest##*/} ;; *) fail 'No published stable release.' ;; esac
 fi
-valid_tag "$tag" || fail 'Expected a stable version such as v0.0.2.'
+valid_tag "$tag" || fail 'Expected a stable version such as v0.0.1.'
 if [ -n "$current" ]; then
     # Numeric tuple comparison; avoid lexicographic 0.10 < 0.9 mistakes.
     awk -v new="${tag#v}" -v old="${current#v}" 'BEGIN {
@@ -113,8 +113,10 @@ release="$work/release"
 mkdir "$release"
 base="$repo/releases/download/$tag"
 name="foyer-$tag-macos-universal.tar.gz"
-fetch "$base/SHA256SUMS" "$release/SHA256SUMS"
-fetch "$base/SHA256SUMS.sig" "$release/SHA256SUMS.sig"
+# A published release whose maintainer has not uploaded the signature yet is the
+# usual cause of a failure here; say so instead of showing only a bare HTTP error.
+fetch "$base/SHA256SUMS" "$release/SHA256SUMS" || fail "Could not download SHA256SUMS for $tag. Nothing was installed."
+fetch "$base/SHA256SUMS.sig" "$release/SHA256SUMS.sig" || fail "Could not download SHA256SUMS.sig for $tag. If $tag was just published, its signature may not be uploaded yet; nothing was installed and unsigned archives are never used. Try again later or install an earlier version."
 # Authenticate the manifest before downloading or extracting executable content.
 ssh-keygen -Y verify -f "$work/signers" -I foyer-release -n foyer-artifact \
     -s "$release/SHA256SUMS.sig" < "$release/SHA256SUMS" >/dev/null 2>&1 || fail 'Invalid artifact signature.'
@@ -131,4 +133,8 @@ else
     mv "$release" "$root/releases/$tag"
 fi
 activate "$tag"
-printf 'Installed %s at %s. Restart Foyer to use it.\n' "$tag" "$link"
+if [ -n "$current" ]; then
+    printf 'Updated %s to %s. Restart Foyer to use it.\n' "$current" "$tag"
+else
+    printf 'Installed %s at %s. Restart Foyer to use it.\n' "$tag" "$link"
+fi

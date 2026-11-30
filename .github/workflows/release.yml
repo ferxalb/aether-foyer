@@ -1,43 +1,37 @@
-name: Verified release
+name: Release
 
+# Push a tag such as v0.0.1 and everything else happens here: checks, native builds on both
+# architectures, packaging, signing, publication and a real install test of the published
+# release. The release is created with all three assets at once, so it is never published
+# without its signature.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Existing SSH-signed stable tag (never move an existing tag)"
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 env:
   MACOSX_DEPLOYMENT_TARGET: "12.0"
-  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-  FOYER_RELEASE_PUBLIC_KEY: ${{ vars.FOYER_RELEASE_PUBLIC_KEY }}
+  RELEASE_TAG: ${{ github.ref_name }}
 
 jobs:
   verify:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref_name }}
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Verify pinned signed source before building
-        run: python3 scripts/verify_release.py "$RELEASE_TAG"
+      - name: Tag matches Cargo.toml and is on main
+        run: sh scripts/release/verify.sh "$RELEASE_TAG"
       - id: commit
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -46,22 +40,56 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.verify.outputs.commit }}
-      tag: ${{ inputs.tag || github.ref_name }}
+      tag: ${{ github.ref_name }}
 
-  draft:
-    needs: build
-    runs-on: ubuntu-latest
+  publish:
+    needs: [verify, build]
+    runs-on: macos-15
+    # Only tag runs matching v* may read the signing key (environment deployment policy).
+    environment: release
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      SIGNING_KEY: ${{ secrets.FOYER_RELEASE_SIGNING_KEY }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: verified-release
           path: dist
-      - name: Create draft; maintainer signs artifacts before publication
+      - name: Sign the checksum manifest
         run: |
-          gh release create "$RELEASE_TAG" dist/* --verify-tag --draft \
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "Missing secret FOYER_RELEASE_SIGNING_KEY (one-time setup, see docs/installation.md)." >&2
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/release-signing-key"
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          status=0
+          sh scripts/release/sign.sh "$RELEASE_TAG" --key "$key" --directory dist || status=$?
+          rm -f "$key"
+          exit $status
+      - name: Publish release with archive, manifest and signature
+        run: |
+          gh release create "$RELEASE_TAG" dist/* --verify-tag --latest \
             --title "Foyer $RELEASE_TAG" --generate-notes
+
+  install:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the published release in an isolated home
+        run: sh scripts/tests/published_install.sh "$RELEASE_TAG"

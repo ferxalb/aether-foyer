@@ -11,14 +11,13 @@ jobs:
   installer:
     strategy:
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: dtolnay/rust-toolchain@stable
-      - run: python3 -m unittest discover -s scripts/installer -p 'test_*.py'
+      - name: Shell syntax
+        run: for f in scripts/install.sh scripts/release/*.sh scripts/tests/*.sh; do sh -n "$f"; done
+      - name: Release tooling and installer tests
+        run: sh scripts/tests/run.sh

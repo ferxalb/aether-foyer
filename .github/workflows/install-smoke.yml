@@ -1,12 +1,11 @@
 name: Published macOS installation
 
+# Manual re-check of a published release (the release workflow already runs this once).
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Published stable universal release (empty selects latest)"
+        description: "Published stable release (empty selects latest)"
         type: string
         required: false
 
@@ -21,31 +20,9 @@ jobs:
         os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     env:
-      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install real published archive in an isolated home (no compilation)
-        run: |
-          python3 - <<'PY'
-          import os, pathlib, subprocess, tempfile, urllib.request
-          with tempfile.TemporaryDirectory() as temp:
-              env = dict(os.environ, HOME=temp)
-              installer = pathlib.Path(temp) / "install.sh"
-              with urllib.request.urlopen("https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/install.sh", timeout=30) as response:
-                  installer.write_bytes(response.read())
-              tag = os.environ.get("TAG", "")
-              args = [tag] if tag else []
-              subprocess.run(["sh", str(installer), "install", *args], env=env, check=True)
-              installed = subprocess.check_output(["sh", str(installer), "status"], env=env, text=True).strip()
-              if tag:
-                  assert installed == tag, (installed, tag)
-              app = pathlib.Path(temp) / "Applications/Foyer.app/Contents/MacOS/aether-foyer"
-              assert subprocess.check_output([str(app), "--version"], env=env, text=True).strip() == "aether-foyer " + installed[1:]
-              subprocess.run(["sh", str(installer), "update", installed], env=env, check=True)
-              print("Published installation and native executable verified:", installed)
-          PY
+      - run: sh scripts/tests/published_install.sh "$TAG"

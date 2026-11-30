@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-"AETHER Foyer" (crate `aether-foyer`): a native, project-first desktop shell in pure Rust on GPUI + gpuicn components. The current version is v0.0.2, with universal macOS binary distribution; v0.0.1 was the initial release draft. It includes an integrated terminal: real PTYs (`portable-pty`) feeding the `alacritty_terminal` VT engine, drawn with GPUI. Deliberately out of scope for now: a custom VT parser, agent SDK integration, command blocks, databases, daemons, web runtime, custom renderer. Keep it that way unless asked.
+"AETHER Foyer" (crate `aether-foyer`): a native, project-first desktop shell in pure Rust on GPUI + gpuicn components. The current version is v0.0.1, the first release, distributed as a universal macOS binary. It includes an integrated terminal: real PTYs (`portable-pty`) feeding the `alacritty_terminal` VT engine, drawn with GPUI. Deliberately out of scope for now: a custom VT parser, agent SDK integration, command blocks, databases, daemons, web runtime, custom renderer. Keep it that way unless asked.
 
 ## Commands
 
@@ -83,8 +83,7 @@ Every feature, integration and fix is built as small modules, components and sec
 
 ## Release integrity (mandatory)
 
-- End-user macOS distribution uses `scripts/install.sh` and the universal app from `scripts/package_release.py`. Preserve artifact SSH verification with the embedded key before extraction, version checks, complete staged activation and retained rollback builds. `scripts/sign_artifacts.py` is maintainer-only and never uploads or publishes.
-- The optional developer source path retains authentication in `scripts/installer/source.py`, atomic activation and receipts in `scripts/installer/storage.py`, and orchestration in `scripts/install.py`. Preserve its fail-closed SSH signer pin, stable tag/package version match and `Cargo.lock` requirement before invoking Cargo.
+- End-user macOS distribution uses `scripts/install.sh` and the universal app from `scripts/release/package.sh`. Preserve artifact SSH verification with the embedded key before extraction, version checks, complete staged activation and retained rollback builds. `scripts/release/sign.sh` runs in CI and never uploads or publishes. Release tooling is POSIX `sh` only: do not reintroduce Python or other runtimes.
 - Never bypass release verification, silently rotate the trusted key, downgrade through update, overwrite an unmanaged installation, stop user sessions, or remove rollback builds as part of installation.
-- Before releasing distribution changes, run installer tests in GitHub Actions with temporary SSH-signed tags, Cargo fixtures and signed universal archives, including invalid signatures, failed builds/activation, concurrent installs and rollback integrity. Never use the production signing key or real installation directory for tests.
-- Release CI verifies an existing signed tag and prepares a draft. Private release keys stay outside the repository and CI. Do not publish, move tags or replace release assets without explicit authorization.
+- Before releasing distribution changes, run installer tests in GitHub Actions with temporary SSH keys and signed universal fixture archives, including invalid or missing signatures, failed activation, concurrent installs and rollback integrity. Never use the production signing key or real installation directory for tests.
+- Releases are produced only by the `Release` workflow when a version tag is pushed. It signs with the release key held in the Actions secret `FOYER_RELEASE_SIGNING_KEY` (the key pinned in `install.sh`) and creates the release with archive, manifest and signature together. Never commit key material, never replace published assets, never move tags, and do not create or publish releases by hand.
