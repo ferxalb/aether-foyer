@@ -21,6 +21,10 @@ use ui::{
 use workspace::Workspace;
 
 fn main() {
+    if matches!(std::env::args().nth(1).as_deref(), Some("--version" | "-V")) {
+        println!("aether-foyer {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     // `--hook`: Claude Code lifecycle hook recorder; must stay silent and never open a window.
     if std::env::args().nth(1).as_deref() == Some("--hook") {
         agent::run_hook();

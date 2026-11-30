@@ -81,6 +81,9 @@ pub struct HugeiconsAssets;
 impl AssetSource for HugeiconsAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         Ok(match path {
+            "brand/foyer.png" => {
+                Some(include_bytes!("../assets/brand/foyer.png") as &'static [u8])
+            }
             "icons/brands/Anthropic.svg" => {
                 Some(include_bytes!("../assets/icons/brands/Anthropic.svg") as &'static [u8])
             }

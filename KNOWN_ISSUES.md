@@ -1,5 +1,14 @@
 # Known issues
 
+Current scope: the first public release, **v0.0.1**.
+
+- The app has been tested on macOS; full Linux and Windows support remains unverified.
+- Verified installation requires a trusted release public key and a signed, published release, which are not yet provisioned.
+- macOS archives are not Apple Developer ID signed or notarized.
+- Terminal processes and split layouts are not restored after quitting.
+
+Command blocks, regex scrollback search, IME composition, the kitty keyboard protocol, Sixel/image graphics and agent SDK integration are not implemented. See [README.md](README.md) for current features and [CHANGELOG.md](CHANGELOG.md) for release changes.
+
 ## 15 gpuicn component tests fail under `cargo test --release`
 
 They pass under `cargo test` (debug). The failing tests are generated component tests

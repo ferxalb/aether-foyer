@@ -1,14 +1,14 @@
 # AETHER Foyer
 
+<img src="assets/brand/foyer.png" width="96" alt="Foyer logo: an open doorway and terminal prompt" />
+
 **A fast, native desktop app that organizes your work around projects.**
 
 Foyer is the front door: you keep a list of your projects in a sidebar, jump between them in a keystroke, and each one opens into its own clean workspace. It is a real desktop application, not a web page in disguise. It shows its first frame in roughly a third of a second, sits at about 0% CPU when idle and uses about 32 MB of memory. Measured numbers are in *Performance* below.
 
-> **v0.5.** A Usage view (sidebar footer, ⌘⇧U, command palette) shows what Claude Code and Codex report about your account limits, with reset times and how fresh each value is. Both adapters are optional and read-only; see *Usage* below.
->
-> **v0.4.** Terminals split into panes, horizontally or vertically, and every pane can search its scrollback. See *Split panes* below.
->
-> **v0.2.** Each project now opens into an integrated terminal workspace: any number of independent shell, Claude Code and Codex sessions per project, as compact tabs, running on real system PTYs. Foyer is provider-independent. It starts your installed `claude` and `codex` unmodified through your login shell, so sign-in, permissions and usage limits are the ones you already have.
+**First release: v0.0.1.** This version includes project management, integrated terminal tabs, split panes, scrollback search and optional Claude Code/Codex integrations. See the [changelog](CHANGELOG.md) for the changes included in this first release.
+
+Foyer starts your installed `claude` and `codex` through your login shell, preserving their existing sign-in, permissions and usage limits.
 
 ## Who it's for
 
@@ -51,7 +51,7 @@ People who juggle several projects and want one quiet, keyboard-friendly place t
 | ⌘, | Settings |
 | Esc | Close a dialog, palette or menu; leave Settings |
 
-On Windows and Linux, use Ctrl instead of ⌘. The sidebar also works with the arrow keys, Home and End.
+On Windows and Linux, the intended primary modifier is Ctrl instead of ⌘; these platforms remain unverified. The sidebar also works with the arrow keys, Home and End.
 
 ## Split panes
 
@@ -64,7 +64,7 @@ Split a project's terminal with ⌘D (side by side) or ⇧⌘D (stacked), or rig
 
 ## Usage
 
-Open **Usage** from the sidebar footer, ⌘⇧U or the palette. It shows account limits per provider, with a progress bar, the time to reset, the source and how old the observation is. Values past their reset time show as expired; nothing is ever estimated or summed.
+Open **Usage** from the sidebar footer, ⌘⇧U or the palette. It shows account limits per provider, with a progress bar, the time to reset, the source and how old the observation is. Values past their reset time show as expired. Account limits come from provider reports and are never summed; session costs are provider estimates.
 
 - **Claude Code** (Settings › Agents › *Claude Code usage*, off by default). New Claude Code sessions started from Foyer report model, effort, context use, subscription limits and Claude Code's own cost estimate through a status line Foyer adds with `--settings`. If you, a project or your organization already set a status line, it is kept and nothing is collected. Context is a snapshot at the last report, not tokens used. Costs are estimates and are never added together.
 - **Codex** (Settings › Agents › *Codex usage*, on by default but only acts when you refresh or open Usage with stale data). Foyer asks the installed Codex app-server (`account/read`, `account/rateLimits/read`) for your account limits and shuts it down. It uses Codex's existing sign-in, never reads credential files and never starts a model request.
@@ -73,12 +73,12 @@ Last known values survive closing terminals and restarts (`usage-cache.json`, ne
 
 ## Performance
 
-Measured on a desktop-class machine running macOS, release profile (thin LTO). Numbers vary with hardware. Reproduce the core numbers with `cargo bench --bench core`.
+Previously measured on a desktop-class machine running macOS, release profile (thin LTO). These are development measurements, not a new benchmark of the final v0.0.1 build. Numbers vary with hardware. Reproduce the core numbers with `cargo bench --bench core`.
 
 | Measure | Result |
 | --- | --- |
 | Launch to first presented frame (warm, 40 launches, p50 / p95 / p99) | 353 ms / 378 ms / 380 ms |
-| Idle CPU | 0.0 to 0.1% (no timers or animation loops) |
+| Idle CPU | 0.0 to 0.1% (no tracked agents running) |
 | Memory | 32 MB footprint (`top`), 69 MB RSS (`ps`) |
 | Binary | 15.4 MiB, stripped |
 | Keystroke to parsed output and UI wakeup (PTY echo, p50 / p99) | 14 µs / 18 µs |
@@ -96,31 +96,33 @@ What these do and do not say:
 
 ## Your data
 
-Foyer stores one small text file with your project list, preferences and window position. It is saved safely (written to a temporary file, then swapped in), so a crash won't corrupt it. Nothing is sent anywhere; there is no account, network access or database.
+Foyer stores your project list, preferences and window position in a local text configuration file, replaced atomically on save. Optional usage integrations also save a local cache; Claude Code tracking and usage can create session logs, status snapshots and integration settings beside the config. Prompts and tool inputs are not recorded in the activity logs.
+
+Foyer has no separate account or database. Agent sessions use the installed providers' clients and may access their services. The source installer accesses GitHub and Cargo dependency sources to discover, verify and build releases.
 
 - macOS: `~/Library/Application Support/AETHER Foyer/config`
 - Linux: `~/.config/AETHER Foyer/config`
 - Windows: `%APPDATA%\AETHER Foyer\config`
 
-To reset Foyer, quit it and delete that file.
+To reset preferences and projects, quit Foyer and delete the config file. To also clear usage and activity data, remove its containing Foyer configuration directory. Running terminal processes and split layouts are not restored after quitting.
 
 ## Install and run
 
-Foyer is built from source for now. You need the [Rust toolchain](https://rustup.rs).
+Foyer is built from source with the [Rust toolchain](https://rustup.rs). For local development:
 
 ```sh
-git clone <this repository>
-cd aether-terminal
+git clone https://github.com/ferxalb/aether-foyer.git
+cd aether-foyer
 cargo run --release
 ```
 
-It has been built and tested on macOS. Linux and Windows paths exist in the code but have not been verified.
+The [installation and release guide](docs/installation.md) describes the Cargo-based installer, signed releases, atomic updates and rollback. The release public key and first signed release still need to be provisioned before the verified installer can be used. The app has been tested on macOS; full Linux and Windows support remains unverified.
 
 ## What's not here yet
 
 - Command blocks, saving split layouts between launches, regex search in scrollback, IME composition, the kitty keyboard protocol and Sixel/image graphics in the terminal
 - Agent SDK integration (optional Claude Code activity tracking uses documented hooks only)
-- Installable builds (`.app`, installers)
+- Apple Developer ID signing and notarization, Windows installation and an in-app updater
 
 ## For contributors
 
@@ -128,7 +130,7 @@ Foyer is pure Rust built on [GPUI](https://www.gpui.rs) with [gpuicn](https://ka
 
 ```text
 src/main.rs        entry point, window options, config loading
-src/workspace.rs   the app shell: sidebar, workspace, settings, palette, dialogs, tests
+src/workspace.rs   app shell; feature modules live in src/workspace/
 src/panes.rs       the split-pane tree (pure data, unit tested)
 src/config.rs      atomic plain-text configuration
 src/ui/            gpuicn components (generated source you can edit)

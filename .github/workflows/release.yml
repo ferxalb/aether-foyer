@@ -1,0 +1,70 @@
+name: Verified release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing SSH-signed stable tag (for example v0.0.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify-build:
+    runs-on: macos-latest
+    env:
+      FOYER_RELEASE_PUBLIC_KEY: ${{ vars.FOYER_RELEASE_PUBLIC_KEY }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify pinned release signer, tag, commit and package version
+        run: python3 scripts/verify_release.py "$RELEASE_TAG"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test installer signatures, atomic updates and rollback
+        run: python3 -m unittest discover -s scripts/installer -p 'test_*.py'
+      - name: Test application
+        run: cargo test --locked
+      - name: Build release
+        run: cargo build --release --locked
+      - name: Package verified build
+        run: python3 scripts/package_release.py "$RELEASE_TAG" "$RUNNER_ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: dist/*
+          if-no-files-found: error
+
+  draft:
+    needs: verify-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: dist
+      - name: Create a draft for review (never replace published assets)
+        run: |
+          gh release create "$RELEASE_TAG" dist/* --verify-tag --draft \
+            --title "Foyer $RELEASE_TAG" --generate-notes

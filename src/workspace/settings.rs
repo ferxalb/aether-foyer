@@ -281,15 +281,21 @@ fn shortcut_row(label: &'static str, keys: &'static str, theme: &UiTheme) -> gpu
 }
 
 fn about_settings(row: &SettingRow, theme: &UiTheme) -> gpui_kit::Div {
-    div().child(row(
-        "AETHER Foyer".into(),
-        "A native, project-first workspace. Built with Rust and GPUI.".into(),
-        div()
-            .text_size(theme.text(13.))
-            .text_color(theme.colors.muted_foreground)
-            .child(concat!("v", env!("CARGO_PKG_VERSION")))
-            .into_any_element(),
-    ))
+    div()
+        .child(
+            gpui_kit::img("brand/foyer.png")
+                .size(theme.space(20.))
+                .mb(theme.space(3.)),
+        )
+        .child(row(
+            "AETHER Foyer".into(),
+            "A native, project-first workspace. Built with Rust and GPUI.".into(),
+            div()
+                .text_size(theme.text(13.))
+                .text_color(theme.colors.muted_foreground)
+                .child(concat!("v", env!("CARGO_PKG_VERSION")))
+                .into_any_element(),
+        ))
 }
 
 fn settings_page(
