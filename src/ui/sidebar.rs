@@ -165,6 +165,7 @@ impl RenderOnce for Sidebar {
                     .min_w_0()
                     .flex()
                     .flex_col()
+                    .gap(spacing)
                     .p(padding)
                     .children(self.children),
             );

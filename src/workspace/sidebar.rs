@@ -43,7 +43,7 @@ impl Workspace {
     ) -> gpui_kit::AnyElement {
         sidebar = sidebar.child(
             SidebarItem::new("settings-back", "Back to projects")
-                .size(SidebarItemSize::Small)
+                .size(SidebarItemSize::Default)
                 .icon(
                     hugeicon(HugeIcon::ArrowLeft)
                         .size(px(16.))
@@ -59,7 +59,7 @@ impl Workspace {
         for section in Section::ALL {
             sidebar = sidebar.child(
                 SidebarItem::new(("section", section as usize), section.label())
-                    .size(SidebarItemSize::Small)
+                    .size(SidebarItemSize::Default)
                     .icon(hugeicon(section.icon()).size(px(16.)).text_color(muted))
                     .selected(current == section)
                     .on_activate(cx.listener(move |this, _, _, cx| {
@@ -142,7 +142,7 @@ impl Workspace {
     ) -> gpui_kit::AnyElement {
         let id = project.id;
         let row = SidebarItem::new(("project", id), project.name.clone())
-            .size(SidebarItemSize::Small)
+            .size(SidebarItemSize::Default)
             .icon(hugeicon(HugeIcon::Folder).size(px(16.)).text_color(muted))
             .selected(self.selected == Some(id))
             .when_some(self.project_badge(id, cx), |row, badge| row.trailing(badge))
@@ -181,16 +181,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Sidebar {
         sidebar.footer(
-            div().flex().flex_col().child(
+            div().flex().flex_col().gap(UiTheme::read(cx).space(1.)).child(
                 div().debug_selector(|| "open-usage".into()).child(SidebarItem::new("open-usage", "Usage")
-                    .size(SidebarItemSize::Small)
+                    .size(SidebarItemSize::Default)
                     .icon(hugeicon(HugeIcon::ChartBar).size(px(16.)).text_color(muted))
                     .selected(self.usage.open)
                     .trailing(Kbd::new("⌘⇧U"))
                     .on_activate(cx.listener(|this, _, window, cx| this.open_usage(window, cx)))),
             ).child(
                 SidebarItem::new("open-settings", "Settings")
-                    .size(SidebarItemSize::Small)
+                    .size(SidebarItemSize::Default)
                     .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))
                     .trailing(Kbd::new("⌘,"))
                     .on_activate(cx.listener(|this, _, _, cx| {

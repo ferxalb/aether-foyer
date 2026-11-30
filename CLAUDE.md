@@ -56,6 +56,14 @@ Every feature, integration and fix is built as small modules, components and sec
 - **Plan before code.** For anything larger than a small fix, say which files you will create or change and why, and keep each diff reviewable. A change that adds more than ~200 lines to one file is wrong. Split it.
 - **Test the real path.** A test must go through the same input the user uses (mouse clicks on real element bounds for menus and buttons, not only keyboard or direct method calls). A feature is not done because a simulated shortcut passes.
 
+## Shared design system (mandatory)
+
+- **Use the global theme as the source of truth.** Define shared visual tokens in `assets/theme.css` and consume them through `UiTheme`. GPUI imports supported CSS variables; it does not apply browser CSS selectors. When a new token is needed, wire it into the theme importer and verify it is consumed.
+- **Compose shared components.** Use `src/ui` components and their standard sizes and variants for buttons, navigation, inputs and other controls. Do not independently restyle each instance or force compact sizes to make a screen fit.
+- **Keep spacing consistent.** Derive padding, margins and gaps from `theme.space(...)` and the global `--spacing` token. Give navigation rows and footer actions clear separation. Put repeated layout rules in the shared component or a reusable layout helper, rather than copying pixel values across screens.
+- **Fix consistency at the shared source.** Changes to common colors, typography, radii, control sizes and interaction states belong in the theme or shared component. Screen-specific layout is allowed when the content requires it, but must use the same tokens. Document any necessary fixed-pixel exception beside the code.
+- **Verify shared changes across consumers.** Check affected navigation, settings and project views, including light/dark themes and keyboard focus. Preserve accessibility and existing interaction behavior when adjusting visual defaults.
+
 ## Gotchas learned the hard way
 
 - Dialogs and menus give focus back to nothing on close, which silently kills global shortcuts. `focus_back` (via `Dialog::on_open_change`) re-focuses the root `focus` handle; keep that wiring when touching dialogs.

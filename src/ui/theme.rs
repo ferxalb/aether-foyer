@@ -981,7 +981,7 @@ impl UiTheme {
     ///
     /// Light reads `:root`; dark reads `:root` and then `.dark`, like the
     /// browser cascade. Recognized `--background`, `--primary`, `--sidebar-*`,
-    /// `--chart-*` and `--radius` declarations replace the Neutral defaults;
+    /// `--chart-*`, `--spacing` and `--radius` declarations replace the Neutral defaults;
     /// other declarations are ignored. Colors may use `oklch()`, `hsl()`,
     /// bare HSL triplets, `rgb()` or hex. Build both modes and call
     /// [`UiTheme::set`] to switch; [`UiTheme::switch`] restores Neutral colors.
@@ -1012,7 +1012,12 @@ impl UiTheme {
                 let Some(name) = name.strip_prefix("--") else {
                     continue;
                 };
-                if name == "radius" {
+                if name == "spacing" {
+                    let spacing = css_length(value).filter(|length| *length > px(0.)).ok_or_else(|| {
+                        ThemeCssError(format!("unsupported length `--spacing: {value}`"))
+                    })?;
+                    theme.spacing.unit = spacing;
+                } else if name == "radius" {
                     theme.radius = UiRadius::new(css_length(value).ok_or_else(|| {
                         ThemeCssError(format!("unsupported length `--radius: {value}`"))
                     })?);
@@ -1802,6 +1807,7 @@ mod tests {
             @layer base {
               :root {
                 --radius: 0.5rem; /* 8px */
+                --spacing: 0.375rem;
                 --background: oklch(1 0 0);
                 --foreground: oklch(0.145 0 0);
                 --primary: #2563eb;
@@ -1820,6 +1826,7 @@ mod tests {
         let light = UiTheme::from_shadcn_css(css, ThemeMode::Light).unwrap();
         assert_eq!(light.mode, ThemeMode::Light);
         assert_eq!(light.radius.lg, px(8.));
+        assert_eq!(light.spacing.unit, px(6.));
         assert!(close(light.colors.background, neutral(1.0)));
         assert!(close(light.colors.foreground, neutral(0.145)));
         assert_eq!(light.colors.primary, srgb(0x25, 0x63, 0xeb));

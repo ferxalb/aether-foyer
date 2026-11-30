@@ -1,3 +1,4 @@
+use super::palette::hsla;
 use super::palette::{ANSI_DARK, rgb};
 use super::*;
 use gpui_kit::Modifiers;

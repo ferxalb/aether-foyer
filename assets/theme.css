@@ -1,5 +1,6 @@
 /* shadcn neutral base color, from shadcn-ui/ui apps/v4/registry/themes.ts at 1773ecfe (release-pins.toml). */
 :root {
+  --spacing: 0.25rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
