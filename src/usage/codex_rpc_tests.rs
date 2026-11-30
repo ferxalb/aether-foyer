@@ -97,3 +97,20 @@ done"#;
     let err = fetch(&fake_codex("err", body), Duration::from_secs(10), 1).unwrap_err();
     assert_eq!(err, CodexError::Rpc("not signed in".into()));
 }
+
+/// The real server answers `account/rateLimits/read` before `account/read`.
+#[test]
+fn out_of_order_responses_are_not_lost() {
+    let body = r#"
+[ "$1" = "--version" ] && { echo "codex-cli 9"; exit 0; }
+while IFS= read -r line; do
+  case "$line" in
+    *'"initialize"'*) echo '{"id":1,"result":{}}';;
+    *'"account/rateLimits/read"'*) echo '{"id":3,"result":{"rateLimits":{"primary":{"usedPercent":7,"windowDurationMins":300,"resetsAt":4102444800}}}}'
+      echo '{"id":2,"result":{"account":{"type":"chatgpt","planType":"pro"}}}';;
+  esac
+done"#;
+    let usage = fetch(&fake_codex("order", body), Duration::from_secs(10), 1).unwrap();
+    assert_eq!(usage.plan.as_deref(), Some("Pro"));
+    assert_eq!(usage.buckets[0].quotas[0].used_percent, 7.0);
+}

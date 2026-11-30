@@ -43,8 +43,13 @@ impl UsageUi {
 }
 
 impl Workspace {
-    pub(in crate::workspace::root) fn open_usage(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace::root) fn open_usage(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.usage.open = true;
+        window.focus(&self.focus, cx);
         self.settings = None;
         if self.usage.codex && self.usage.store.codex_stale(agent::now_ms()) {
             self.refresh_codex(cx);

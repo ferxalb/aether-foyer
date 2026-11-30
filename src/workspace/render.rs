@@ -86,15 +86,18 @@ impl Workspace {
     }
 
     fn render_overlays(
-        &self,
+        &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<gpui_kit::AnyElement> {
-        vec![
+        let usage = self.usage.open.then(|| self.render_usage(window, cx));
+        let mut overlays: Vec<gpui_kit::AnyElement> = usage.into_iter().collect();
+        overlays.extend([
             self.render_palette_dialog(window, cx),
             self.render_switcher_dialog(window, cx),
             self.render_modal_dialog(window, cx),
-        ]
+        ]);
+        overlays
     }
 
     fn render_palette_dialog(
@@ -327,7 +330,7 @@ impl Workspace {
             this.usage.open = false;
             cx.notify();
         }))
-        .on_action(cx.listener(|this, _: &OpenUsage, _, cx| this.open_usage(cx)))
+        .on_action(cx.listener(|this, _: &OpenUsage, window, cx| this.open_usage(window, cx)))
         .on_action(cx.listener(|this, _: &CloseSettings, window, cx| {
             this.usage.open = false;
             this.settings = None;

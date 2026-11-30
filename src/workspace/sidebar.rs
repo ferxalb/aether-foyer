@@ -184,7 +184,7 @@ impl Workspace {
                     .icon(hugeicon(HugeIcon::ChartBar).size(px(16.)).text_color(muted))
                     .selected(self.usage.open)
                     .trailing(Kbd::new("⌘⇧U"))
-                    .on_activate(cx.listener(|this, _, _, cx| this.open_usage(cx)))),
+                    .on_activate(cx.listener(|this, _, window, cx| this.open_usage(window, cx)))),
             ).child(
                 SidebarItem::new("open-settings", "Settings")
                     .size(SidebarItemSize::Small)

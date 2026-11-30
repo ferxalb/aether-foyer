@@ -205,9 +205,9 @@ impl Workspace {
                 self.settings = Some(Section::General);
                 self.usage.open = false;
             }
-            "usage" => self.open_usage(cx),
+            "usage" => self.open_usage(window, cx),
             "refresh-usage" => {
-                self.open_usage(cx);
+                self.open_usage(window, cx);
                 self.refresh_codex(cx);
             }
             "appearance:dark" => self.set_appearance(Appearance::Dark, cx),

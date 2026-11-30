@@ -19,7 +19,7 @@ fn quota(id: &str, label: &str, used: f64, mins: Option<u64>, resets_in_s: i64, 
 
 impl Workspace {
     /// `old` backdates every observation by 40 minutes to show the stale and expired states.
-    pub(super) fn demo_usage(&mut self, old: bool, cx: &mut Context<Self>) {
+    pub(super) fn demo_usage(&mut self, old: bool, window: &mut Window, cx: &mut Context<Self>) {
         let now = agent::now_ms();
         let seen = |mins: u64| now - mins * 60_000 - if old { 40 * 60_000 } else { 0 };
         let u = &mut self.usage;
@@ -104,6 +104,6 @@ impl Workspace {
             ]),
         };
         store.ingest("demo-1", report);
-        self.open_usage(cx);
+        self.open_usage(window, cx);
     }
 }

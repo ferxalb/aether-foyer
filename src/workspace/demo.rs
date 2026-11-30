@@ -30,7 +30,7 @@ impl Workspace {
             "terminal" => self.demo_terminal(window, cx),
             "split" | "splitmenu" | "splitfind" | "splitzoom" => self.demo_splits(mode, window, cx),
             "inspector" => self.demo_inspector(window, cx),
-            "usage" | "usagestale" => self.demo_usage(mode == "usagestale", cx),
+            "usage" | "usagestale" => self.demo_usage(mode == "usagestale", window, cx),
             "tabs" | "newmenu" | "switcher" | "attention" => self.demo_sessions(mode, window, cx),
             "remove" => self.open_modal(Modal::Remove(2), window, cx),
             "menu" => self.demo_project_menu(window, cx),

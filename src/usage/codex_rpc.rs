@@ -78,7 +78,8 @@ fn spawn_reader(out: impl Read + Send + 'static) -> Receiver<String> {
         let mut reader = BufReader::new(out);
         loop {
             let mut line = String::new();
-            match reader.by_ref().take(MAX_LINE).read_line(&mut line) {
+            let r = reader.by_ref().take(MAX_LINE).read_line(&mut line);
+            match r {
                 Ok(0) | Err(_) => break,
                 Ok(_) if tx.send(line).is_err() => break,
                 Ok(_) => {}
@@ -92,6 +93,8 @@ struct Wire<W: Write> {
     tx: W,
     rx: Receiver<String>,
     end: Instant,
+    /// Responses that arrived before their turn (the server answers in any order).
+    early: Vec<Value>,
 }
 
 impl<W: Write> Wire<W> {
@@ -104,6 +107,10 @@ impl<W: Write> Wire<W> {
 
     /// The `result` of the response to `id`; notifications and unrelated messages are skipped.
     fn response(&mut self, id: u64, method: &str) -> Result<Value, CodexError> {
+        let is_mine = |m: &Value| m.get("id").and_then(Value::as_u64) == Some(id);
+        if let Some(i) = self.early.iter().position(is_mine) {
+            return reply(self.early.swap_remove(i), method);
+        }
         loop {
             let left = self.end.saturating_duration_since(Instant::now());
             let line = match self.rx.recv_timeout(left) {
@@ -125,27 +132,29 @@ impl<W: Write> Wire<W> {
                 }
                 continue;
             }
-            if msg.get("id").and_then(Value::as_u64) != Some(id) {
+            if !is_mine(&msg) {
+                if msg.get("id").is_some() {
+                    self.early.push(msg);
+                }
                 continue;
             }
-            if let Some(err) = msg.get("error") {
-                let code = err.get("code").and_then(Value::as_i64).unwrap_or(0);
-                let message = err
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("unknown error");
-                return Err(if code == -32601 {
-                    CodexError::Unsupported(method.into())
-                } else {
-                    CodexError::Rpc(message.chars().take(160).collect())
-                });
-            }
-            return msg
-                .get("result")
-                .cloned()
-                .ok_or_else(|| CodexError::Protocol(format!("{method}: no result")));
+            return reply(msg, method);
         }
     }
+}
+
+/// The `result` of a response, or the error it carries.
+fn reply(msg: Value, method: &str) -> Result<Value, CodexError> {
+    if let Some(err) = msg.get("error") {
+        let code = err.get("code").and_then(Value::as_i64).unwrap_or(0);
+        let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
+        return Err(if code == -32601 {
+            CodexError::Unsupported(method.into())
+        } else {
+            CodexError::Rpc(message.chars().take(160).collect())
+        });
+    }
+    msg.get("result").cloned().ok_or_else(|| CodexError::Protocol(format!("{method}: no result")))
 }
 
 /// The whole read-only conversation over an established channel.
@@ -204,6 +213,7 @@ pub fn fetch(codex: &Path, timeout: Duration, now_ms: u64) -> Result<CodexUsage,
         tx,
         rx: spawn_reader(out),
         end: Instant::now() + timeout,
+        early: Vec::new(),
     };
     let result = converse(&mut wire, version, now_ms);
     drop(wire);

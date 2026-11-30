@@ -27,9 +27,6 @@ impl Workspace {
         theme: &UiTheme,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
         let base = self.base_main_header(window, cx);
-        if self.usage.open {
-            return self.usage_header(base, theme, window, cx);
-        }
         if let Some(section) = self.settings {
             return base
                 .child(
@@ -154,9 +151,6 @@ impl Workspace {
     ) -> gpui_kit::AnyElement {
         if let Some(section) = self.settings {
             return self.render_settings(section, cx);
-        }
-        if self.usage.open {
-            return self.render_usage(cx);
         }
         match self.selected.filter(|id| self.project(*id).is_some()) {
             Some(id) => self.render_project(id, window, cx),

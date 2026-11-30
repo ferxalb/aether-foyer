@@ -3,38 +3,75 @@
 
 use super::usage_cards::{bucket_label, caption, note_card, quota_card};
 use super::*;
+use gpui_kit::MouseButton;
 use crate::usage::{self, Bucket, CLAUDE_STALE_MS, CODEX_STALE_MS, Quota, format, present};
 
 impl Workspace {
-    pub(super) fn render_usage(&mut self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    /// The Usage overlay: a scrim over the whole window and an inset panel (header, then the
+    /// provider sections). Clicking the scrim, the close button or Esc leaves it.
+    pub(super) fn render_usage(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         let theme = UiTheme::read(cx).clone();
         let now = agent::now_ms();
+        let header = self.usage_header(&theme, window, cx);
         let page = div()
             .w_full()
-            .max_w(px(760.))
-            .mx_auto()
             .px(px(24.))
-            .py(px(20.))
+            .py(px(22.))
             .flex()
             .flex_col()
-            .gap(px(24.))
+            .gap(px(28.))
             .child(self.codex_section(&theme, now, cx))
             .child(self.claude_section(&theme, now, cx));
+        let panel = div()
+            .absolute()
+            .top(px(44.))
+            .left(px(40.))
+            .right(px(40.))
+            .bottom(px(40.))
+            .flex()
+            .flex_col()
+            .rounded(px(16.))
+            .border_1()
+            .border_color(theme.colors.border)
+            .bg(theme.colors.background)
+            .text_color(theme.colors.foreground)
+            .overflow_hidden()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(header)
+            .child(
+                div()
+                    .id("usage-scroll")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .child(page),
+            );
         div()
-            .id("usage-scroll")
-            .flex_1()
-            .overflow_y_scroll()
-            .child(page)
+            .id("usage-overlay")
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .bg(gpui_kit::black().opacity(0.55))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| this.close_usage(window, cx)),
+            )
+            .child(panel)
             .into_any_element()
     }
 
-    pub(super) fn usage_header(
+    fn usage_header(
         &self,
-        base: gpui_kit::Stateful<gpui_kit::Div>,
         theme: &UiTheme,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+    ) -> gpui_kit::Div {
         let busy = self.usage.store.codex_busy;
         let refresh = self.icon_button(
             "usage-refresh",
@@ -56,15 +93,40 @@ impl Workspace {
             window,
             cx,
         );
-        base.child(
-            div()
-                .text_size(theme.text(13.))
-                .font_weight(FontWeight::MEDIUM)
-                .child("Usage"),
-        )
-        .child(div().flex_1())
-        .child(refresh.debug_selector(|| "usage-refresh".into()))
-        .child(close.debug_selector(|| "usage-close".into()))
+        div()
+            .flex_none()
+            .h(px(46.))
+            .px(px(20.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .border_b_1()
+            .border_color(theme.colors.border)
+            .child(
+                div()
+                    .text_size(theme.text(14.))
+                    .text_color(theme.colors.muted_foreground)
+                    .child("Usage"),
+            )
+            .child(div().flex_1())
+            .child(
+                div()
+                    .p(px(2.))
+                    .rounded(px(8.))
+                    .bg(theme.colors.muted.opacity(0.6))
+                    .child(
+                        div()
+                            .px(px(10.))
+                            .py(px(3.))
+                            .rounded(px(6.))
+                            .bg(theme.colors.background)
+                            .text_size(theme.text(13.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child("Limits"),
+                    ),
+            )
+            .child(refresh.debug_selector(|| "usage-refresh".into()))
+            .child(close.debug_selector(|| "usage-close".into()))
     }
 
     fn provider_header(
@@ -102,12 +164,14 @@ impl Workspace {
         observed_ms: u64,
         stale_ms: u64,
         now: u64,
+        tint: gpui_kit::Rgba,
         theme: &UiTheme,
     ) -> gpui_kit::Div {
         let mut list = div().flex().flex_col().gap(px(8.));
         for quota in quotas {
             list = list.child(quota_card(
                 &present::row(quota, observed_ms, now, stale_ms),
+                tint,
                 theme,
             ));
         }
@@ -178,7 +242,7 @@ impl Workspace {
         if named {
             out = out.child(bucket_label(b.name.clone(), theme));
         }
-        out = out.child(self.quota_cards(&b.quotas, at, CODEX_STALE_MS, now, theme));
+        out = out.child(self.quota_cards(&b.quotas, at, CODEX_STALE_MS, now, codex_tint(theme), theme));
         for line in b
             .reached
             .iter()
@@ -242,7 +306,14 @@ impl Workspace {
         match &store.claude_account {
             Some(a) => {
                 section =
-                    section.child(self.quota_cards(&a.quotas, a.at_ms, CLAUDE_STALE_MS, now, theme))
+                    section.child(self.quota_cards(
+                    &a.quotas,
+                    a.at_ms,
+                    CLAUDE_STALE_MS,
+                    now,
+                    claude_tint(),
+                    theme,
+                ))
             }
             None => section = section.child(self.claude_empty(theme, cx)),
         }
@@ -252,7 +323,7 @@ impl Workspace {
     fn claude_empty(&self, theme: &UiTheme, cx: &mut Context<Self>) -> gpui_kit::Div {
         if self.usage.claude {
             note_card(
-                "No limits reported yet. Claude Code reports them after its first reply in a session started from Foyer. Only subscription plans report limits.",
+                "No limits reported yet. Claude Code reports them after its first reply in a session started from Foyer. Only subscription plans report limits, and a status line of your own (user, project or organization) is kept, so nothing is collected from sessions that use one.",
                 theme,
             )
         } else {
@@ -372,4 +443,13 @@ fn session_row(
             84.,
         ))
         .child(cell(format::age(s.at_ms, now), 70.))
+}
+
+/// Bar fills: neutral for Codex, Claude's brand color (as a tint over the panel) for Claude Code.
+fn codex_tint(theme: &UiTheme) -> gpui_kit::Rgba {
+    theme.colors.foreground.opacity(0.3)
+}
+
+fn claude_tint() -> gpui_kit::Rgba {
+    gpui_kit::rgb(0xd97757).opacity(0.3)
 }
