@@ -72,6 +72,7 @@ fn managed_files(dir: &Path) -> Vec<PathBuf> {
 /// The strongest existing `statusLine` for a session in `project`, if any. Organisation
 /// policy delivered by MDM or the server cannot be read here; Claude Code gives it
 /// precedence over our setting anyway, so it is never overridden.
+#[cfg(test)]
 pub fn existing_status_line(project: &Path, user: Option<&Path>, managed: &Path) -> Option<Origin> {
     find_status_line(project, user, managed).map(|(origin, _)| origin)
 }
