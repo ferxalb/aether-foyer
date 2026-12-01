@@ -5,7 +5,7 @@ Current scope: **v0.0.1**, including universal macOS binary distribution.
 - The app has been tested on macOS; full Linux and Windows support remains unverified.
 - Intel GUI behavior and the macOS 12 deployment target still require manual testing on the corresponding hardware/OS.
 - macOS archives are not Apple Developer ID signed or notarized.
-- Terminal processes and split layouts are not restored after quitting.
+- Terminal processes stop on quit. Saved tabs and split layouts restart fresh processes on explicit restore; scrollback and agent conversations are not restored.
 
 Command blocks, regex scrollback search, IME composition, the kitty keyboard protocol, Sixel/image graphics and agent SDK integration are not implemented. See [README.md](README.md) for current features and [CHANGELOG.md](CHANGELOG.md) for release changes.
 

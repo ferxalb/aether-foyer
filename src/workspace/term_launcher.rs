@@ -26,6 +26,33 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
         let mut cards = div().flex().flex_col().gap(px(8.));
+        if let Some(tabs) = self
+            .saved_workspaces
+            .get(&id)
+            .and_then(|s| s["tabs"].as_array())
+            .filter(|t| !t.is_empty())
+        {
+            cards = cards
+                .child(
+                    Button::new("restore-workspace")
+                        .variant(ButtonVariant::Outline)
+                        .w_full()
+                        .label(format!("Restore {} sessions and layout…", tabs.len()))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_modal(Modal::RestoreWorkspace(id), window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("discard-workspace")
+                        .variant(ButtonVariant::Ghost)
+                        .w_full()
+                        .label("Forget saved sessions")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.saved_workspaces.remove(&id);
+                            cx.notify();
+                        })),
+                );
+        }
         for kind in [AgentKind::Shell, AgentKind::Claude, AgentKind::Codex] {
             let enabled = self.launch_ok(kind, has_path);
             let (label, description, icon) = match kind {

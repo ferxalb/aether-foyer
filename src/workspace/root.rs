@@ -216,6 +216,7 @@ enum Modal {
     CloseSession(usize),
     /// Run a custom command line in a project.
     Command(usize),
+    RestoreWorkspace(usize),
     /// Confirm quitting while sessions are running.
     Quit,
 }
@@ -287,6 +288,7 @@ pub struct Workspace {
     /// Login shell used for shell sessions and to start agents; replaced in tests.
     shell: PathBuf,
     terminals: Vec<terminals::TermSession>,
+    saved_workspaces: HashMap<usize, serde_json::Value>,
     next_session: usize,
     /// Split panes of the projects that have them; the rest show their active session alone.
     layouts: HashMap<usize, Panes>,

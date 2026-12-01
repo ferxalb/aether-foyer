@@ -373,7 +373,10 @@ fn modal_popup(
         .when(
             !matches!(
                 &modal,
-                Modal::Remove(_) | Modal::CloseSession(_) | Modal::Quit
+                Modal::Remove(_)
+                    | Modal::CloseSession(_)
+                    | Modal::Quit
+                    | Modal::RestoreWorkspace(_)
             ),
             |element| element.child(Input::new(&input).aria_label(field_label)),
         )

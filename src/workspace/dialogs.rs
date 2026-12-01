@@ -30,7 +30,7 @@ impl Workspace {
         self.modal_handle.open(window, cx);
         self.focus_modal_field = !matches!(
             modal,
-            Modal::Remove(_) | Modal::CloseSession(_) | Modal::Quit
+            Modal::Remove(_) | Modal::CloseSession(_) | Modal::Quit | Modal::RestoreWorkspace(_)
         );
         cx.notify();
     }
@@ -66,6 +66,7 @@ impl Workspace {
                 }
             }
             Modal::Remove(id) => self.remove_project(id, cx),
+            Modal::RestoreWorkspace(id) => self.restore_workspace(id, window, cx),
             Modal::RenameSession(id) => self.rename_session(id, &typed, cx),
             Modal::CloseSession(id) => self.close_session(id, window, cx),
             Modal::Quit => {
@@ -149,6 +150,13 @@ impl Workspace {
                     "Quit",
                     true,
                 )
+            }
+            Modal::RestoreWorkspace(id) => {
+                let commands = self.saved_workspaces.get(id)
+                    .and_then(|s| s["tabs"].as_array())
+                    .map(|tabs| tabs.iter().filter_map(|t| t["command"].as_str()).collect::<Vec<_>>().join("\n"))
+                    .unwrap_or_default();
+                ("Restore workspace", format!("Starts fresh processes in the project folder and restores tab names and split layout. Previous terminal output and agent conversations are not restored.\n\nCommands to start:\n{commands}").into(), "Restore", false)
             }
             Modal::Command(_) => (
                 "Run a command",

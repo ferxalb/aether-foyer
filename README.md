@@ -21,7 +21,7 @@ People who juggle several projects and want one quiet, keyboard-friendly place t
 - **Manage projects with a right-click.** Open, rename, reveal in Finder, copy the path, or remove it. Removing only takes it out of the list; your files are never touched.
 - **Use the command palette (⌘K).** One search box for every action: new project, open folder, toggle the sidebar, settings, theme.
 - **Make it yours.** Choose System, Light or Dark in Settings, resize or hide the sidebar, and choose whether project paths are shown.
-- **Pick up where you left off.** Your projects, selection, preferences and window position are restored every time you launch.
+- **Pick up where you left off.** Your projects, selection, preferences and window position are restored every time you launch. Each project also offers to restore its saved terminal tabs, names, order and split layout. Review the commands before starting fresh processes.
 
 ## A quick tour
 
@@ -104,7 +104,7 @@ Foyer has no separate account or database. Agent sessions use the installed prov
 - Linux: `~/.config/AETHER Foyer/config`
 - Windows: `%APPDATA%\AETHER Foyer\config`
 
-To reset preferences and projects, quit Foyer and delete the config file. To also clear usage and activity data, remove its containing Foyer configuration directory. Running terminal processes and split layouts are not restored after quitting.
+To reset preferences and projects, quit Foyer and delete the config file. To also clear usage and activity data, remove its containing Foyer configuration directory. Running terminal processes stop when you quit. Saved tabs and split layouts can be restored from the project launcher; this starts fresh processes in the project folder. Previous scrollback, shell directory changes and agent conversations are not restored. Custom command text is saved only while Remember custom commands is enabled. Use “Forget saved sessions” to discard a saved workspace.
 
 ## Install and run
 
@@ -130,7 +130,7 @@ Builds and compilation tests for distribution run in GitHub Actions. Linux and W
 
 ## What's not here yet
 
-- Command blocks, saving split layouts between launches, regex search in scrollback, IME composition, the kitty keyboard protocol and Sixel/image graphics in the terminal
+- Command blocks, regex search in scrollback, IME composition, the kitty keyboard protocol and Sixel/image graphics in the terminal
 - Agent SDK integration (optional Claude Code activity tracking uses documented hooks only)
 - Apple Developer ID signing and notarization, Windows installation and an in-app updater
 

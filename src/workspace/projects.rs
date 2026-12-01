@@ -33,6 +33,11 @@ impl Workspace {
 
     pub(super) fn snapshot(&self) -> Config {
         Config {
+            workspaces: self
+                .projects
+                .iter()
+                .map(|p| self.workspace_snapshot(p.id))
+                .collect(),
             projects: self
                 .projects
                 .iter()
@@ -63,27 +68,55 @@ impl Workspace {
         }
     }
 
-    pub(super) fn save_now(&mut self) {
+    pub(super) fn save_now(&mut self) -> bool {
         let config = self.snapshot();
         if let Some(path) = &self.config_path {
             if let Err(err) = config.save(path) {
                 eprintln!("could not save configuration: {err}");
+                self.agent_notice = Some(format!("Could not save workspace: {err}. Check available disk space and folder permissions.").into());
+                return false;
             }
         }
         self.last_config = config;
+        if self
+            .agent_notice
+            .as_ref()
+            .is_some_and(|n| n.starts_with("Could not save workspace:"))
+        {
+            self.agent_notice = None;
+        }
+        true
     }
 
-    /// Called from render: when persistent state changed, write it after a short quiet period.
+    /// Coalesce changes without allowing continuous rendering to postpone a save.
 
     pub(super) fn persist_if_changed(&mut self, cx: &mut Context<Self>) {
-        if self.config_path.is_none() || self.snapshot() == self.last_config {
+        if self.save_task.is_some()
+            || self.config_path.is_none()
+            || self.snapshot() == self.last_config
+        {
             return;
         }
         self.save_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(300))
                 .await;
-            this.update(cx, |t, _| t.save_now()).ok();
+            loop {
+                let done = this
+                    .update(cx, |t, cx| {
+                        let saved = t.save_now();
+                        if saved {
+                            t.save_task = None;
+                        }
+                        cx.notify();
+                        saved
+                    })
+                    .unwrap_or(true);
+                if done {
+                    break;
+                }
+                cx.background_executor().timer(Duration::from_secs(5)).await;
+            }
         }));
     }
 
@@ -236,6 +269,7 @@ impl Workspace {
     pub(super) fn remove_project(&mut self, id: usize, cx: &mut Context<Self>) {
         self.drop_sessions_of(Some(id), cx);
         self.projects.retain(|p| p.id != id);
+        self.saved_workspaces.remove(&id);
         if self.selected == Some(id) {
             self.selected = None;
         }

@@ -97,6 +97,8 @@ fn ago(ms: u64) -> String {
     }
 }
 
+#[path = "restore.rs"]
+mod restore;
 #[path = "term_attention.rs"]
 mod term_attention;
 #[path = "term_launch.rs"]

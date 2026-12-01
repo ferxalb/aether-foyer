@@ -94,6 +94,7 @@ impl Workspace {
             agents: Detected::detect(),
             shell: crate::terminal::default_shell(),
             terminals: Vec::new(),
+            saved_workspaces: HashMap::new(),
             next_session: 1,
             layouts: HashMap::new(),
             pending_split: None,
@@ -189,7 +190,7 @@ impl Workspace {
 
     fn install_window_hooks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self._subs.push(cx.on_app_quit(|this, cx| {
-            this.save_now();
+            let _ = this.save_now();
             this.drop_sessions_of(None, cx);
             async {}
         }));
@@ -217,15 +218,22 @@ impl Workspace {
     }
 
     fn restore_projects(&mut self, config: &Config, cx: &mut Context<Self>) {
-        for (name, path) in &config.projects {
-            self.push_project(name.clone().into(), path.clone(), cx);
+        for (index, (name, path)) in config.projects.iter().enumerate() {
+            let id = self.push_project(name.clone().into(), path.clone(), cx);
+            if let Some(saved) = config.workspaces.get(index) {
+                self.saved_workspaces.insert(id, saved.clone());
+            }
         }
         self.selected = config
             .selected
             .and_then(|index| self.projects.get(index))
             .map(|project| project.id);
         if let Some(base) = self.data_dir() {
-            agent::prune(&base, Duration::from_secs(24 * 3600));
+            cx.background_executor()
+                .spawn(async move {
+                    agent::prune(&base, Duration::from_secs(24 * 3600));
+                })
+                .detach();
         }
         self.refresh_sessions(cx);
     }

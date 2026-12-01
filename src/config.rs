@@ -10,6 +10,8 @@ use std::{
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
+    /// Saved workspace per project; processes are restarted only on explicit restore.
+    pub workspaces: Vec<serde_json::Value>,
     pub projects: Vec<(String, Option<PathBuf>)>,
     pub selected: Option<usize>,
     pub appearance: String,
@@ -40,6 +42,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            workspaces: Vec::new(),
             projects: Vec::new(),
             selected: None,
             appearance: "dark".into(),
@@ -148,6 +151,11 @@ impl Config {
                         }
                     }
                 }
+                "workspace" => {
+                    if let Ok(value) = serde_json::from_str(value) {
+                        config.workspaces.push(value);
+                    }
+                }
                 "selected" => config.selected = value.parse().ok(),
                 "window" => {
                     let parts: Vec<f32> = value.split(',').filter_map(|p| p.parse().ok()).collect();
@@ -168,6 +176,18 @@ impl Config {
         }
         if !config.remember_commands {
             config.commands.clear();
+            for workspace in &mut config.workspaces {
+                if let Some(tabs) = workspace
+                    .get_mut("tabs")
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    for tab in tabs {
+                        if let Some(object) = tab.as_object_mut() {
+                            object.remove("command");
+                        }
+                    }
+                }
+            }
         }
         if config.selected.is_some_and(|i| i >= config.projects.len()) {
             config.selected = None;
@@ -197,6 +217,9 @@ impl Config {
         }
         if let Some([x, y, w, h]) = self.window {
             out.push_str(&format!("window={x},{y},{w},{h}\n"));
+        }
+        for workspace in &self.workspaces {
+            out.push_str(&format!("workspace={workspace}\n"));
         }
         for line in &self.commands {
             out.push_str(&format!("command={}\n", escape(line)));
@@ -229,6 +252,7 @@ mod tests {
     #[test]
     fn round_trips_and_survives_garbage() {
         let config = Config {
+            workspaces: vec![serde_json::json!({"tabs": []})],
             projects: vec![
                 ("a\tb\\c".into(), Some("/tmp/x y".into())),
                 ("virtual".into(), None),
@@ -274,5 +298,20 @@ mod tests {
         assert_eq!(Config::load(&path), config);
         assert!(!path.with_extension("tmp").exists());
         fs::remove_dir_all(dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod workspace_tests {
+    use super::*;
+
+    #[test]
+    fn disabled_command_history_scrubs_saved_recipes_and_tolerates_malformed_values() {
+        let config = Config::parse(
+            "remember_commands=0\nworkspace={\"tabs\":[{\"kind\":\"custom\",\"command\":\"secret\"},false]}\nworkspace=false\nworkspace=null\nworkspace=bad-json\n",
+        );
+        assert_eq!(config.workspaces.len(), 3);
+        assert!(config.workspaces[0]["tabs"][0].get("command").is_none());
+        assert!(!config.serialize().contains("secret"));
     }
 }

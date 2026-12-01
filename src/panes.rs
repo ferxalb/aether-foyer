@@ -513,3 +513,145 @@ mod tests {
         assert_eq!(p.pane_of(3), None);
     }
 }
+
+impl Panes {
+    /// Persist session indices, never runtime process identifiers or measured geometry.
+    pub fn snapshot(&self, sessions: &[usize]) -> serde_json::Value {
+        fn node(n: &Node, sessions: &[usize]) -> serde_json::Value {
+            match n {
+                Node::Leaf { session, .. } => {
+                    serde_json::json!({"tab": sessions.iter().position(|s| s == session)})
+                }
+                Node::Split {
+                    axis, ratio, a, b, ..
+                } => serde_json::json!({
+                    "axis": if *axis == Axis::Row { "row" } else { "column" },
+                    "ratio": ratio, "a": node(a, sessions), "b": node(b, sessions),
+                }),
+            }
+        }
+        serde_json::json!({"root": node(&self.root, sessions),
+            "focus": sessions.iter().position(|s| *s == self.focused_session()), "zoomed": self.zoomed})
+    }
+
+    pub fn restore(value: &serde_json::Value, sessions: &[Option<usize>]) -> Option<Self> {
+        fn node(
+            v: &serde_json::Value,
+            sessions: &[Option<usize>],
+            p: &mut usize,
+            s: &mut usize,
+            seen: &mut Vec<usize>,
+            depth: usize,
+        ) -> Option<Node> {
+            if depth > 64 {
+                return None;
+            }
+            if let Some(index) = v["tab"].as_u64() {
+                let session = sessions
+                    .get(usize::try_from(index).ok()?)
+                    .copied()
+                    .flatten()?;
+                if seen.contains(&session) {
+                    return None;
+                }
+                seen.push(session);
+                let pane = *p;
+                *p += 1;
+                return Some(Node::Leaf { pane, session });
+            }
+            let axis = match v["axis"].as_str()? {
+                "row" => Axis::Row,
+                "column" => Axis::Column,
+                _ => return None,
+            };
+            let a = node(&v["a"], sessions, p, s, seen, depth + 1);
+            let b = node(&v["b"], sessions, p, s, seen, depth + 1);
+            match (a, b) {
+                (Some(a), Some(b)) => {
+                    let id = *s;
+                    *s += 1;
+                    Some(Node::Split {
+                        id,
+                        axis,
+                        ratio: (v["ratio"].as_f64().unwrap_or(0.5) as f32)
+                            .clamp(MIN_RATIO, 1. - MIN_RATIO),
+                        extent: Rc::new(Cell::new(0.)),
+                        a: Box::new(a),
+                        b: Box::new(b),
+                    })
+                }
+                (a, b) => a.or(b),
+            }
+        }
+        let (mut next_pane, mut next_split) = (0, 0);
+        let root = node(
+            &value["root"],
+            sessions,
+            &mut next_pane,
+            &mut next_split,
+            &mut Vec::new(),
+            0,
+        )?;
+        let mut result = Self {
+            root,
+            focus: 0,
+            zoomed: false,
+            next_pane,
+            next_split,
+        };
+        result.focus = value["focus"]
+            .as_u64()
+            .and_then(|i| sessions.get(i as usize))
+            .copied()
+            .flatten()
+            .and_then(|s| result.pane_of(s))
+            .unwrap_or_else(|| result.leaves()[0].0);
+        result.zoomed = result.len() > 1 && value["zoomed"].as_bool().unwrap_or(false);
+        Some(result)
+    }
+}
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::*;
+
+    #[test]
+    fn layout_round_trip_remaps_sessions_and_preserves_geometry_and_focus() {
+        let mut original = Panes::single(10);
+        original.split(Axis::Row, 20);
+        original.set_ratio(0, 0.3);
+        original.split(Axis::Column, 30);
+        original.toggle_zoom();
+        let saved = original.snapshot(&[10, 20, 30, 40]);
+        let mut restored =
+            Panes::restore(&saved, &[Some(101), Some(102), Some(103), Some(104)]).unwrap();
+        assert_eq!(restored.sessions(), [101, 102, 103]);
+        assert_eq!(restored.focused_session(), 103);
+        assert!(restored.zoomed);
+        assert_eq!(restored.snapshot(&[101, 102, 103, 104]), saved);
+        restored.split(Axis::Row, 104);
+        let mut panes: Vec<_> = restored.leaves().iter().map(|(p, _)| *p).collect();
+        panes.sort();
+        panes.dedup();
+        assert_eq!(panes.len(), 4);
+    }
+
+    #[test]
+    fn failed_sessions_collapse_splits_and_invalid_data_does_not_panic() {
+        let mut original = Panes::single(10);
+        original.split(Axis::Row, 20);
+        let saved = original.snapshot(&[10, 20]);
+        let restored = Panes::restore(&saved, &[Some(101), None]).unwrap();
+        assert_eq!(restored.sessions(), [101]);
+        assert_eq!(restored.focused_session(), 101);
+        assert!(!restored.zoomed);
+        assert!(Panes::restore(&saved, &[None, None]).is_none());
+        assert!(Panes::restore(&serde_json::json!({"root": {"tab": 999}}), &[]).is_none());
+        let duplicate =
+            serde_json::json!({"root": {"axis": "row", "a": {"tab": 0}, "b": {"tab": 0}}});
+        assert_eq!(
+            Panes::restore(&duplicate, &[Some(1)]).unwrap().sessions(),
+            [1]
+        );
+    }
+}
