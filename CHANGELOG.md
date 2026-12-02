@@ -21,11 +21,30 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 - Work sessions in the sidebar under the selected project, marked running, failed or finished.
   **New session** (⇧⌘N), **Close**, and **Copy log**, which exports the session's versioned
   event log as JSON Lines.
+- **Saved work history.** Work sessions are saved on this computer as versioned JSON Lines
+  and restored on start, with their commands, output, instructions, timestamps and the
+  selected session. Disk work runs off the UI thread. Damaged, incomplete, newer or
+  contradictory records are skipped, counted and preserved, never rewritten.
+- Commands running when Foyer quits or crashes are restored as **Interrupted**, with the reason,
+  and are never re-run or signalled from history.
+- **New temporary work session**, a **Save work sessions** setting, per-session **Delete** with
+  an inline confirmation, and **Delete all…**. History files are readable only by the owner.
+- Command recall with ↑/↓ in the composer, and every session of a project under **Work
+  history** in the command palette.
+- Projects have a stable identity in the configuration, so history follows a project through
+  renames and reordering. Older builds can still read the file.
 - A visual capture workflow runs the app on Linux under a virtual display and saves screenshots
   of pull requests for review. These screenshots do not verify how the app looks or behaves on
   macOS.
 
 ### Fixed
+
+- Cancelling a command now stops its whole process group even when the shell exits first and a
+  child ignores the stop request. Previously, the step could show Cancelled, or "finished before
+  the cancel took effect", while a child kept running.
+- A session holding only unsent instructions no longer shows the "finished" mark.
+- Truncated command output keeps its end (where errors usually are) as well as its beginning,
+  and the truncation survives in the exported log.
 
 - Monospace text in the terminal no longer joins characters into ligatures. `--`, `=>` and
   `!=` now render as typed and stay aligned to the cell grid. This was observed on Linux. The

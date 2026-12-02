@@ -6,9 +6,12 @@
 //! after the readers drained what the process wrote, or after a short grace period when a
 //! background child keeps the pipes open.
 //!
-//! Cancelling sends SIGTERM to the command's process group, then SIGKILL if it is still
-//! running after [`KILL_AFTER`]. The step stays running until the operating system reports the
-//! exit; a cancel request is never shown as a result.
+//! Cancelling sends SIGTERM to the command's process group, then SIGKILL to the group if any
+//! member is still alive after [`KILL_AFTER`]. Escalation follows the *group*, not the shell
+//! that leads it: a shell that dies on SIGTERM while a child ignores it does not end the cancel.
+//! After a cancel request the exit is reported only once the group is empty (or after a bounded
+//! wait), and [`ExitFacts::forced`] records whether SIGKILL was needed. The step stays running
+//! until then; a cancel request is never shown as a result.
 
 use std::io::Read;
 use std::sync::Arc;
@@ -17,9 +20,13 @@ use std::time::{Duration, Instant};
 
 use super::environment::Environment;
 use super::event::{ExitFacts, Stream};
+use super::process_group;
 
 pub const KILL_AFTER: Duration = Duration::from_secs(3);
 const DRAIN_GRACE: Duration = Duration::from_millis(300);
+/// After a cancel, how long the waiter waits for the group to empty beyond [`KILL_AFTER`].
+const GROUP_GRACE: Duration = Duration::from_secs(2);
+const POLL: Duration = Duration::from_millis(100);
 const CHANNEL: usize = 256;
 const CHUNK: usize = 16 * 1024;
 
@@ -30,11 +37,22 @@ pub enum RunMsg {
 }
 
 struct Control {
+    /// The leader's pid, which is also the group id (`process_group(0)`).
     pid: u32,
-    exited: AtomicBool,
+    /// The exit was reported; nothing of this run is watched any more.
+    reported: AtomicBool,
+    cancel_requested: AtomicBool,
+    /// SIGKILL was sent to the group after SIGTERM did not end it.
+    forced: AtomicBool,
 }
 
-/// A started command. Dropping it kills the process group if it is still running.
+impl Control {
+    fn is(&self, flag: &AtomicBool) -> bool {
+        flag.load(Ordering::Acquire)
+    }
+}
+
+/// A started command. Dropping it kills the process group if its exit was not reported yet.
 pub struct Run {
     control: Arc<Control>,
 }
@@ -44,27 +62,31 @@ impl Run {
         self.control.pid
     }
 
+    /// Whether the exit has been reported (the run is over as far as Foyer can observe).
     pub fn exited(&self) -> bool {
-        self.control.exited.load(Ordering::Acquire)
+        self.control.is(&self.control.reported)
     }
 
-    /// Requests termination (SIGTERM to the group, SIGKILL after [`KILL_AFTER`]).
+    /// Requests termination: SIGTERM to the group, then SIGKILL after [`KILL_AFTER`] while any
+    /// member is alive. Repeated requests do nothing more.
     pub fn cancel(&self) {
-        if self.exited() {
+        let control = &self.control;
+        if self.exited() || control.cancel_requested.swap(true, Ordering::AcqRel) {
             return;
         }
-        signal_group(self.control.pid, "TERM");
-        let control = self.control.clone();
+        process_group::signal(control.pid, "TERM");
+        let control = control.clone();
         std::thread::spawn(move || {
             let start = Instant::now();
             while start.elapsed() < KILL_AFTER {
-                if control.exited.load(Ordering::Acquire) {
+                if control.is(&control.reported) || !process_group::alive(control.pid) {
                     return;
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                std::thread::sleep(POLL);
             }
-            if !control.exited.load(Ordering::Acquire) {
-                signal_group(control.pid, "KILL");
+            if !control.is(&control.reported) && process_group::alive(control.pid) {
+                control.forced.store(true, Ordering::Release);
+                process_group::signal(control.pid, "KILL");
             }
         });
     }
@@ -73,21 +95,8 @@ impl Run {
 impl Drop for Run {
     fn drop(&mut self) {
         if !self.exited() {
-            signal_group(self.control.pid, "KILL");
+            process_group::signal(self.control.pid, "KILL");
         }
-    }
-}
-
-/// Signals a whole process group through the POSIX `kill` utility (application code forbids
-/// `unsafe`, so there is no direct `kill(2)` call).
-fn signal_group(pgid: u32, signal: &str) {
-    if cfg!(unix) {
-        std::process::Command::new("/bin/sh")
-            .args(["-c", r#"kill -s "$1" -- "-$2" 2>/dev/null"#, "sh", signal])
-            .arg(pgid.to_string())
-            .stdin(std::process::Stdio::null())
-            .status()
-            .ok();
     }
 }
 
@@ -102,7 +111,9 @@ pub fn start(
     let mut child = env.command(line).spawn().map_err(|e| e.to_string())?;
     let control = Arc::new(Control {
         pid: child.id(),
-        exited: AtomicBool::new(false),
+        reported: AtomicBool::new(false),
+        cancel_requested: AtomicBool::new(false),
+        forced: AtomicBool::new(false),
     });
     let (tx, rx) = async_channel::bounded(CHANNEL);
     let open = Arc::new(AtomicUsize::new(0));
@@ -112,15 +123,24 @@ pub fn start(
     if let Some(err) = child.stderr.take() {
         spawn_reader(err, Stream::Stderr, tx.clone(), open.clone());
     }
-    let waiter_control = control.clone();
+    let waiter = control.clone();
     std::thread::spawn(move || {
         let status = child.wait();
-        waiter_control.exited.store(true, Ordering::Release);
+        if waiter.is(&waiter.cancel_requested) {
+            // The leader is gone, but a cancel is only over when its whole group is.
+            let start = Instant::now();
+            while process_group::alive(waiter.pid) && start.elapsed() < KILL_AFTER + GROUP_GRACE {
+                std::thread::sleep(POLL);
+            }
+        }
         let start = Instant::now();
         while open.load(Ordering::Acquire) > 0 && start.elapsed() < DRAIN_GRACE {
             std::thread::sleep(Duration::from_millis(5));
         }
-        tx.send_blocking(RunMsg::Exited(exit_facts(status))).ok();
+        let mut facts = exit_facts(status);
+        facts.forced = waiter.is(&waiter.forced);
+        waiter.reported.store(true, Ordering::Release);
+        tx.send_blocking(RunMsg::Exited(facts)).ok();
     });
     Ok((Run { control }, rx))
 }
@@ -188,10 +208,7 @@ fn take_utf8(bytes: &mut Vec<u8>) -> String {
 
 fn exit_facts(status: std::io::Result<std::process::ExitStatus>) -> ExitFacts {
     let Ok(status) = status else {
-        return ExitFacts {
-            code: None,
-            signal: None,
-        };
+        return ExitFacts::default();
     };
     #[cfg(unix)]
     let signal = {
@@ -203,6 +220,7 @@ fn exit_facts(status: std::io::Result<std::process::ExitStatus>) -> ExitFacts {
     ExitFacts {
         code: status.code(),
         signal,
+        forced: false,
     }
 }
 

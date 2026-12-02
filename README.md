@@ -74,9 +74,29 @@ project folder through your login shell. Each command becomes a step that shows 
   switch to **Terminals** with **⌘J**, for interactive programs and coding agents.
 - **Instruct** mode (**⌘/**) records natural-language instructions in the session. No model
   provider is connected yet, so instructions are never sent or run as commands.
-- Start another session with **⇧⌘N**. Recent sessions appear under the project in the sidebar.
+- Start another session with **⇧⌘N**. Recent sessions appear under the project in the sidebar,
+  and every session is in the command palette under **Work history**.
+- Press **↑** in an empty composer to recall earlier commands. Nothing runs until you press
+  **Enter**.
 
-Work sessions are kept while Foyer is open. They are not yet saved across restarts.
+### Saved history
+
+Work sessions are saved on this computer and restored when Foyer starts again, including
+their commands, output, instructions and times, and the session each project showed. History
+is stored in Foyer's settings folder, readable only by your user account, and is never sent
+anywhere. Foyer does not redact it, so output that contains secrets is saved as printed.
+
+- A command that was running when Foyer quit or stopped unexpectedly is shown as
+  **Interrupted**. Foyer does not guess how it ended and never runs it again by itself.
+- Very long output is kept in part: the first and last 512 KB of each command. The step says
+  how much was left out.
+- **New temporary work session** (command palette) is never saved. To save nothing, turn off
+  **Save work sessions** in Settings › General.
+- **Delete** in a session's header removes its history from this computer. Settings ›
+  General › **Delete all…** removes all of it. Removing a project keeps its history, which
+  returns if you add the same folder again.
+
+See [docs/ade/PERSISTENCE.md](docs/ade/PERSISTENCE.md) for storage limits and recovery.
 
 ## Terminals and split panes
 

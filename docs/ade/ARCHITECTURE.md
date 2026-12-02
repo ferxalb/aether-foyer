@@ -1,6 +1,7 @@
 # ADR 001: Work sessions as an application-owned event log
 
-Status: accepted (milestone 001).
+Status: accepted (milestone 001), extended by milestone 002 (persistent work; storage details
+in [PERSISTENCE.md](PERSISTENCE.md)).
 
 ## Context
 
@@ -20,13 +21,17 @@ Introduce **work sessions** in a GPUI-free module, `src/work/`, and a presentati
 
 | Concern | Module | Responsibility |
 | --- | --- | --- |
-| Session | `work/session.rs` | `SessionId` (Foyer's own), metadata, steps, and `apply(event)`, the only way state changes. Derived `SessionStatus`. |
-| Event contract | `work/event.rs` | Versioned (`EVENT_VERSION = 1`), append-only events with a JSON encoding. |
+| Identity | `work/ids.rs` | Random `SessionId` (64-bit) and `ProjectUid` (128-bit), never a pid, list position or provider id. |
+| Session | `work/session.rs`, `work/step.rs` | Metadata (project, creation time, saved or temporary), steps and their states. Derived `SessionStatus`. |
+| Reducer | `work/reduce.rs` | `apply` (live) and `replay` (restore) validate each event against the log, then project it. The only way state changes. |
+| Event contract | `work/event.rs`, `work/codec.rs` | Versioned (`EVENT_VERSION = 1`), append-only events; JSON Lines encoding and a decoder that classifies what it cannot read. |
+| Output budget | `work/budget.rs` | What the log keeps of a step's output: the first and last 512 KiB, with one explicit gap. |
+| Storage | `work/store/` | One JSON Lines file per session, a writer thread, restore and recovery. No GPUI. |
 | Environment | `work/environment.rs` | Where a command runs and with what authority. Only `Local` exists: login shell `-l -c`, project folder, stdin closed, `TERM=dumb`, own process group. |
-| Runtime | `work/runtime.rs` | Starts a command, streams stdout and stderr, reports the OS exit, and cancels the whole process group. |
+| Runtime | `work/runtime.rs`, `work/process_group.rs` | Starts a command, streams stdout and stderr, reports the OS exit, and cancels the whole process group. |
 | Output | `work/output.rs` | Bounded, line-oriented projection: ANSI stripped, `\r` rewinds, stream-tagged. |
 | Composer rules | `work/composer.rs` | Explicit Shell / Instruct classification. Prose is never a command. |
-| Presentation | `workspace/work/*`, `workspace/work_page.rs` | `WorkSurface` entity (state, render, composer, inspector), project page, view switch, sidebar rows, palette entries. |
+| Presentation | `workspace/work/*`, `workspace/work_*.rs` | `WorkSurface` entity (sessions, persistence glue, recall, header, composer, inspector), project page, view switch, sidebar rows, palette history, settings. |
 | Provider | none yet | The seam is the `instruction.recorded` event (with `"provider": null`) and `Origin`. |
 
 ### Event contract v1
@@ -39,25 +44,34 @@ Every event carries `v`, `at` (ms since epoch), `type` and `step`.
 | `command.started` | `line`, `cwd`, `environment`, `origin`, `pid` | The OS started the process. |
 | `command.spawn_failed` | `line`, `cwd`, `environment`, `origin`, `error` | Nothing was started. |
 | `output` | `stream` (`stdout`/`stderr`), `text` | Text the process wrote (UTF-8, split on character boundaries). |
-| `output.elided` | `bytes` | Output beyond the 1 MiB per-step log budget, counted rather than kept. |
+| `output.elided` | `bytes` | Output left out of the log, at the place it was left out: between the kept first 512 KiB and the kept last 512 KiB. |
 | `cancel.requested` | | The user asked to stop it. This is not a result. |
-| `command.exited` | `code`, `signal` | The OS reported the end. |
+| `command.exited` | `code`, `signal`, optional `forced` | The OS reported the end. `forced: true` means Foyer had to send SIGKILL to the process group. |
+| `command.interrupted` | `reason` (`quit` / `unobserved`) | Foyer stopped observing the command before it ended. How it ended is unknown. (Added in milestone 002.) |
 
-A command's lifecycle is `started` or `spawn_failed`, then any number of `output` events, an
-optional `cancel.requested`, then exactly one `exited`. The displayed state is derived:
-exit 0 is Succeeded, a non-zero code is Failed, a signal without a request is Killed, and a
-signal or non-zero exit after a request is Cancelled. Exit 0 after a request is Succeeded, shown
-with "Finished before the cancel took effect." Adding event types or optional fields keeps v1.
-Changing or removing a field requires v2. **Copy log** exports a session as JSON Lines with a
-`session` header.
+A command's lifecycle is `started` or `spawn_failed`, then any number of `output` events (with
+at most one `output.elided`), an optional `cancel.requested`, then exactly one end: `exited` or
+`interrupted`. The reducer rejects events that contradict this order. The displayed state is
+derived: exit 0 is Succeeded, a non-zero code is Failed, a signal without a request is Killed,
+and a signal or non-zero exit after a request is Cancelled. Exit 0 after a request is Succeeded
+("Finished before the cancel took effect"), unless `forced` is set, in which case the cancel is
+what ended the work and it is Cancelled. `interrupted` is Interrupted, never a result. Adding
+event types or optional fields keeps v1. Changing or removing a field requires v2. **Copy log**
+exports a session as JSON Lines with the same `session` header line its file starts with.
 
 ### Process lifecycle
 
 - `process_group(0)` puts the shell and everything it starts in one group.
-- Cancel sends SIGTERM to the group, then SIGKILL after 3 s if it is still running. Signals go
-  through the POSIX `kill` utility because application code forbids `unsafe`.
+- Cancel sends SIGTERM to the group, then SIGKILL after 3 s if **any member of the group** is
+  still alive (milestone 001 followed only the shell that leads the group; see the review in
+  [PROGRESS.md](PROGRESS.md)). Signals go through the POSIX `kill` utility because application
+  code forbids `unsafe`. Group membership is read with `ps`, and zombies do not count.
+- After a cancel request, the exit is reported only once the group is empty (or after
+  KILL_AFTER + 2 s), with `forced` recording whether SIGKILL was needed.
 - The step stays *Running* (shown as *Stopping*) until the waiter thread reports the exit.
-- Dropping a `Run` (closing the app) kills the group.
+- Dropping a `Run` (quitting the app) kills the group. The step is recorded as
+  `command.interrupted` (`quit`), because its exit was not observed.
+- A pid read back from history is never signalled.
 - Readers and the waiter use a bounded channel (256), so a flood of output applies
   back-pressure instead of growing memory. The UI applies at most 64 messages per update.
 - A one-second repaint ticker exists only while a command runs. An idle work surface has no
@@ -65,7 +79,9 @@ Changing or removing a field requires v2. **Copy log** exports a session as JSON
 
 ### Identity and separation
 
-`SessionId` is allocated by Foyer. A PID is recorded per step as a fact and is never used as an
+`SessionId` is allocated by Foyer, at random, and checked against every known session and file.
+A session refers to its project by `ProjectUid` (saved in the configuration), never by the
+workspace's per-run index. A PID is recorded per step as a fact and is never used as an
 identity. Terminal sessions (`TermSession`) are unchanged and independent: switching views
 never touches a PTY. **Run in terminal** starts a new terminal session through the existing
 `launch_command` path.
@@ -79,8 +95,10 @@ never touches a PTY. **Run in terminal** starts a new terminal session through t
   and UI only use its interface.
 - Inspectable things are an `Inspect` enum. Diffs, artifacts and previews will be new variants
   rendered by the same contextual panel.
-- Work sessions are in memory only in this milestone. Because the log is the source of truth,
-  persistence is appending the JSON Lines to disk and replaying them through `apply`.
+- Work sessions are saved by appending their JSON Lines and restored by replaying them through
+  the same validated reducer (milestone 002). Replay has no side effects.
+- A provider will append its events through `WorkSession::apply` like the runtime does, and
+  gets the same validation, storage and replay.
 - Commands in the work surface cannot read stdin and are not interactive. Interactive programs
   and coding agents belong in terminals, and the UI says so.
 - They run in a non-interactive login shell, so aliases and functions defined only in

@@ -60,6 +60,7 @@ impl Workspace {
         app_menu::install_menus_after_first_frame(window);
         window.focus(&this.focus, cx);
         this.restore_projects(&config, cx);
+        this.attach_work_store(&config, cx);
         this.start_demo(window, cx);
         crate::startup::mark("Workspace::new done");
         this
@@ -94,6 +95,7 @@ impl Workspace {
             inspector_open: config.inspector_open,
             commands: config.commands.clone(),
             remember_commands: config.remember_commands,
+            save_work_history: config.save_work_history,
             agents: Detected::detect(),
             shell: crate::terminal::default_shell(),
             terminals: Vec::new(),
@@ -196,6 +198,7 @@ impl Workspace {
 
     fn install_window_hooks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self._subs.push(cx.on_app_quit(|this, cx| {
+            this.work.update(cx, |work, _| work.shutdown());
             let _ = this.save_now();
             this.drop_sessions_of(None, cx);
             async {}
@@ -226,6 +229,7 @@ impl Workspace {
     fn restore_projects(&mut self, config: &Config, cx: &mut Context<Self>) {
         for (index, (name, path)) in config.projects.iter().enumerate() {
             let id = self.push_project(name.clone().into(), path.clone(), cx);
+            self.restore_project_uid(id, config.project_uids.get(index));
             if let Some(saved) = config.workspaces.get(index) {
                 self.saved_workspaces.insert(id, saved.clone());
             }

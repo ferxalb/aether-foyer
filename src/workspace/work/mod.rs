@@ -4,6 +4,8 @@
 //! ([`WorkSurface::set_context`]) and reacts to its [`WorkEvent`]s.
 //!
 //! Model and process facts live in `crate::work`; this module is presentation and input.
+//! Sessions refer to projects by their stable [`ProjectUid`]; the workspace's per-run `usize`
+//! ids are mapped through [`KnownProject`] and never stored.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -14,15 +16,20 @@ use gpui_kit::{
 };
 
 use crate::ui::input::{InputEvent, InputState};
+use crate::work::WorkSession;
 use crate::work::composer::{Intent, Mode, classify};
 use crate::work::event::StepId;
+use crate::work::ids::ProjectUid;
 use crate::work::runtime::Run;
 use crate::work::session::SessionId;
-use crate::work::{SessionStatus, WorkSession};
 
 mod composer;
+mod header;
 mod inspector;
+mod persist;
+mod recall;
 mod runs;
+mod sessions;
 mod steps;
 mod view;
 
@@ -69,6 +76,16 @@ pub(super) fn bind_keys(cx: &mut gpui_kit::App) {
     ]);
 }
 
+/// A project the workspace currently has. Sessions bind to it by uid, or (when their uid is
+/// unknown, as after an older build rewrote the configuration) by an unambiguous folder match.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct KnownProject {
+    pub id: usize,
+    pub uid: ProjectUid,
+    pub name: SharedString,
+    pub path: Option<PathBuf>,
+}
+
 /// The project on screen, as the workspace knows it.
 #[derive(Clone, PartialEq)]
 pub(super) struct ProjectContext {
@@ -105,9 +122,9 @@ pub(super) enum WorkEvent {
 
 pub(super) struct WorkSurface {
     sessions: Vec<WorkSession>,
-    next_session: u64,
+    projects: Vec<KnownProject>,
     /// The session shown per project.
-    selected: HashMap<usize, SessionId>,
+    selected: HashMap<ProjectUid, SessionId>,
     /// Projects whose page shows the terminals rather than the work surface.
     terminal_view: HashSet<usize>,
     context: Option<ProjectContext>,
@@ -120,6 +137,12 @@ pub(super) struct WorkSurface {
     /// Repaints elapsed times once a second, only while a command runs.
     ticker: Option<Task<()>>,
     focus_composer: bool,
+    /// Saved history: the background writer, failures, and whether new sessions are saved.
+    storage: persist::Storage,
+    /// Browsing earlier commands with Up/Down in the composer.
+    recall: Option<recall::Recall>,
+    /// The session whose Delete is waiting for confirmation.
+    confirm_delete: Option<SessionId>,
     _subs: Vec<Subscription>,
 }
 
@@ -128,14 +151,18 @@ impl EventEmitter<WorkEvent> for WorkSurface {}
 impl WorkSurface {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let composer = cx.new(|cx| InputState::new(window, cx));
-        let sub = cx.subscribe_in(&composer, window, |this, _, event, window, cx| {
-            if let InputEvent::PressEnter { .. } = event {
-                this.submit(window, cx);
-            }
-        });
+        let sub = cx.subscribe_in(
+            &composer,
+            window,
+            |this, _, event, window, cx| match event {
+                InputEvent::PressEnter { .. } => this.submit(window, cx),
+                InputEvent::Change => this.composer_edited(cx),
+                _ => {}
+            },
+        );
         let mut this = Self {
             sessions: Vec::new(),
-            next_session: 1,
+            projects: Vec::new(),
             selected: HashMap::new(),
             terminal_view: HashSet::new(),
             context: None,
@@ -147,6 +174,9 @@ impl WorkSurface {
             log_scroll: ScrollHandle::new(),
             ticker: None,
             focus_composer: false,
+            storage: persist::Storage::default(),
+            recall: None,
+            confirm_delete: None,
             _subs: vec![sub],
         };
         this.update_placeholder(window, cx);
@@ -158,8 +188,18 @@ impl WorkSurface {
         if self.context.as_ref() != Some(&context) {
             if self.context.as_ref().map(|c| c.id) != Some(context.id) {
                 self.inspecting = None;
+                self.recall = None;
+                self.confirm_delete = None;
             }
             self.context = Some(context);
+            cx.notify();
+        }
+    }
+
+    /// The workspace's projects, whenever they change (added, removed, renamed, reordered).
+    pub fn set_projects(&mut self, projects: Vec<KnownProject>, cx: &mut Context<Self>) {
+        if self.projects != projects {
+            self.projects = projects;
             cx.notify();
         }
     }
@@ -189,79 +229,8 @@ impl WorkSurface {
         self.composer.read(cx).focus_handle(cx).is_focused(window)
     }
 
-    /// Sessions with at least one step, newest first, for navigation.
-    pub fn listed(&self, project: usize) -> Vec<(SessionId, String, SessionStatus)> {
-        self.sessions
-            .iter()
-            .rev()
-            .filter(|s| s.project == project && !s.steps().is_empty())
-            .map(|s| (s.id, s.title(), s.status()))
-            .collect()
-    }
-
-    pub fn selected_session(&self, project: usize) -> Option<SessionId> {
-        self.selected.get(&project).copied()
-    }
-
-    pub fn select(&mut self, project: usize, id: SessionId, cx: &mut Context<Self>) {
-        self.selected.insert(project, id);
-        self.show_terminals(project, false);
-        self.inspecting = None;
-        self.log_scroll.scroll_to_bottom();
-        cx.notify();
-    }
-
-    /// Starts a fresh session for the project, unless the current one is still empty.
-    pub fn new_session(&mut self, project: usize, cx: &mut Context<Self>) {
-        let current_empty = self.current(project).is_some_and(|s| s.steps().is_empty());
-        if !current_empty {
-            let id = SessionId(self.next_session);
-            self.next_session += 1;
-            self.sessions
-                .push(WorkSession::new(id, project, crate::work::now_ms()));
-            self.selected.insert(project, id);
-        }
-        self.show_terminals(project, false);
-        self.inspecting = None;
-        self.focus_composer = true;
-        cx.notify();
-    }
-
-    fn current(&self, project: usize) -> Option<&WorkSession> {
-        let id = self.selected.get(&project)?;
-        self.sessions.iter().find(|s| s.id == *id)
-    }
-
-    fn session_mut(&mut self, id: SessionId) -> Option<&mut WorkSession> {
-        self.sessions.iter_mut().find(|s| s.id == id)
-    }
-
-    /// The selected session of the project, created on first use.
-    fn ensure_session(&mut self, project: usize) -> SessionId {
-        if let Some(session) = self.current(project) {
-            return session.id;
-        }
-        let id = SessionId(self.next_session);
-        self.next_session += 1;
-        self.sessions
-            .push(WorkSession::new(id, project, crate::work::now_ms()));
-        self.selected.insert(project, id);
-        id
-    }
-
-    /// Removes a session that has no running command.
-    pub fn close_session(&mut self, id: SessionId, cx: &mut Context<Self>) {
-        if self.runs.keys().any(|(s, _)| *s == id) {
-            return;
-        }
-        self.sessions.retain(|s| s.id != id);
-        self.selected.retain(|_, s| *s != id);
-        self.expanded.retain(|(s, _)| *s != id);
-        if matches!(self.inspecting, Some(Inspect::Output(s, _)) if s == id) {
-            self.inspecting = None;
-        }
-        cx.emit(WorkEvent::StatusChanged);
-        cx.notify();
+    pub fn running_count(&self) -> usize {
+        self.runs.len()
     }
 
     pub fn has_running(&self, id: SessionId) -> bool {
@@ -269,21 +238,19 @@ impl WorkSurface {
     }
 
     pub fn export(&self, id: SessionId) -> Option<String> {
-        self.sessions
-            .iter()
-            .find(|s| s.id == id)
-            .map(WorkSession::export_jsonl)
+        self.session(id).map(WorkSession::export_jsonl)
     }
 
     fn toggle_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.mode = self.mode.toggled();
+        self.recall = None;
         self.update_placeholder(window, cx);
         cx.notify();
     }
 
     fn update_placeholder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = match self.mode {
-            Mode::Shell => "Run a command",
+            Mode::Shell => "Run a command  ·  ↑ for earlier ones",
             Mode::Instruct => "Write an instruction  ·  $ command runs it",
         };
         self.composer
@@ -298,14 +265,18 @@ impl WorkSurface {
         let Some(intent) = classify(self.mode, &text) else {
             return;
         };
-        let session = self.ensure_session(context.id);
+        let Some(session) = self.ensure_session(context.id) else {
+            return;
+        };
         match intent {
             Intent::Command(line) => self.run_command(session, &context, line, cx),
             Intent::Instruction(text) => self.record_instruction(session, text),
         }
+        self.recall = None;
         self.composer
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.log_scroll.scroll_to_bottom();
+        self.save_selection();
         cx.emit(WorkEvent::StatusChanged);
         cx.notify();
     }
@@ -315,10 +286,10 @@ impl WorkSurface {
             return;
         };
         let step = s.next_step_id();
-        s.apply(
-            crate::work::now_ms(),
-            crate::work::Event::InstructionRecorded { step, text },
-        );
+        let event = crate::work::Event::InstructionRecorded { step, text };
+        if s.apply(crate::work::now_ms(), event).is_ok() {
+            self.persist(session, true);
+        }
     }
 
     /// Re-runs an instruction's text as a shell command, by explicit user action.
@@ -334,5 +305,7 @@ impl WorkSurface {
     }
 }
 
+#[cfg(test)]
+mod persist_tests;
 #[cfg(test)]
 mod tests;

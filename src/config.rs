@@ -1,7 +1,9 @@
 //! Small plain-text configuration file, written atomically (temp file + rename).
 //!
-//! Lines are `key=value`; each project is `project=<name>\t<path>`. Unknown or
-//! malformed lines are ignored so older and newer builds can share a file.
+//! Lines are `key=value`; each project is `project=<name>\t<path>`, and its stable identity is
+//! a separate `project_uid=<index>\t<uid>` line (older builds ignore it, so a downgrade keeps
+//! the projects). Unknown or malformed lines are ignored so older and newer builds can share a
+//! file.
 
 use std::{
     fs,
@@ -13,6 +15,9 @@ pub struct Config {
     /// Saved workspace per project; processes are restarted only on explicit restore.
     pub workspaces: Vec<serde_json::Value>,
     pub projects: Vec<(String, Option<PathBuf>)>,
+    /// Stable identity per project, by index into `projects`; `None` where a file has none
+    /// (written by an older build), and a new one is made.
+    pub project_uids: Vec<Option<String>>,
     pub selected: Option<usize>,
     pub appearance: String,
     pub confirm_remove: bool,
@@ -33,6 +38,8 @@ pub struct Config {
     pub commands: Vec<String>,
     /// Whether custom commands are remembered for the New session menu.
     pub remember_commands: bool,
+    /// Whether new work sessions are saved to disk (off: they are temporary).
+    pub save_work_history: bool,
     pub sidebar_open: bool,
     pub sidebar_width: f32,
     /// x, y, width, height in logical pixels.
@@ -44,6 +51,7 @@ impl Default for Config {
         Self {
             workspaces: Vec::new(),
             projects: Vec::new(),
+            project_uids: Vec::new(),
             selected: None,
             appearance: "dark".into(),
             confirm_remove: true,
@@ -56,6 +64,7 @@ impl Default for Config {
             inspector_open: false,
             commands: Vec::new(),
             remember_commands: true,
+            save_work_history: true,
             sidebar_open: true,
             sidebar_width: 264.,
             window: None,
@@ -116,6 +125,7 @@ impl Config {
 
     pub fn parse(text: &str) -> Self {
         let mut config = Self::default();
+        let mut uids: Vec<(usize, String)> = Vec::new();
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
@@ -134,6 +144,15 @@ impl Config {
                 "confirm_close" => config.confirm_close = flag(),
                 "inspector_open" => config.inspector_open = flag(),
                 "remember_commands" => config.remember_commands = flag(),
+                "save_work_history" => config.save_work_history = flag(),
+                "project_uid" => {
+                    if let Some((Ok(index), uid)) = value
+                        .split_once('\t')
+                        .map(|(i, u)| (i.parse::<usize>(), u))
+                    {
+                        uids.push((index, uid.to_string()));
+                    }
+                }
                 "command" => {
                     let line = unescape(value);
                     if !line.trim().is_empty()
@@ -174,6 +193,12 @@ impl Config {
                 _ => {}
             }
         }
+        config.project_uids = vec![None; config.projects.len()];
+        for (index, uid) in uids {
+            if let Some(slot) = config.project_uids.get_mut(index) {
+                *slot = Some(uid);
+            }
+        }
         if !config.remember_commands {
             config.commands.clear();
             for workspace in &mut config.workspaces {
@@ -198,7 +223,7 @@ impl Config {
     pub fn serialize(&self) -> String {
         let b = |v: bool| if v { 1 } else { 0 };
         let mut out = format!(
-            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nusage_bridge={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsidebar_open={}\nsidebar_width={}\n",
+            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nusage_bridge={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsave_work_history={}\nsidebar_open={}\nsidebar_width={}\n",
             self.appearance,
             b(self.confirm_remove),
             b(self.show_paths),
@@ -209,6 +234,7 @@ impl Config {
             b(self.confirm_close),
             b(self.inspector_open),
             b(self.remember_commands),
+            b(self.save_work_history),
             b(self.sidebar_open),
             self.sidebar_width,
         );
@@ -230,6 +256,11 @@ impl Config {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
             out.push_str(&format!("project={}\t{}\n", escape(name), escape(&path)));
+        }
+        for (index, uid) in self.project_uids.iter().enumerate() {
+            if let Some(uid) = uid.as_deref().filter(|u| !u.contains(['\t', '\n'])) {
+                out.push_str(&format!("project_uid={index}\t{uid}\n"));
+            }
         }
         out
     }
@@ -257,6 +288,7 @@ mod tests {
                 ("a\tb\\c".into(), Some("/tmp/x y".into())),
                 ("virtual".into(), None),
             ],
+            project_uids: vec![Some("aa11".into()), None],
             selected: Some(1),
             appearance: "light".into(),
             confirm_remove: false,
@@ -269,6 +301,7 @@ mod tests {
             inspector_open: true,
             commands: vec!["npm run dev".into(), "tail -f\tlog".into()],
             remember_commands: true,
+            save_work_history: false,
             sidebar_open: false,
             sidebar_width: 301.5,
             window: Some([10., 20., 900., 600.]),
@@ -298,6 +331,34 @@ mod tests {
         assert_eq!(Config::load(&path), config);
         assert!(!path.with_extension("tmp").exists());
         fs::remove_dir_all(dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod project_uid_tests {
+    use super::*;
+
+    #[test]
+    fn files_without_uids_still_load_and_stray_uids_are_ignored() {
+        let old = Config::parse("project=a\t/x\nproject=b\t\n");
+        assert_eq!(old.projects.len(), 2);
+        assert_eq!(old.project_uids, [None, None]);
+        let new =
+            Config::parse("project_uid=1\tbbb\nproject=a\t/x\nproject=b\t\nproject_uid=7\tzz\n");
+        assert_eq!(new.project_uids, [None, Some("bbb".into())]);
+    }
+
+    #[test]
+    fn an_older_reader_keeps_the_projects_intact() {
+        // Older builds split `project=` at the first tab: the uid must not be on that line.
+        let config = Config {
+            projects: vec![("a".into(), Some("/x".into()))],
+            project_uids: vec![Some("u1".into())],
+            ..Config::default()
+        };
+        let text = config.serialize();
+        assert!(text.contains("project=a\t/x\n"));
+        assert!(text.contains("project_uid=0\tu1\n"));
     }
 }
 

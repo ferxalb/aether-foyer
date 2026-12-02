@@ -1,14 +1,15 @@
-//! The work-session event contract, version [`EVENT_VERSION`].
+//! The work-session event contract, version [`EVENT_VERSION`]. The JSON encoding is in
+//! [`super::codec`].
 //!
 //! Events are facts, appended in order and never edited. A command's lifecycle is
-//! `command.started` (or `command.spawn_failed`), any number of `output` events, an optional
-//! `cancel.requested`, then exactly one `command.exited`. An instruction is a single
-//! `instruction.recorded` event: with no model provider configured it is never executed.
+//! `command.started` (or `command.spawn_failed`), any number of `output` events (with at most one
+//! `output.elided` gap), an optional `cancel.requested`, then exactly one end: `command.exited`
+//! (the operating system reported it) or `command.interrupted` (Foyer stopped observing it and
+//! does not know how it ended). An instruction is a single `instruction.recorded` event: with
+//! no model provider configured it is never sent or executed.
 //!
 //! Changing the meaning of a field or removing one requires a new version; adding an event
 //! type or an optional field does not.
-
-use serde_json::{Value, json};
 
 pub const EVENT_VERSION: u32 = 1;
 
@@ -29,12 +30,44 @@ pub enum Stream {
 }
 
 /// How a process ended, as reported by the operating system.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ExitFacts {
     /// Exit status when the process exited normally.
     pub code: Option<i32>,
     /// Terminating signal when it did not.
     pub signal: Option<i32>,
+    /// Foyer sent SIGKILL to the process group because SIGTERM had not ended it. Optional in
+    /// JSON (absent means false).
+    pub forced: bool,
+}
+
+/// Why Foyer stopped observing a command before seeing it end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Interruption {
+    /// Foyer was quitting: it sent SIGKILL to the command's process group and stopped
+    /// observing. The exit itself was not seen.
+    Quit,
+    /// No end was recorded: Foyer stopped unexpectedly (crash, forced quit, power loss) or the
+    /// record was lost. Written when the session is next restored. Nothing is known about the
+    /// process, and Foyer does not signal its recorded pid, which may belong to another process.
+    Unobserved,
+}
+
+impl Interruption {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Quit => "quit",
+            Self::Unobserved => "unobserved",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "quit" => Some(Self::Quit),
+            "unobserved" => Some(Self::Unobserved),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -64,10 +97,11 @@ pub enum Event {
         stream: Stream,
         text: String,
     },
-    /// Output that arrived but was not kept in the log (the per-step log budget was spent).
+    /// Output that arrived but was not kept, at the place where it was left out (between the
+    /// kept beginning and the kept end of a step's output).
     OutputElided {
         step: StepId,
-        bytes: usize,
+        bytes: u64,
     },
     CancelRequested {
         step: StepId,
@@ -75,6 +109,10 @@ pub enum Event {
     CommandExited {
         step: StepId,
         exit: ExitFacts,
+    },
+    CommandInterrupted {
+        step: StepId,
+        reason: Interruption,
     },
 }
 
@@ -87,7 +125,8 @@ impl Event {
             | Self::Output { step, .. }
             | Self::OutputElided { step, .. }
             | Self::CancelRequested { step }
-            | Self::CommandExited { step, .. } => *step,
+            | Self::CommandExited { step, .. }
+            | Self::CommandInterrupted { step, .. } => *step,
         }
     }
 
@@ -100,108 +139,17 @@ impl Event {
             Self::OutputElided { .. } => "output.elided",
             Self::CancelRequested { .. } => "cancel.requested",
             Self::CommandExited { .. } => "command.exited",
+            Self::CommandInterrupted { .. } => "command.interrupted",
         }
     }
 
-    /// One JSON object per event: `{"v", "at", "type", "step", ...fields}`.
-    pub fn to_json(&self, at_ms: u64) -> Value {
-        let mut value = json!({
-            "v": EVENT_VERSION,
-            "at": at_ms,
-            "type": self.kind(),
-            "step": self.step(),
-        });
-        let fields = match self {
-            Self::InstructionRecorded { text, .. } => json!({ "text": text, "provider": null }),
-            Self::CommandStarted {
-                line,
-                cwd,
-                environment,
-                origin,
-                pid,
-                ..
-            } => json!({
-                "line": line, "cwd": cwd, "environment": environment,
-                "origin": origin_name(*origin), "pid": pid,
-            }),
-            Self::CommandSpawnFailed {
-                line,
-                cwd,
-                environment,
-                origin,
-                error,
-                ..
-            } => json!({
-                "line": line, "cwd": cwd, "environment": environment,
-                "origin": origin_name(*origin), "error": error,
-            }),
-            Self::Output { stream, text, .. } => json!({
-                "stream": match stream { Stream::Stdout => "stdout", Stream::Stderr => "stderr" },
-                "text": text,
-            }),
-            Self::OutputElided { bytes, .. } => json!({ "bytes": bytes }),
-            Self::CancelRequested { .. } => json!({}),
-            Self::CommandExited { exit, .. } => json!({ "code": exit.code, "signal": exit.signal }),
-        };
-        if let (Value::Object(target), Value::Object(extra)) = (&mut value, fields) {
-            target.extend(extra);
-        }
-        value
-    }
-}
-
-fn origin_name(origin: Origin) -> &'static str {
-    match origin {
-        Origin::User => "user",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn json_carries_version_type_and_fields() {
-        let event = Event::CommandExited {
-            step: 3,
-            exit: ExitFacts {
-                code: Some(2),
-                signal: None,
-            },
-        };
-        let value = event.to_json(42);
-        assert_eq!(value["v"], 1);
-        assert_eq!(value["at"], 42);
-        assert_eq!(value["type"], "command.exited");
-        assert_eq!(value["step"], 3);
-        assert_eq!(value["code"], 2);
-        assert!(value["signal"].is_null());
-    }
-
-    #[test]
-    fn instruction_records_that_no_provider_received_it() {
-        let value = Event::InstructionRecorded {
-            step: 0,
-            text: "explain".into(),
-        }
-        .to_json(1);
-        assert_eq!(value["type"], "instruction.recorded");
-        assert!(value["provider"].is_null());
-    }
-
-    #[test]
-    fn command_started_names_origin_and_environment() {
-        let value = Event::CommandStarted {
-            step: 1,
-            line: "ls".into(),
-            cwd: "/tmp".into(),
-            environment: "local".into(),
-            origin: Origin::User,
-            pid: 7,
-        }
-        .to_json(0);
-        assert_eq!(value["origin"], "user");
-        assert_eq!(value["environment"], "local");
-        assert_eq!(value["pid"], 7);
+    /// Events that open a new step.
+    pub fn opens_step(&self) -> bool {
+        matches!(
+            self,
+            Self::InstructionRecorded { .. }
+                | Self::CommandStarted { .. }
+                | Self::CommandSpawnFailed { .. }
+        )
     }
 }

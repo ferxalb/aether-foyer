@@ -1,83 +1,111 @@
-# ADE milestone 001: progress
+# ADE progress
 
 Read this file first when resuming the work. Design: [DESIGN.md](DESIGN.md). Session
-abstraction: [ARCHITECTURE.md](ARCHITECTURE.md). Acceptance status:
-[acceptance.json](acceptance.json).
+abstraction: [ARCHITECTURE.md](ARCHITECTURE.md). Storage contract:
+[PERSISTENCE.md](PERSISTENCE.md). Acceptance: [acceptance.json](acceptance.json) (milestone 002)
+and [acceptance-001.json](acceptance-001.json).
 
-## Status
+## Milestone 002: persistent work
 
-Implemented and verified on Linux (build, tests, and the running app on a virtual display). The
-macOS build and tests run through the existing macOS CI. macOS look and behavior have not been
-checked by a person.
+Branch `claude/wonderful-hamilton-zs9xv6` from `main` at `ec142ce` (PR #3 was already merged
+when this milestone started; its fixes are therefore in this branch, not in PR #3). Draft PR #4.
 
 | Area | State |
 | --- | --- |
-| Work-session core (`src/work/`) | Done: event contract v1, reducer, output buffer, local environment, runtime with group cancel |
-| Work surface (`src/workspace/work/`) | Done: session header, step log, composer, inspector |
-| Workspace integration (`work_page.rs` + thin hooks) | Done: default Work view, Work/Terminals switch, sidebar rows, palette, focus |
-| Terminal ligature fix | Done (observed on Linux; the fix applies everywhere) |
-| Visual capture script and workflow | Done: `scripts/visual/capture.sh`, `.github/workflows/visual.yml` |
-| Persistence of work sessions | Not started |
-| Provider integration | Not started, by design |
+| Review of milestone 001 (four findings) | All four confirmed and fixed, with regression tests |
+| Stable ids (`work/ids.rs`, `project_uid` in config) | Done |
+| Validated reducer (`work/reduce.rs`), codec with classified decoding (`work/codec.rs`) | Done |
+| Output budget, first and last 512 KiB plus a positioned gap (`work/budget.rs`) | Done |
+| JSONL store: writer thread, restore, recovery, state (`work/store/`) | Done |
+| Interrupted outcome (`command.interrupted`: quit / unobserved) | Done |
+| Workspace: restore, selection, delete, temporary, settings, history palette, recall | Done |
+| Visual capture across restarts (`scripts/visual/capture_persistence.sh`) | Done, also run by the Visual capture workflow |
+| macOS GUI verification | Not done: no macOS GUI session is available to this environment |
+| Provider integration | Not started, by design (next milestone) |
 
-## Baseline (before this work)
+### Review findings (phase 1)
 
-- Commit `f5c04f3`, version `0.0.2-rc.1`.
-- `cargo test`: 177 passed. VT parser: 55 passed. Debug build: 1 existing warning (`key_bytes`).
-- `cargo fmt --check` already reported differences in 84 files. That count is unchanged, and
-  new files are formatted.
-- Clippy already reported warnings in existing modules. New modules add none.
+1. **Process-group cancellation: confirmed.** Two new runtime tests failed on the unchanged
+   runtime. When the shell died on SIGTERM and its child ignored it, the exit was reported as
+   `signal 15` (shown *Cancelled*) while the child ran and no SIGKILL was ever sent. When the
+   shell trapped TERM and exited 0, the step showed *Succeeded / Finished before the cancel took
+   effect* with a survivor. Cause: escalation and the exit report followed the leader's exit.
+   Fix: both follow group membership (`process_group::alive`, zombie-aware), and
+   `ExitFacts::forced` records a needed SIGKILL (exit 0 + forced after a request is
+   *Cancelled*). Not changed: background processes left after a normal exit are not killed
+   (documented).
+2. **Project identity: confirmed.** `WorkSession.project` was the workspace's per-run index.
+   Replaced by `ProjectUid` stored in the configuration on its own line, which older builds
+   ignore. Sessions also store the project's name and folder, and bind by folder when the uid is
+   unknown.
+3. **Bounded output: confirmed.** The log kept the first 1 MiB per step, and `output.elided`
+   was appended at exit and ignored by the reducer, so after a restore the step would have
+   silently lost both its end and the truncation. Now the first and last 512 KiB are kept,
+   with one `output.elided` in place. Replay shows a marker and the step states the sizes.
+4. **Instruction-only sessions: confirmed.** They derived `SessionStatus::Done` and showed the
+   hollow "finished" mark. New `Recorded` status, with no mark.
 
-## Evidence
+### Decisions
 
-- `cargo test`: **213 passed** (36 new), run three consecutive times on Linux with no failures.
-- VT parser: 55 passed. Release build: succeeds, `--version` matches.
-- The app was driven by real X11 keystrokes and clicks. Captured states: empty work surface, real
-  `git` and `cargo test` runs, failure with exit code, running and cancelled commands, an
-  unsent instruction, the inspector, the terminals launcher, tabs and splits, the light theme, a
-  compact window, and the keyboard returning after Settings.
-- The review found and fixed: terminal ligatures joining characters; Esc not leaving Settings
-  while the composer had focus; clicks on the log dropping keyboard focus; a blank band in
-  overflowing logs; header clipping in narrow windows.
-- CI on the branch, all passing: Linux CI (tests and release build), Visual capture (the
-  screenshots artifact), Installer integrity, and macOS universal CI. The macOS run covered
-  native tests and release builds on Apple silicon and Intel, plus universal packaging and
-  installer tooling checks. It ran on a commit that differs from the final one only in docs.
-  Its packaging job first waited for a runner until it was cancelled; the re-run passed.
+- JSON Lines, one append-only file per session; no new dependency (SQLite rationale in
+  PERSISTENCE.md).
+- Files are never rewritten. Recovery skips, counts and preserves. A cut-off line is terminated
+  before the next append.
+- Recovery writes `command.interrupted {reason: "unobserved"}` once, so the stored log, not a
+  load-time guess, carries the fact. A quit writes `reason: "quit"`.
+- Saving is the default and is not announced. Only exceptions get text.
+- Delete is an inline confirmation, not a modal. Delete all takes two clicks in Settings.
+- Recall starts only from an empty composer, so it never replaces typed text.
+- `Workspace` gained one settings flag (`save_work_history`) beside the other settings flags.
+  `Project` gained `uid`. Everything else is in new modules.
 
-## How to resume
+### Evidence
 
-```sh
-cargo test                       # full suite
-cargo test work                  # work-session core and work surface tests
-cargo run --release
-```
+- `cargo test`: **254 passed** (213 at the milestone 001 baseline, plus 41 new), three
+  consecutive runs on Linux with no failures. Milestone 001's session and event tests were
+  adapted to the new API (`apply` returns a `Result`, sessions take a `ProjectRef`, the JSON
+  tests moved to `codec_tests.rs`) with the same assertions. VT
+  parser: 55 passed. Release build succeeds and `--version` matches.
+- New GPUI tests restart Foyer over the same configuration folder through the app's quit path,
+  with typed commands, real keys, clicks and the palette (see acceptance.json for names).
+- Clippy: no findings in the new or changed work modules (one pre-existing finding remains in
+  `config.rs`). rustfmt applied to new and changed files, except `root.rs`, which only received
+  thin hooks.
+- The real binary on Linux (Xvfb, software Vulkan, real X11 input), in a throwaway home folder:
+  history before quit, a running command, the quit, the relaunch (selection restored, the
+  command *Interrupted*, never re-run), history in the palette, recall, a temporary session, a
+  SIGKILL crash and relaunch (*Interrupted*, unknown outcome), the light theme and a compact
+  window, plus a 42 s recording. The milestone 001 capture was rerun for regressions.
+- Observed and not fixed (pre-existing, also with terminal sessions only): on Linux under Xvfb,
+  Ctrl+Q quit without the confirmation dialog. The quit path still recorded running work as
+  interrupted.
+- CI: see below.
 
-Visual verification on Linux is described in `CLAUDE.md` (development only). In CI, run the
-**Visual capture** workflow and download the `visual-review` artifact.
+### CI
 
-## Decisions
+Commits on this branch: `9bf1925` (code), `9c7166c` (docs, capture script), `1267d7d`
+(progress log, capture script fix, CLAUDE.md).
 
-- Work-surface commands use pipes, not a PTY. Stdout and stderr stay separate, and the log is
-  made of events rather than screen state. Interactive work goes to **Run in terminal**.
-- The composer mode is explicit. Natural language is never classified as a shell command.
-- The step log is in memory. The JSON Lines export exists so persistence can be added as a
-  replay through `apply`.
-- No new motion: running commands is high-frequency, and static state text communicates it.
-- Shortcuts: ⌘J for the Work/Terminals view, ⇧⌘N for a new session, ⌘/ for the composer mode,
-  ⌘. to cancel. Linux and Windows use Ctrl+Shift+J and Ctrl+Shift+N. Ctrl-J alone belongs to
-  the shell.
+| Workflow | Commit | Result |
+| --- | --- | --- |
+| Linux CI (tests, VT parser, release build, version) | `1267d7d` | passed (run 46940228605); also passed on `9c7166c` |
+| Visual capture (milestone 001 scenario + restart scenario) | `1267d7d` | passed (run 46940228620); artifact `visual-review` holds `persistence/` with 11 screenshots and `restart.mp4`, checked by download |
+| Installer integrity (pull request) | `1267d7d` | passed on macos-15 and macos-15-intel (run 46940228814) |
+| Installer integrity (push) | `1267d7d` | the macos-15 job got no runner and was cancelled after 15 minutes in the queue; re-run requested. The Intel job passed |
+| macOS universal CI (native tests + release builds) | `9c7166c` | passed on arm64 and x86_64 (run 46938628019). Differs from `1267d7d` only in docs and the capture script |
 
-## Known issues
+CI on macOS runs the test suite and builds; it is not a GUI check.
 
-See [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md#work-sessions).
+### Remaining blockers and next steps
 
-## Next
+1. macOS GUI pass by a person (Apple silicon and Intel): restart, interrupted states, recall,
+   delete confirmation, both themes.
+2. Lazy loading of large histories (headers first), if history size warrants it.
+3. First model provider behind `Origin::Provider`, appending through `WorkSession::apply`
+   (milestone 003).
 
-1. Persist work sessions: append each event as JSON Lines under the config directory and
-   replay them on launch. Mark steps that were running at quit as interrupted, from an explicit
-   event, never inferred.
-2. Add the first provider behind `Origin::Provider`: instructions are sent, responses become
-   events, and proposed commands wait for per-command approval in the step.
-3. Command history recall in the composer (Up/Down).
-4. A macOS visual pass by a person on Apple silicon and Intel.
+## Milestone 001: ADE foundation (summary)
+
+Work-session core, work surface, composer, inspector, local runtime, Work/Terminals switch and
+the visual capture workflow. Merged in PR #3 as `ec142ce`. Its acceptance record is
+[acceptance-001.json](acceptance-001.json).

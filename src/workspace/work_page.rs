@@ -9,7 +9,7 @@ use crate::ui::sidebar::Sidebar;
 use crate::work::SessionStatus;
 use work::{NewWorkSession, ProjectContext, ToggleWorkTerminal, WorkEvent, WorkSurface};
 
-/// Work sessions listed per project in the sidebar; older ones stay reachable via the palette.
+/// Work sessions listed per project in the sidebar; the rest are in the palette (Work history).
 const SIDEBAR_SESSIONS: usize = 6;
 
 impl Workspace {
@@ -102,7 +102,8 @@ impl Workspace {
                 this.set_project_view(id, !terminals, cx);
             }))
             .on_action(cx.listener(move |this, _: &NewWorkSession, _, cx| {
-                this.work.update(cx, |work, cx| work.new_session(id, cx));
+                this.work
+                    .update(cx, |work, cx| work.new_session(id, false, cx));
                 cx.notify();
             }))
             .child(body)
@@ -177,7 +178,9 @@ impl Workspace {
         let current = work.selected_session(project);
         let on_work = !work.shows_terminals(project);
         let theme = UiTheme::read(cx).clone();
-        for (session, title, status) in work.listed(project).into_iter().take(SIDEBAR_SESSIONS) {
+        let listed = work.listed(project);
+        let total = listed.len();
+        for (session, title, status) in listed.into_iter().take(SIDEBAR_SESSIONS) {
             let row = SidebarItem::new(("work-session", session.0 as usize), title)
                 .size(SidebarItemSize::Small)
                 .selected(on_work && current == Some(session) && self.settings.is_none())
@@ -195,6 +198,20 @@ impl Workspace {
                     .pl(theme.space(5.))
                     .debug_selector(move || selector.clone())
                     .child(row),
+            );
+        }
+        if total > SIDEBAR_SESSIONS {
+            // The rest of the history: the palette lists every session of the project.
+            let more = SidebarItem::new("work-session-more", format!("All {total} sessions…"))
+                .size(SidebarItemSize::Small)
+                .icon(div().size(px(16.)).into_any_element())
+                .on_activate(cx.listener(|this, _, window, cx| this.open_palette(window, cx)));
+            sidebar = sidebar.child(
+                div()
+                    .pl(theme.space(5.))
+                    .text_color(muted)
+                    .debug_selector(|| "work-session-more".into())
+                    .child(more),
             );
         }
         sidebar
@@ -232,21 +249,21 @@ impl Workspace {
             "work:new" => {
                 self.settings = None;
                 self.work
-                    .update(cx, |work, cx| work.new_session(project, cx));
+                    .update(cx, |work, cx| work.new_session(project, false, cx));
                 self.focus_terminal = true;
             }
             "work:toggle" => {
                 let terminals = self.work.read(cx).shows_terminals(project);
                 self.set_project_view(project, !terminals, cx);
             }
-            _ => return false,
+            other => return self.run_history_command(other, cx),
         }
         cx.notify();
         true
     }
 }
 
-/// Running, failed and finished are told apart only by real process results.
+/// Running, failed, interrupted and finished are told apart only by real process results.
 fn status_mark(
     status: SessionStatus,
     muted: gpui_kit::Rgba,
@@ -255,12 +272,16 @@ fn status_mark(
     let color = match status {
         SessionStatus::Running => theme.colors.foreground,
         SessionStatus::Failed => theme.colors.destructive,
-        SessionStatus::Done | SessionStatus::Empty => muted,
+        SessionStatus::Interrupted => theme.colors.warning,
+        SessionStatus::Done | SessionStatus::Empty | SessionStatus::Recorded => muted,
     };
     let dot = div().size(px(6.)).rounded_full();
+    // Hollow: it ended. Filled: running or needs attention. None: nothing has run.
     let dot = match status {
         SessionStatus::Done | SessionStatus::Empty => dot.border_1().border_color(color),
-        _ => dot.bg(color),
+        SessionStatus::Interrupted => dot.border_1().border_color(color),
+        SessionStatus::Recorded => dot,
+        SessionStatus::Running | SessionStatus::Failed => dot.bg(color),
     };
     div()
         .size(px(16.))

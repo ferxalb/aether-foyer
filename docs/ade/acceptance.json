@@ -1,78 +1,96 @@
 {
-  "milestone": "001-ade-foundation",
-  "status_values": ["pass", "partial", "blocked", "not_verified"],
+  "milestone": "002-persistent-work",
+  "previous": "acceptance-001.json",
+  "status_values": [
+    "pass",
+    "partial",
+    "blocked",
+    "not_verified"
+  ],
   "criteria": [
     {
       "id": 1,
-      "criterion": "Foyer builds with the existing Rust and GPUI stack on the supported test environment",
+      "criterion": "Review findings of milestone 001 investigated; confirmed defects fixed with regression tests",
       "status": "pass",
-      "evidence": "Debug and release builds on Linux. Linux CI passed. macOS universal CI passed: native tests and release builds on arm64 and x86_64, universal packaging and installer tooling checks."
+      "evidence": "Finding 1 (group cancel) reproduced: two new runtime tests failed on the unchanged runtime (signal 15 / exit 0 reported while a TERM-ignoring child ran) and pass after the fix. Finding 2: ProjectUid in config, tests history_follows_a_project_through_reorder_rename_and_lost_ids. Finding 3: head+tail budget with positioned output.elided, tests log_keeps_head_and_tail_and_records_the_gap_where_it_is, replaying_a_log_reproduces_it_exactly. Finding 4: SessionStatus::Recorded, test instruction_only_sessions_are_recorded_not_done."
     },
     {
       "id": 2,
-      "criterion": "Existing projects, terminals, tabs, splits and agent workflows are not unintentionally broken",
+      "criterion": "Stable session and project identifiers; restored ids never collide with new ones",
       "status": "pass",
-      "evidence": "All 177 baseline tests pass unchanged. Terminals, tabs and splits were exercised in the running app (screenshots 06-08). Selecting or launching a terminal session switches to the terminals view."
+      "evidence": "Random SessionId checked against memory and disk; header check before appending. Tests restored_ids_never_collide_with_new_ones, a_colliding_id_never_appends_to_another_sessions_file, fresh_ids_are_distinct_and_round_trip."
     },
     {
       "id": 3,
-      "criterion": "A user can create or access a native work session",
+      "criterion": "Versioned event storage; sessions restored after restart with commands, instructions, results, timestamps, output and selection",
       "status": "pass",
-      "evidence": "Work is the default project view. A session is created on the first command. New session (shortcut, button, palette) and sidebar rows: test new_session_shortcut_starts_a_fresh_session_and_the_sidebar_returns_to_the_old_one."
+      "evidence": "Tests sessions_survive_a_restart_with_their_steps_and_times (store) and sessions_results_instructions_and_selection_survive_a_restart (GPUI, real commands and clicks). Linux app captures 01-06 across a real quit and relaunch."
     },
     {
       "id": 4,
-      "criterion": "A user can execute a permitted local shell command through the new work surface",
+      "criterion": "Missing, renamed, reordered and unavailable projects handled without data loss",
       "status": "pass",
-      "evidence": "Typed command plus Enter runs in the project folder: test typed_commands_report_real_output_success_and_failure. Real git and cargo runs captured in the app."
+      "evidence": "Tests history_follows_a_project_through_reorder_rename_and_lost_ids, removed_projects_keep_their_history_until_the_folder_returns. A missing folder still fails visibly at start (a_missing_folder_is_a_failed_start_not_a_silent_no_op)."
     },
     {
       "id": 5,
-      "criterion": "Actual execution output and lifecycle state appear in the interface",
+      "criterion": "Corrupted, incomplete and unsupported records detected; valid records recovered; unsupported data preserved",
       "status": "pass",
-      "evidence": "Running/Stopping/Succeeded/Exit n/Signal n/Cancelled/Not started come from runtime events. Output streams into the step and the inspector."
+      "evidence": "Tests a_cut_off_last_line_is_kept_and_the_next_append_starts_cleanly, unreadable_newer_and_contradictory_records_are_skipped_and_preserved (file bytes unchanged), unreadable_lines_are_classified_not_guessed."
     },
     {
       "id": 6,
-      "criterion": "Success and failure are distinguishable and backed by real execution results",
+      "criterion": "Replay never executes; interrupted commands are explicit and never restarted or signalled",
       "status": "pass",
-      "evidence": "OS exit facts map to states (session tests exit_states_follow_os_facts). The UI shows a check or an Exit code in semantic colors, and the sidebar marks failed sessions."
+      "evidence": "Tests running_commands_are_restored_as_interrupted_and_never_rerun (marker file not created), a_command_running_at_quit_is_restored_as_interrupted_and_not_rerun (counter file written once). Captures 04 (quit) and 09 (SIGKILL crash) on Linux."
     },
     {
       "id": 7,
-      "criterion": "Cancellation is correct and never shown as successful while the process is active",
+      "criterion": "Process exit, cancel request, confirmed cancel, loss of observation and application interruption are distinguished",
       "status": "pass",
-      "evidence": "Runtime tests cancel_terminates_the_whole_process_group and cancel_escalates_when_terminate_is_ignored. GPUI test cancel_button_ends_the_process_and_only_then_reports_cancelled checks that the pid is gone."
+      "evidence": "command.exited (+forced), cancel.requested, command.interrupted quit/unobserved; StepState::Interrupted. Tests interruption_is_its_own_outcome, exit_states_follow_os_facts, cancel_reaches_descendants_that_outlive_the_shell."
     },
     {
       "id": 8,
-      "criterion": "The user can access the existing full terminal experience",
+      "criterion": "Output beyond storage limits has explicit, predictable semantics",
       "status": "pass",
-      "evidence": "Work/Terminals switch, shortcut and Run in terminal: tests terminals_stay_one_shortcut_away_with_focus_following and a_finished_command_reruns_in_a_real_terminal_on_request. Split panes captured."
+      "evidence": "First and last 512 KiB kept, one positioned output.elided. Tests output_past_the_budget_is_bounded_on_disk_and_marked_after_restore, keeps_the_last_bytes_and_counts_the_rest. Capture 04 shows the step's truncation note."
     },
     {
       "id": 9,
-      "criterion": "Keyboard navigation, focus, resizing and themes remain coherent",
-      "status": "partial",
-      "evidence": "Focus behavior is covered by tests (the_keyboard_stays_with_the_composer_after_clicks_and_settings) and checked with real X11 input. Light, dark and compact windows were captured on Linux. On macOS the key-binding tests pass in CI, but the running app has not been checked by a person."
+      "criterion": "Deletion, temporary sessions, owner-only permissions, write failures",
+      "status": "pass",
+      "evidence": "Tests deleting_a_session_asks_once_and_removes_it_from_disk (real clicks), temporary_sessions_are_never_written (palette), turning_history_off_makes_new_sessions_temporary, storage_is_owner_only_and_loosened_permissions_are_tightened, a_write_failure_is_reported_once_and_stops_that_session, a_storage_failure_is_stated_and_work_continues."
     },
     {
       "id": 10,
-      "criterion": "No simulated AI functionality or misleading Génesis integration",
+      "criterion": "Disk operations do not block the GPUI rendering thread",
       "status": "pass",
-      "evidence": "Instructions are recorded as instruction.recorded with provider null, shown as Not sent with the reason, and never executed: test instructions_are_recorded_never_executed_unless_the_user_runs_them."
+      "evidence": "Restore runs on the background executor, writes on a dedicated thread. The only blocking wait is the bounded (2 s) flush at quit. No timing measurements were taken."
     },
     {
       "id": 11,
-      "criterion": "Existing tests are preserved and new tests cover execution and session behavior",
+      "criterion": "Command recall with the keyboard; session history navigation",
       "status": "pass",
-      "evidence": "177 baseline tests unchanged. 36 new tests (213 total), plus 55 VT parser tests."
+      "evidence": "Test up_and_down_recall_restored_commands_without_running_them (real key strokes). Palette Work history and sidebar overflow row; captures 05 and 07."
     },
     {
       "id": 12,
-      "criterion": "Visual validation completed on a compatible environment or recorded as blocked",
+      "criterion": "Existing terminal, agent and workspace behavior preserved",
+      "status": "pass",
+      "evidence": "All 213 tests that existed at the milestone 001 baseline pass, plus 41 new (254), three consecutive runs on Linux. VT parser 55 passed. Foundation capture rerun."
+    },
+    {
+      "id": 13,
+      "criterion": "CI: Linux tests and release build, visual capture, installer integrity, macOS universal CI",
+      "status": "pass",
+      "evidence": "Linux CI, Visual capture and Installer integrity (macos-15 and macos-15-intel) passed on 1267d7d. macOS universal CI (native tests and release builds, arm64 and x86_64) passed on 9c7166c, which differs only in docs and the capture script. One push-triggered installer job was cancelled while waiting for a runner; its pull-request twin passed. Details in PROGRESS.md."
+    },
+    {
+      "id": 14,
+      "criterion": "Visual validation in light and dark themes and compact windows",
       "status": "partial",
-      "evidence": "Completed on Linux (virtual display, software Vulkan, real input) and reproducible through scripts/visual/capture.sh and the Visual capture workflow. macOS visual validation has not been done: no macOS GUI session is available to this environment."
+      "evidence": "Linux, virtual display, software Vulkan, real X11 input: captures and a restart recording. macOS GUI not verified: no macOS GUI session is available to this environment."
     }
   ]
 }

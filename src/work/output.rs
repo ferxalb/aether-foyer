@@ -16,6 +16,8 @@ pub const MAX_LINE_CHARS: usize = 4_000;
 pub struct Line {
     pub stream: Stream,
     pub text: String,
+    /// Set on the marker line where this many bytes of output were not kept.
+    pub elided: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -105,7 +107,25 @@ impl OutputBuffer {
         if stream == Stream::Stderr {
             self.stderr_lines += 1;
         }
-        self.lines.push_back(Line { stream, text });
+        self.push_line(Line {
+            stream,
+            text,
+            elided: None,
+        });
+    }
+
+    /// Marks where output was left out (`output.elided`), after any unterminated lines.
+    pub fn push_gap(&mut self, bytes: u64) {
+        self.close();
+        self.push_line(Line {
+            stream: Stream::Stdout,
+            text: String::new(),
+            elided: Some(bytes),
+        });
+    }
+
+    fn push_line(&mut self, line: Line) {
+        self.lines.push_back(line);
         if self.lines.len() > MAX_LINES {
             self.lines.pop_front();
             self.dropped += 1;
@@ -129,6 +149,7 @@ impl OutputBuffer {
             .map(|s| Line {
                 stream: s,
                 text: self.partial[slot(s)].text.clone(),
+                elided: None,
             });
         self.lines.iter().cloned().chain(partial)
     }
@@ -209,6 +230,23 @@ mod tests {
         assert_eq!(b.len(), MAX_LINES);
         assert_eq!(b.dropped(), 5);
         assert_eq!(b.tail(1)[0].text, (MAX_LINES + 4).to_string());
+    }
+
+    #[test]
+    fn a_gap_ends_open_lines_and_is_marked() {
+        let mut b = OutputBuffer::default();
+        b.push(Stream::Stdout, "head");
+        b.push_gap(9);
+        b.push(Stream::Stdout, "tail\n");
+        let lines: Vec<_> = b.lines().map(|l| (l.text, l.elided)).collect();
+        assert_eq!(
+            lines,
+            [
+                ("head".into(), None),
+                (String::new(), Some(9)),
+                ("tail".into(), None)
+            ]
+        );
     }
 
     #[test]

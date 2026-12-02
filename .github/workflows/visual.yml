@@ -40,6 +40,10 @@ jobs:
         run: cargo build --locked
       - name: Capture
         run: sh scripts/visual/capture.sh target/debug/aether-foyer visual-review
+      - name: Capture saved history across restarts
+        run: |
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          sh scripts/visual/capture_persistence.sh target/debug/aether-foyer visual-review/persistence
       - uses: actions/upload-artifact@v4
         if: always()
         with:

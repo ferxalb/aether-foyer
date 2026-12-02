@@ -7,20 +7,20 @@ use super::super::*;
 use super::{Inspect, WorkSurface};
 use crate::work::session::StepState;
 use crate::work::{SessionStatus, WorkSession};
-use gpui_kit::{Focusable as _, TestAppContext, VisualTestContext};
+use gpui_kit::{TestAppContext, VisualTestContext};
 
-const MODE_KEY: &str = if cfg!(target_os = "macos") {
+pub(super) const MODE_KEY: &str = if cfg!(target_os = "macos") {
     "cmd-/"
 } else {
     "ctrl-/"
 };
-const VIEW_KEY: &str = if cfg!(target_os = "macos") {
+pub(super) const VIEW_KEY: &str = if cfg!(target_os = "macos") {
     "cmd-j"
 } else {
     "ctrl-shift-j"
 };
 
-fn work_project<'a>(
+pub(super) fn work_project<'a>(
     cx: &'a mut TestAppContext,
     name: &str,
 ) -> (Entity<Workspace>, &'a mut VisualTestContext, PathBuf) {
@@ -37,11 +37,11 @@ fn work_project<'a>(
     (view, cx, dir)
 }
 
-fn work(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<WorkSurface> {
+pub(super) fn work(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<WorkSurface> {
     view.read_with(cx, |t, _| t.work.clone())
 }
 
-fn with_session<R>(
+pub(super) fn with_session<R>(
     view: &Entity<Workspace>,
     cx: &mut VisualTestContext,
     f: impl FnOnce(&WorkSession) -> R,
@@ -53,17 +53,21 @@ fn with_session<R>(
     })
 }
 
-fn state(view: &Entity<Workspace>, cx: &mut VisualTestContext, step: u32) -> Option<StepState> {
+pub(super) fn state(
+    view: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    step: u32,
+) -> Option<StepState> {
     with_session(view, cx, |s| s.step(step).map(|s| s.state.clone()))
 }
 
-fn submit(cx: &mut VisualTestContext, text: &str) {
+pub(super) fn submit(cx: &mut VisualTestContext, text: &str) {
     cx.simulate_input(text);
     cx.simulate_keystrokes("enter");
     draw(cx);
 }
 
-fn wait_state(
+pub(super) fn wait_state(
     view: &Entity<Workspace>,
     cx: &mut VisualTestContext,
     step: u32,
@@ -75,7 +79,7 @@ fn wait_state(
     draw(cx);
 }
 
-fn click(cx: &mut VisualTestContext, selector: &str) {
+pub(super) fn click(cx: &mut VisualTestContext, selector: &str) {
     let bounds = cx
         .debug_bounds(Box::leak(selector.to_string().into_boxed_str()))
         .unwrap_or_else(|| panic!("{selector} is not on screen"));
@@ -83,7 +87,7 @@ fn click(cx: &mut VisualTestContext, selector: &str) {
     draw(cx);
 }
 
-fn composer_focused(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> bool {
+pub(super) fn composer_focused(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> bool {
     let work = work(view, cx);
     cx.update(|window, cx| {
         let composer = work.read(cx).composer.clone();

@@ -5,25 +5,36 @@
 //! session (step states, output, status) is a projection of that log (see [`session`]).
 //!
 //! Layers, each in its own module:
-//! * [`event`]: the small, versioned event contract and its JSON encoding;
-//! * [`session`]: identity, metadata and the reducer that applies events to steps;
-//! * [`output`]: bounded, line-oriented output projection (ANSI stripped);
+//! * [`event`]: the small, versioned event contract; [`codec`]: its JSON Lines encoding;
+//! * [`ids`]: stable, random session and project identifiers;
+//! * [`session`] and [`step`]: identity, metadata, steps; [`reduce`]: the validated reducer
+//!   that applies events (live or replayed) to steps;
+//! * [`budget`]: how much output the log keeps; [`output`]: bounded, line-oriented display
+//!   projection (ANSI stripped);
+//! * [`store`]: durable JSON Lines storage, restore and recovery;
 //! * [`environment`]: where a command runs and with what authority (only the local machine);
 //! * [`runtime`]: starts a command in an environment, streams its output, reports its real
-//!   exit and cancels its whole process group;
+//!   exit and cancels its whole process group ([`process_group`]);
 //! * [`composer`]: tells shell commands apart from natural-language instructions.
 //!
 //! Model providers are deliberately absent: an instruction is recorded as an
 //! `instruction.recorded` event with no provider, and is never executed.
 
+pub mod budget;
+pub mod codec;
 pub mod composer;
 pub mod environment;
 pub mod event;
+pub mod ids;
 pub mod output;
+pub mod process_group;
+pub mod reduce;
 pub mod runtime;
 pub mod session;
+pub mod step;
+pub mod store;
 
-pub use event::{Event, Origin, Stream};
+pub use event::{Event, Interruption, Origin, Stream};
 pub use session::{SessionStatus, WorkSession};
 
 /// Milliseconds since the Unix epoch (wall clock, for display and the log).

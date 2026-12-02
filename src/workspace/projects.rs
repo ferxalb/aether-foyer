@@ -12,6 +12,7 @@ impl Workspace {
         let menu = self.build_menu(id, path.is_some(), cx);
         self.projects.push(Project {
             id,
+            uid: crate::work::ids::ProjectUid::fresh(),
             name,
             path,
             menu,
@@ -43,6 +44,11 @@ impl Workspace {
                 .iter()
                 .map(|p| (p.name.to_string(), p.path.clone()))
                 .collect(),
+            project_uids: self
+                .projects
+                .iter()
+                .map(|p| Some(p.uid.to_string()))
+                .collect(),
             selected: self
                 .selected
                 .and_then(|id| self.projects.iter().position(|p| p.id == id)),
@@ -62,6 +68,7 @@ impl Workspace {
             inspector_open: self.inspector_open,
             commands: self.commands.clone(),
             remember_commands: self.remember_commands,
+            save_work_history: self.save_work_history,
             sidebar_open: self.sidebar_open,
             sidebar_width: f32::from(self.sidebar_width),
             window: self.bounds,
@@ -268,6 +275,7 @@ impl Workspace {
 
     pub(super) fn remove_project(&mut self, id: usize, cx: &mut Context<Self>) {
         self.drop_sessions_of(Some(id), cx);
+        self.release_work_of(id, cx);
         self.projects.retain(|p| p.id != id);
         self.saved_workspaces.remove(&id);
         if self.selected == Some(id) {

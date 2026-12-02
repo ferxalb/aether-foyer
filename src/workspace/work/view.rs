@@ -1,9 +1,9 @@
 //! Layout of the work surface: session header, step log, composer, contextual inspector.
 
+use gpui_kit::base::input::{MoveDown, MoveUp};
 use gpui_kit::{
-    AnyElement, ClipboardItem, Context, Focusable as _, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window,
-    div, prelude::FluentBuilder as _, px,
+    AnyElement, Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 use super::{
@@ -15,7 +15,6 @@ use crate::ui::{
     kbd::Kbd,
     theme::UiTheme,
 };
-use crate::work::WorkSession;
 
 /// Readable measure for the step log; wider windows add margin rather than longer lines.
 pub(super) const LOG_MAX_WIDTH: f32 = 960.;
@@ -55,6 +54,17 @@ impl Render for WorkSurface {
                 }),
             )
             .on_action(cx.listener(|this, _: &CancelRun, _, cx| this.cancel_latest(cx)))
+            // Up/Down recall earlier input; captured before the composer moves its cursor.
+            .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                if this.recall_older(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                if this.recall_newer(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_action(cx.listener(|this, _: &CloseInspector, _, cx| {
                 // Esc closes the inspector; otherwise it belongs to whoever is above.
                 if this.inspecting.take().is_some() {
@@ -71,79 +81,6 @@ impl Render for WorkSurface {
 }
 
 impl WorkSurface {
-    fn render_session_header(
-        &self,
-        context: &ProjectContext,
-        theme: &UiTheme,
-        cx: &mut Context<Self>,
-    ) -> gpui_kit::Div {
-        let session = self.current(context.id).filter(|s| !s.steps().is_empty());
-        let title = session.map_or_else(|| "New session".to_string(), WorkSession::title);
-        let project = context.id;
-        let export = session.map(|s| self.copy_log_button(s.id, cx));
-        let close = session
-            .filter(|s| !self.has_running(s.id))
-            .map(|s| self.close_button(s.id, cx));
-        let new = session.map(|_| {
-            Button::new("work-new-session")
-                .variant(ButtonVariant::Ghost)
-                .size(ButtonSize::Sm)
-                .aria_label("New work session")
-                .on_click(cx.listener(move |this, _, _, cx| this.new_session(project, cx)))
-                .child(header_action("New session", keys::NEW_SESSION, theme))
-        });
-        div()
-            .flex()
-            .items_center()
-            .gap(theme.space(2.))
-            .h(px(40.))
-            .px(theme.space(4.))
-            .flex_none()
-            .border_b_1()
-            .border_color(theme.colors.border)
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(theme.text(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .when(session.is_none(), |el| {
-                        el.text_color(theme.colors.muted_foreground)
-                    })
-                    .child(title),
-            )
-            .child(div().flex_1())
-            .children(export)
-            .children(close)
-            .children(new)
-    }
-
-    fn close_button(&self, id: crate::work::session::SessionId, cx: &mut Context<Self>) -> Button {
-        Button::new("work-close-session")
-            .variant(ButtonVariant::Ghost)
-            .size(ButtonSize::Sm)
-            .aria_label("Close this work session")
-            .label("Close")
-            .on_click(cx.listener(move |this, _, _, cx| this.close_session(id, cx)))
-    }
-
-    fn copy_log_button(
-        &self,
-        id: crate::work::session::SessionId,
-        cx: &mut Context<Self>,
-    ) -> Button {
-        Button::new("work-copy-log")
-            .variant(ButtonVariant::Ghost)
-            .size(ButtonSize::Sm)
-            .aria_label("Copy event log as JSON Lines")
-            .label("Copy log")
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(text) = this.export(id) {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
-                }
-            }))
-    }
-
     fn render_log(
         &self,
         context: &ProjectContext,
@@ -164,6 +101,13 @@ impl WorkSurface {
         if self.log_at_bottom() {
             self.log_scroll.scroll_to_bottom();
         }
+        let notice = self.storage.notice.clone().map(|text| {
+            div()
+                .text_size(theme.text(12.))
+                .text_color(theme.colors.muted_foreground)
+                .child(text)
+        });
+        let column = column.children(notice);
         let column = match self.current(context.id).filter(|s| !s.steps().is_empty()) {
             Some(session) => {
                 let id = session.id;

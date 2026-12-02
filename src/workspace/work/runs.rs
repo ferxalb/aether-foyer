@@ -42,8 +42,10 @@ impl WorkSurface {
                     origin: Origin::User,
                     pid,
                 };
-                s.apply(now_ms(), event);
+                // A fresh step id always fits the log.
+                let _ = s.apply(now_ms(), event);
                 self.runs.insert((session, step), run);
+                self.persist(session, false);
                 self.pump(session, step, rx, cx);
                 self.ensure_ticker(cx);
             }
@@ -56,7 +58,8 @@ impl WorkSurface {
                     origin: Origin::User,
                     error,
                 };
-                s.apply(now_ms(), event);
+                let _ = s.apply(now_ms(), event);
+                self.persist(session, true);
             }
         }
     }
@@ -104,9 +107,11 @@ impl WorkSurface {
                         Event::CommandExited { step, exit }
                     }
                 };
-                s.apply(now_ms(), event);
+                // Rejected only if the step already ended (interrupted at quit): ignore.
+                let _ = s.apply(now_ms(), event);
             }
         }
+        self.persist(session, ended);
         if ended {
             self.runs.remove(&(session, step));
             cx.emit(WorkEvent::StatusChanged);
@@ -125,8 +130,9 @@ impl WorkSurface {
         run.cancel();
         self.focus_composer = true;
         if let Some(s) = self.session_mut(session) {
-            s.apply(now_ms(), Event::CancelRequested { step });
+            let _ = s.apply(now_ms(), Event::CancelRequested { step });
         }
+        self.persist(session, false);
         cx.notify();
     }
 

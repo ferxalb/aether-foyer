@@ -13,6 +13,7 @@ use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     theme::UiTheme,
 };
+use crate::work::Interruption;
 use crate::work::Stream;
 use crate::work::output::Line;
 use crate::work::session::{SessionId, Step, StepKind, StepState};
@@ -59,6 +60,7 @@ impl WorkSurface {
             .gap(theme.space(2.))
             .child(head)
             .children(detail(step, theme))
+            .children(truncation_note(step, theme))
             .children(self.render_output(session, step, theme, cx))
             .child(self.step_actions(session, step, theme, cx))
             .into_any_element()
@@ -238,6 +240,7 @@ fn status(step: &Step, theme: &UiTheme) -> gpui_kit::Div {
             c.muted_foreground,
         ),
         StepState::NotStarted { .. } => (Some(HugeIcon::X), "Not started".into(), c.destructive),
+        StepState::Interrupted { .. } => (None, "Interrupted".into(), c.warning),
         StepState::NotSent => (None, "Not sent".into(), c.muted_foreground),
     };
     let running = step.state.is_running();
@@ -266,6 +269,10 @@ fn detail(step: &Step, theme: &UiTheme) -> Option<gpui_kit::Div> {
         StepState::Succeeded if step.cancel_requested => {
             "Finished before the cancel took effect.".into()
         }
+        StepState::Cancelled if step.exit.is_some_and(|e| e.forced) => {
+            "Some of its processes ignored the stop request and were killed.".into()
+        }
+        StepState::Interrupted { reason } => interruption_text(*reason).into(),
         _ => return None,
     };
     Some(
@@ -295,7 +302,53 @@ pub(super) fn output_block(lines: &[Line], theme: &UiTheme) -> gpui_kit::Div {
     block
 }
 
+/// States that the saved history keeps only part of a long output (see `work::budget`).
+fn truncation_note(step: &Step, theme: &UiTheme) -> Option<gpui_kit::Div> {
+    (step.elided_bytes > 0).then(|| {
+        div()
+            .ml(px(24.))
+            .text_size(theme.text(12.))
+            .text_color(theme.colors.muted_foreground)
+            .child(format!(
+                "History keeps the first and last {} of this output; {} in between was not kept.",
+                format_bytes(crate::work::budget::LOG_TAIL_BYTES),
+                format_bytes(step.elided_bytes),
+            ))
+    })
+}
+
+/// Why a step was interrupted, and what that does and does not mean.
+pub(super) fn interruption_text(reason: Interruption) -> &'static str {
+    match reason {
+        Interruption::Quit => {
+            "Foyer quit while this was running. It stopped the command's processes but did not \
+             see them end. It was not run again."
+        }
+        Interruption::Unobserved => {
+            "Foyer stopped unexpectedly while this was running, so how it ended is unknown. \
+             It was not run again, and its processes were not signalled."
+        }
+    }
+}
+
+/// "1.4 MB" style sizes for output counts.
+pub(super) fn format_bytes(bytes: u64) -> String {
+    match bytes {
+        0..=1023 => format!("{bytes} bytes"),
+        1024..=1_048_575 => format!("{:.0} KB", bytes as f64 / 1024.),
+        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.),
+    }
+}
+
 pub(super) fn output_line(line: &Line, theme: &UiTheme) -> gpui_kit::Div {
+    if let Some(bytes) = line.elided {
+        // Where the saved log leaves output out (see `work::budget`).
+        return div()
+            .min_h(px(17.))
+            .pl(theme.space(3.))
+            .italic()
+            .child(format!("… {} of output not kept …", format_bytes(bytes)));
+    }
     let stderr = line.stream == Stream::Stderr;
     div()
         .flex()
@@ -334,5 +387,7 @@ mod tests {
         assert_eq!(super::format_duration(12), "12 ms");
         assert_eq!(super::format_duration(4_210), "4.2 s");
         assert_eq!(super::format_duration(125_000), "2m 05s");
+        assert_eq!(super::format_bytes(512 * 1024), "512 KB");
+        assert_eq!(super::format_bytes(5 * 1_048_576 / 2), "2.5 MB");
     }
 }

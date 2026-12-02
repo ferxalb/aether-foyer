@@ -6,7 +6,7 @@ impl Workspace {
             self.palette_handle.close(window, cx);
             return;
         }
-        let items = self.palette_items();
+        let items = self.palette_items_with(cx);
         self.palette.update(cx, |palette, cx| {
             palette.set_items(items, cx);
             palette.set_query("", window, cx);
@@ -22,6 +22,13 @@ impl Workspace {
         items.splice(0..0, projects);
         items.extend(self.palette_launch_items());
         items.extend(self.palette_work_items());
+        items
+    }
+
+    /// Items that need to read entities (work history).
+    fn palette_items_with(&self, cx: &App) -> Vec<CommandItem> {
+        let mut items = self.palette_items();
+        items.extend(self.palette_history_items(cx));
         items
     }
 
