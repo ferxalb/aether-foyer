@@ -33,6 +33,7 @@ fn shift_events_reach_the_live_session_without_synthetic_key_char(cx: &mut TestA
                 key_char,
             },
             is_held: false,
+            prefer_character_input: false,
         });
     }
     cx.simulate_capslock_change(true);
@@ -47,6 +48,7 @@ fn shift_events_reach_the_live_session_without_synthetic_key_char(cx: &mut TestA
                 key_char: Some("a".into()),
             },
             is_held: false,
+            prefer_character_input: false,
         });
     }
 
