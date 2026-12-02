@@ -22,6 +22,7 @@
 
 pub mod budget;
 pub mod codec;
+mod codec_turn;
 pub mod composer;
 pub mod environment;
 pub mod event;
@@ -29,10 +30,15 @@ pub mod ids;
 pub mod output;
 pub mod process_group;
 pub mod reduce;
+mod reduce_turn;
 pub mod runtime;
 pub mod session;
 pub mod step;
 pub mod store;
+pub mod turn;
+pub mod turn_event;
+#[cfg(test)]
+mod turn_tests;
 
 pub use event::{Event, Interruption, Origin, Stream};
 pub use session::{SessionStatus, WorkSession};

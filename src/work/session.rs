@@ -159,9 +159,20 @@ impl WorkSession {
         if self.steps.iter().any(|s| s.state.is_running()) {
             return SessionStatus::Running;
         }
-        match self.steps.iter().rev().find(|s| s.is_command()) {
+        match self
+            .steps
+            .iter()
+            .rev()
+            .find(|s| s.is_command() || s.turn().is_some())
+        {
             Some(step) if step.state.is_failure() => SessionStatus::Failed,
-            Some(step) if matches!(step.state, StepState::Interrupted { .. }) => {
+            Some(step)
+                if matches!(
+                    step.state,
+                    StepState::Interrupted { .. }
+                        | StepState::TurnEnded(crate::work::turn_event::Outcome::Interrupted)
+                ) =>
+            {
                 SessionStatus::Interrupted
             }
             Some(_) => SessionStatus::Done,

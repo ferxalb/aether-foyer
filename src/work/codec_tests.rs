@@ -135,8 +135,13 @@ fn unreadable_lines_are_classified_not_guessed() {
         NewerVersion(2)
     );
     assert_eq!(
+        unsupported(r#"{"v":1,"at":1,"type":"artifact.created","step":1}"#),
+        UnknownType("artifact.created".into())
+    );
+    // Known since milestone 003: an incomplete record is invalid, not unknown.
+    assert_eq!(
         unsupported(r#"{"v":1,"at":1,"type":"tool.proposed","step":1}"#),
-        UnknownType("tool.proposed".into())
+        InvalidFields("call")
     );
     assert_eq!(
         unsupported(r#"{"v":1,"at":1,"type":"output","step":1,"stream":"tty","text":""}"#),

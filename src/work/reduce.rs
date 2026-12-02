@@ -5,7 +5,7 @@
 //! anything.
 
 use super::budget::LOG_HEAD_BYTES;
-use super::event::{Event, ExitFacts, StepId, Stream};
+use super::event::{Event, ExitFacts, Origin, StepId, Stream};
 use super::session::{Record, WorkSession};
 use super::step::{Step, StepKind, StepState, exit_state};
 
@@ -18,8 +18,14 @@ pub enum Rejected {
     DuplicateStep,
     /// No step with this id.
     UnknownStep,
-    /// The step is not a running command (it ended, or it is an instruction).
+    /// The step is not a running command or turn (it ended, or it is an instruction).
     NotRunning,
+    /// A turn event for a step that is not an agent turn.
+    NotATurn,
+    /// The event does not follow from the turn's state (see `reduce_turn`).
+    OutOfOrder,
+    /// An approval for something other than what was asked.
+    BindingMismatch,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -49,9 +55,32 @@ impl WorkSession {
         }
         let existing = self.step(step);
         if event.opens_step() {
-            return match existing {
-                Some(_) => Err(Rejected::DuplicateStep),
-                None => Ok(()),
+            if existing.is_some() {
+                return Err(Rejected::DuplicateStep);
+            }
+            // An agent's command runs only as the running tool call that named this step.
+            return match event {
+                Event::CommandStarted {
+                    origin: Origin::Agent { turn, call },
+                    ..
+                }
+                | Event::CommandSpawnFailed {
+                    origin: Origin::Agent { turn, call },
+                    ..
+                } if !self.agent_command_fits(*turn, *call, step) => Err(Rejected::OutOfOrder),
+                _ => Ok(()),
+            };
+        }
+        if let Event::Turn(turn) = event {
+            return self.validate_turn(turn);
+        }
+        if let (Event::CancelRequested { .. }, Some(s)) = (event, existing)
+            && let Some(turn) = s.turn()
+        {
+            return if turn.is_open() {
+                Ok(())
+            } else {
+                Err(Rejected::NotRunning)
             };
         }
         match existing {
@@ -75,6 +104,10 @@ impl WorkSession {
                     s.output.close();
                     s.state = state;
                 });
+                true
+            }
+            Event::Turn(turn) => {
+                self.project_turn(at_ms, turn);
                 true
             }
             other => {
@@ -133,11 +166,15 @@ impl WorkSession {
             Event::CancelRequested { step } => {
                 if let Some(s) = self.step_mut(*step) {
                     s.cancel_requested = true;
+                    if let Some(turn) = s.turn_mut() {
+                        turn.cancel_requested = true;
+                    }
                 }
             }
             Event::Output { .. }
             | Event::CommandExited { .. }
-            | Event::CommandInterrupted { .. } => {}
+            | Event::CommandInterrupted { .. }
+            | Event::Turn(_) => {}
         }
     }
 

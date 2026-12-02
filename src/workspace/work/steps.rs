@@ -242,6 +242,7 @@ fn status(step: &Step, theme: &UiTheme) -> gpui_kit::Div {
         StepState::NotStarted { .. } => (Some(HugeIcon::X), "Not started".into(), c.destructive),
         StepState::Interrupted { .. } => (None, "Interrupted".into(), c.warning),
         StepState::NotSent => (None, "Not sent".into(), c.muted_foreground),
+        StepState::TurnEnded(outcome) => (None, outcome.name().into(), c.muted_foreground),
     };
     let running = step.state.is_running();
     div()

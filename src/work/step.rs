@@ -5,6 +5,8 @@
 
 use super::event::{ExitFacts, Interruption, Origin, StepId};
 use super::output::OutputBuffer;
+use super::turn::Turn;
+use super::turn_event::Outcome;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StepKind {
@@ -17,6 +19,8 @@ pub enum StepKind {
     Instruction {
         text: String,
     },
+    /// An agent turn (milestone 003): an instruction sent to a model provider.
+    Turn(Box<Turn>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -42,6 +46,8 @@ pub enum StepState {
     },
     /// Recorded instruction; no provider is configured, so nothing ran.
     NotSent,
+    /// An agent turn ended (it is `Running` until then).
+    TurnEnded(Outcome),
 }
 
 impl StepState {
@@ -52,7 +58,10 @@ impl StepState {
     pub fn is_failure(&self) -> bool {
         matches!(
             self,
-            Self::Failed { .. } | Self::Killed { .. } | Self::NotStarted { .. }
+            Self::Failed { .. }
+                | Self::Killed { .. }
+                | Self::NotStarted { .. }
+                | Self::TurnEnded(Outcome::Failed)
         )
     }
 }
@@ -100,6 +109,32 @@ impl Step {
         match &self.kind {
             StepKind::Command { line, .. } => line,
             StepKind::Instruction { text } => text,
+            StepKind::Turn(turn) => &turn.text,
+        }
+    }
+
+    pub fn turn(&self) -> Option<&Turn> {
+        match &self.kind {
+            StepKind::Turn(turn) => Some(turn),
+            _ => None,
+        }
+    }
+
+    pub(super) fn turn_mut(&mut self) -> Option<&mut Turn> {
+        match &mut self.kind {
+            StepKind::Turn(turn) => Some(turn),
+            _ => None,
+        }
+    }
+
+    /// Started by an agent turn's tool call.
+    pub fn agent_origin(&self) -> Option<(StepId, super::turn_event::CallId)> {
+        match self.kind {
+            StepKind::Command {
+                origin: Origin::Agent { turn, call },
+                ..
+            } => Some((turn, call)),
+            _ => None,
         }
     }
 
