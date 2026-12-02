@@ -19,7 +19,8 @@ fn shift_events_reach_the_live_session_without_synthetic_key_char(cx: &mut TestA
     let (view, cx) = cx
         .add_window_view(move |window, cx| TerminalView::new(core, rx, "Shell".into(), window, cx));
     cx.update(|window, cx| {
-        window.focus(&view.read(cx).focus, cx);
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
         window.draw(cx).clear(cx);
     });
     for key_char in [None, Some("a".into())] {
