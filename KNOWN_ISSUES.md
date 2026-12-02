@@ -21,9 +21,10 @@ Latest stable release: **v0.0.1**. Release candidate: **v0.0.2-rc.1**. The limit
   processes that a command started and that outlive its normal exit are not stopped.
 - In narrow windows, the session title is shortened first and can shrink to a few characters
   beside the header actions.
-- On Linux under a virtual display, Ctrl+Q quit without showing the confirmation for running
-  sessions during visual checks. This was seen with terminal sessions too, so it is not caused by
-  work sessions. Running work commands were still recorded as interrupted.
+- On Linux under a virtual display without a window manager, Ctrl+Q was ignored during visual
+  checks after the window had been resized and its theme changed from the command palette,
+  until the window was focused again. The cause has not been established. (Ctrl+Q now asks
+  before quitting while sessions are running; earlier it could quit without asking.)
 - Commands in the work surface run without a terminal: stdin is closed, and programs that need a
   TTY behave as they would in a pipe. Aliases and functions defined only in interactive shell
   startup files are not available. Use a terminal session for these.
