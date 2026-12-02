@@ -40,6 +40,7 @@ fn remote_clipboard_requires_a_real_click_and_permission_is_session_local(cx: &m
     );
     let bounds = cx.debug_bounds("clipboard-allow-target").unwrap();
     cx.simulate_click(bounds.center(), Default::default());
+    cx.update(|window, cx| assert!(view.read(cx).focus.is_focused(window)));
     assert!(view.read_with(cx, |v, _| matches!(
         v.notices.policy,
         ClipboardPolicy::Allow
@@ -62,6 +63,7 @@ fn ignoring_remote_clipboard_does_not_interrupt_the_agent(cx: &mut TestAppContex
     request(&view, cx, "aGVsbG8=");
     let bounds = cx.debug_bounds("clipboard-ignore-target").unwrap();
     cx.simulate_click(bounds.center(), Default::default());
+    cx.update(|window, cx| assert!(view.read(cx).focus.is_focused(window)));
     view.update(cx, |v, cx| v.receive_clipboard("ignored".into(), cx));
     assert!(view.read_with(cx, |v, _| v.notices.clipboard.is_none()));
     assert!(view.read_with(cx, |v, _| matches!(

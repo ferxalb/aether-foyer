@@ -60,7 +60,8 @@ impl TerminalView {
                                 .label("Dismiss")
                                 .variant(ButtonVariant::Ghost)
                                 .size(ButtonSize::Sm)
-                                .on_click(cx.listener(|this, _, _, cx| {
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    window.focus(&this.focus, cx);
                                     this.notices.input = None;
                                     cx.notify();
                                 })),
@@ -90,7 +91,8 @@ impl TerminalView {
                             .label("Allow for session")
                             .variant(ButtonVariant::Outline)
                             .size(ButtonSize::Sm)
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                window.focus(&this.focus, cx);
                                 this.notices.policy = ClipboardPolicy::Allow;
                                 if let Some(text) = this.notices.clipboard.take() {
                                     cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -107,7 +109,8 @@ impl TerminalView {
                             .label("Ignore for session")
                             .variant(ButtonVariant::Ghost)
                             .size(ButtonSize::Sm)
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                window.focus(&this.focus, cx);
                                 this.notices.policy = ClipboardPolicy::Ignore;
                                 this.notices.clipboard = None;
                                 cx.notify();
