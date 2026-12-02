@@ -37,7 +37,7 @@ fn new_term(proxy: Proxy, cols: u16, rows: u16) -> Arc<Mutex<Term<Proxy>>> {
 fn spawn_waiter(
     mut child: Box<dyn portable_pty::Child + Send + Sync>,
     exit: Arc<Mutex<Option<Exit>>>,
-    tx: Sender<Msg>,
+    tx: EventSender,
     writer: Writer,
 ) -> Result<(), String> {
     std::thread::Builder::new()
@@ -47,14 +47,14 @@ fn spawn_waiter(
             let status = Exit { code };
             *lock(&exit) = Some(status);
             writer.close();
-            tx.send_blocking(Msg::Exited(status)).ok();
+            tx.send(Msg::Exited(status)).ok();
         })
         .map(drop)
         .map_err(|e| e.to_string())
 }
 
 impl Core {
-    pub fn spawn(spec: &SpawnSpec) -> Result<(Arc<Core>, Receiver<Msg>), String> {
+    pub fn spawn(spec: &SpawnSpec) -> Result<(Arc<Core>, EventReceiver), String> {
         let (cols, rows) = (spec.cols.max(2), spec.rows.max(1));
         let pair = native_pty_system()
             .openpty(PtySize {
@@ -75,12 +75,11 @@ impl Core {
         let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = Writer::spawn(pair.master.take_writer().map_err(|e| e.to_string())?)?;
 
-        let (tx, rx) = async_channel::unbounded();
+        let (tx, rx) = events::channel();
         let proxy = Proxy {
             tx: tx.clone(),
             writer: writer.clone(),
             bell: Arc::default(),
-            title: Arc::default(),
         };
         let bell = proxy.bell.clone();
         let term = new_term(proxy, cols, rows);

@@ -5,8 +5,7 @@
 //!   the UI thread and on the reader thread that answers terminal queries under the VT lock.
 //! * **Bounded memory.** At most [`QUEUE_LIMIT`] bytes wait in the queue. A write that would
 //!   exceed it is rejected as a whole (never split, so a paste is delivered entirely or not at
-//!   all), except that an empty queue always accepts one write of any size. Worst case is
-//!   therefore `max(QUEUE_LIMIT, largest single write)`.
+//!   all). The limit includes the chunk currently being written.
 //! * **Ordering.** One consumer, FIFO; accepted writes reach the child in the order accepted.
 //! * **Cancellation.** [`Writer::close`] discards what is still queued and stops the thread
 //!   after the slice in flight. A stalled child cannot be interrupted inside `write(2)`; that
@@ -77,11 +76,20 @@ impl Writer {
             return true;
         }
         let mut st = self.shared.lock();
-        if st.closed || (st.bytes > 0 && st.bytes + bytes.len() > self.shared.limit) {
+        if st.closed || bytes.len() > self.shared.limit.saturating_sub(st.bytes) {
             return false;
         }
         st.bytes += bytes.len();
-        st.queue.push_back(bytes.to_vec());
+        // Coalesce small keystrokes/replies so queue metadata is bounded too.
+        if let Some(tail) = st
+            .queue
+            .back_mut()
+            .filter(|tail| tail.len() + bytes.len() <= SLICE)
+        {
+            tail.extend_from_slice(bytes);
+        } else {
+            st.queue.push_back(bytes.to_vec());
+        }
         drop(st);
         self.shared.ready.notify_one();
         true

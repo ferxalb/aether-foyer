@@ -22,12 +22,22 @@ impl TerminalView {
             }
             t.selection = None;
         });
-        self.core.write(bytes);
+        if !self.core.write(bytes) {
+            self.input_notice(
+                "Input was not sent: this session is busy. Try again when it is ready.",
+                cx,
+            );
+        }
         cx.notify();
     }
 
     pub fn paste(&mut self, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
+            // Check before normalization allocates additional copies. Reserve bracket markers.
+            if text.len() > crate::terminal::MAX_INPUT_BYTES - 12 {
+                self.input_notice("Paste was not sent: it exceeds 8 MiB. Attach a file to the agent or paste a smaller section.", cx);
+                return;
+            }
             let bytes = paste_bytes(&text, self.mode());
             self.send(&bytes, cx);
         }

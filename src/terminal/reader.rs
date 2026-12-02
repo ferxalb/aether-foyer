@@ -7,14 +7,13 @@ use super::*;
 ///
 /// Events that carry no new information are not forwarded, so a program flooding the
 /// terminal with them cannot grow the UI channel while the view is busy or hidden: a bell is
-/// reported once until the next paint (see [`Core::take_dirty`]), and a title is reported only
-/// when it changes.
+/// reported once until the next paint (see [`Core::take_dirty`]); the mailbox keeps only
+/// the latest title and clipboard request, with fixed payload and query limits.
 #[derive(Clone)]
 pub struct Proxy {
-    pub(super) tx: Sender<Msg>,
+    pub(super) tx: EventSender,
     pub(super) writer: Writer,
     pub(super) bell: Arc<AtomicBool>,
-    pub(super) title: Arc<Mutex<Option<String>>>,
 }
 
 impl EventListener for Proxy {
@@ -26,20 +25,8 @@ impl EventListener for Proxy {
                 self.writer.send(text.as_bytes());
                 return;
             }
-            Event::Title(t) => {
-                let mut last = lock(&self.title);
-                if last.as_deref() == Some(t.as_str()) {
-                    return;
-                }
-                *last = Some(t.clone());
-                Msg::Title(Some(t))
-            }
-            Event::ResetTitle => {
-                if lock(&self.title).take().is_none() {
-                    return;
-                }
-                Msg::Title(None)
-            }
+            Event::Title(t) => Msg::Title(Some(t)),
+            Event::ResetTitle => Msg::Title(None),
             Event::Bell => {
                 if self.bell.swap(true, Ordering::AcqRel) {
                     return;
@@ -51,14 +38,14 @@ impl EventListener for Proxy {
             Event::TextAreaSizeRequest(f) => Msg::SizeRequest(f),
             _ => return,
         };
-        self.tx.send_blocking(msg).ok();
+        self.tx.send(msg).ok();
     }
 }
 
 pub(super) fn read_loop(
     mut reader: Box<dyn Read + Send>,
     term: Arc<Mutex<Term<Proxy>>>,
-    tx: Sender<Msg>,
+    tx: EventSender,
     dirty: Arc<AtomicBool>,
     metrics: Option<Arc<Mutex<metrics::Metrics>>>,
 ) {
@@ -75,7 +62,7 @@ pub(super) fn read_loop(
                     }
                     parser.advance(&mut *term, &buf[..n]);
                 }
-                if !dirty.swap(true, Ordering::AcqRel) && tx.send_blocking(Msg::Wakeup).is_err() {
+                if !dirty.swap(true, Ordering::AcqRel) && tx.send(Msg::Wakeup).is_err() {
                     break;
                 }
             }

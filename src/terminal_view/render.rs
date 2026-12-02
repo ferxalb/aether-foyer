@@ -128,6 +128,7 @@ impl Render for TerminalView {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_scroll(cx.listener(Self::on_scroll))
             .child(div().flex_1().min_h_0().px(px(10.)).py(px(8.)).child(grid))
+            .children(self.render_notices(&theme, cx))
             .children(exit_banner)
             .children(find_bar)
     }

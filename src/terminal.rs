@@ -25,7 +25,10 @@ use alacritty_terminal::{
     term::Config as TermConfig,
     vte::ansi::{Processor, Rgb},
 };
-use async_channel::{Receiver, Sender};
+#[path = "terminal/events.rs"]
+mod events;
+use events::EventSender;
+pub use events::{EventReceiver, MAX_CLIPBOARD_BYTES};
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 #[path = "terminal/metrics.rs"]
@@ -38,6 +41,7 @@ mod spawn;
 mod writer;
 pub use reader::Proxy;
 use writer::Writer;
+pub const MAX_INPUT_BYTES: usize = writer::QUEUE_LIMIT;
 
 pub const SCROLLBACK: usize = 10_000;
 
@@ -130,11 +134,7 @@ impl Core {
     /// Queues input for the child without ever blocking. `false` means the bytes were dropped
     /// because the child is not reading and the bounded queue is full (see `writer`).
     pub fn write(&self, bytes: &[u8]) -> bool {
-        let ok = self.writer.send(bytes);
-        if !ok {
-            eprintln!("foyer: dropped {} input bytes: the program is not reading its input", bytes.len());
-        }
-        ok
+        self.writer.send(bytes)
     }
 
     /// Input accepted but not yet delivered to the child.

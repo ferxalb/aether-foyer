@@ -20,6 +20,9 @@ mod render;
 
 #[path = "terminal_view/input.rs"]
 mod input;
+#[path = "terminal_view/notices.rs"]
+mod notices;
+use notices::Notices;
 
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Instant};
 
@@ -80,6 +83,7 @@ struct Layout {
 
 pub struct TerminalView {
     core: Arc<Core>,
+    notices: Notices,
     find: Option<FindState>,
     focus: FocusHandle,
     layout: Rc<Cell<Layout>>,
@@ -107,7 +111,7 @@ impl Focusable for TerminalView {
 impl TerminalView {
     pub fn new(
         core: Arc<Core>,
-        rx: async_channel::Receiver<Msg>,
+        rx: crate::terminal::EventReceiver,
         command_label: SharedString,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -130,6 +134,7 @@ impl TerminalView {
         let reply_layout = layout.clone();
         let reply_palette = palette.clone();
         let task = cx.spawn(async move |this, cx| {
+            let mut batch = 0;
             while let Ok(msg) = rx.recv().await {
                 let core = reply_core.clone();
                 let alive = this
@@ -146,7 +151,7 @@ impl TerminalView {
                             }
                             Msg::Bell => {}
                             Msg::ClipboardStore(text) => {
-                                cx.write_to_clipboard(ClipboardItem::new_string(text))
+                                this.receive_clipboard(text, cx);
                             }
                             Msg::ColorRequest(i, format) => {
                                 if let Some(p) = reply_palette.take() {
@@ -178,10 +183,19 @@ impl TerminalView {
                 if !alive {
                     break;
                 }
+                batch += 1;
+                if batch == 32 {
+                    // Yield only during event bursts; no idle polling or session expiry.
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(8))
+                        .await;
+                    batch = 0;
+                }
             }
         });
         Self {
             core,
+            notices: Notices::default(),
             find: None,
             focus,
             layout,

@@ -69,7 +69,10 @@ impl Drop for Handle {
 fn until(what: &str, mut f: impl FnMut() -> bool) {
     let start = Instant::now();
     while !f() {
-        assert!(start.elapsed() < Duration::from_secs(10), "timed out: {what}");
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "timed out: {what}"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
 }
@@ -90,15 +93,16 @@ fn queued_bytes_are_bounded_and_a_rejected_write_is_all_or_nothing() {
 }
 
 #[test]
-fn an_empty_queue_accepts_one_oversized_write_then_pushes_back() {
+fn an_empty_queue_rejects_oversized_writes_without_delivering_a_prefix() {
     let sink = Sink::stalled();
     let w = sink.writer(100);
-    assert!(w.send(&vec![7; 5 * SLICE]), "a big paste into an idle queue is delivered");
-    assert!(!w.send(b"x"), "but nothing else queues behind it while the child is stalled");
+    assert!(!w.send(&[7; 101]));
+    assert_eq!(w.pending(), 0);
+    assert!(w.send(&[8; 100]));
     sink.set_gate(true);
-    until("drain", || sink.bytes().len() == 5 * SLICE);
-    until("accounting", || w.pending() == 0);
-    assert!(w.send(b"x"));
+    until("drain", || w.pending() == 0);
+    assert_eq!(sink.bytes(), vec![8; 100]);
+    w.close();
 }
 
 #[test]
@@ -112,7 +116,10 @@ fn writes_arrive_complete_and_in_order_across_slices() {
         expected.extend_from_slice(&chunk);
     }
     until("all written", || sink.bytes().len() == expected.len());
-    assert!(sink.bytes() == expected, "bytes were reordered or corrupted");
+    assert!(
+        sink.bytes() == expected,
+        "bytes were reordered or corrupted"
+    );
     assert_eq!(w.pending(), 0);
 }
 
@@ -144,7 +151,10 @@ fn close_discards_the_queue_rejects_more_and_stops_the_thread() {
     w.close();
     assert_eq!(w.pending(), 0, "queued bytes are released immediately");
     assert!(!w.send(b"late"));
-    assert!(!sink.dropped.load(Ordering::SeqCst), "still blocked inside the write");
+    assert!(
+        !sink.dropped.load(Ordering::SeqCst),
+        "still blocked inside the write"
+    );
     sink.set_gate(true);
     until("thread exit", || sink.dropped.load(Ordering::SeqCst));
     // Only the slice that was already in flight reached the child.
@@ -161,7 +171,10 @@ fn close_between_slices_stops_a_large_write_early() {
     w.close();
     sink.set_gate(true);
     until("thread exit", || sink.dropped.load(Ordering::SeqCst));
-    assert!(sink.bytes().len() < 64 * SLICE, "cancellation did not take effect");
+    assert!(
+        sink.bytes().len() < 64 * SLICE,
+        "cancellation did not take effect"
+    );
 }
 
 #[test]

@@ -98,6 +98,8 @@ What these do and do not say:
 
 Foyer stores your project list, preferences and window position in a local text configuration file, replaced atomically on save. Optional usage integrations also save a local cache; Claude Code tracking and usage can create session logs, status snapshots and integration settings beside the config. Prompts and tool inputs are not recorded in the activity logs.
 
+A session must be allowed before it can write to your clipboard; that choice lasts only for that session. Clipboard requests never pause the running agent. Oversized or queued input that cannot be accepted is reported in the session.
+
 Foyer has no separate account or database. Agent sessions use the installed providers' clients and may access their services. The binary installer accesses GitHub to discover and download releases and verifies them with the embedded public signing key.
 
 - macOS: `~/Library/Application Support/AETHER Foyer/config`

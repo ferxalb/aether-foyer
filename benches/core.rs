@@ -30,7 +30,7 @@ fn us(d: Duration) -> String {
 /// Key write -> tty echo -> VT parse -> UI wakeup, i.e. everything before the paint.
 fn echo_latency() {
     let (core, rx) = Core::spawn(&spec("/bin/cat", &[], 120, 40)).unwrap();
-    let wait = |rx: &async_channel::Receiver<Msg>| loop {
+    let wait = |rx: &terminal::EventReceiver| loop {
         if matches!(rx.recv_blocking(), Ok(Msg::Wakeup)) {
             return;
         }
