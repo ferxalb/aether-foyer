@@ -19,11 +19,11 @@ use crate::terminal_view::{Find, FindNext, FindPrev, SendBackTab, SendTab};
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant, style_button},
     command::{CommandEvent, CommandItem, CommandState, command_dialog_popup},
-    enter_motion,
     dialog::{
         DialogHandle, dialog_description, dialog_footer, dialog_header, dialog_popup, dialog_title,
         dialog_with,
     },
+    enter_motion,
     input::{Input, InputEvent, InputState},
     kbd::Kbd,
     menu::{Menu, MenuItem, MenuState},
@@ -340,14 +340,14 @@ pub struct Workspace {
 mod app_menu;
 #[path = "chrome.rs"]
 mod chrome;
-#[path = "hints.rs"]
-mod hints;
 #[path = "content.rs"]
 mod content;
 #[path = "demo.rs"]
 mod demo;
 #[path = "dialogs.rs"]
 mod dialogs;
+#[path = "hints.rs"]
+mod hints;
 #[path = "init.rs"]
 mod init;
 #[path = "palette.rs"]
@@ -364,20 +364,16 @@ mod sidebar;
 mod splits;
 #[path = "terminals.rs"]
 mod terminals;
-#[path = "work/mod.rs"]
-mod work;
-#[path = "work_page.rs"]
-mod work_page;
-#[path = "work_store.rs"]
-mod work_store;
-#[path = "work_history.rs"]
-mod work_history;
-#[path = "work_settings.rs"]
-mod work_settings;
-#[path = "usage_demo.rs"]
-mod usage_demo;
+#[cfg(test)]
+#[path = "test_support.rs"]
+mod test_support;
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod tests;
 #[path = "usage_cards.rs"]
 mod usage_cards;
+#[path = "usage_demo.rs"]
+mod usage_demo;
 #[path = "usage_guidance.rs"]
 mod usage_guidance;
 #[path = "usage_launch.rs"]
@@ -386,14 +382,18 @@ mod usage_launch;
 mod usage_settings;
 #[path = "usage_state.rs"]
 mod usage_state;
-#[path = "usage_view.rs"]
-mod usage_view;
 #[cfg(test)]
 #[path = "usage_tests.rs"]
 mod usage_tests;
-#[cfg(test)]
-#[path = "test_support.rs"]
-mod test_support;
-#[cfg(test)]
-#[path = "tests/mod.rs"]
-mod tests;
+#[path = "usage_view.rs"]
+mod usage_view;
+#[path = "work/mod.rs"]
+mod work;
+#[path = "work_history.rs"]
+mod work_history;
+#[path = "work_page.rs"]
+mod work_page;
+#[path = "work_settings.rs"]
+mod work_settings;
+#[path = "work_store.rs"]
+mod work_store;

@@ -2,7 +2,11 @@
 //! state, a newly added row). Never for keyboard-driven or high-frequency
 //! surfaces. GPUI skips to the end state when the system asks for reduced motion.
 use gpui_kit::{Animation, AnimationExt as _, IntoElement as _, Styled, ease_out_quint, px};
-use std::{cell::RefCell, collections::HashMap, time::{Duration, Instant}};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 thread_local! {
     /// When each entrance first rendered. Element state is lost whenever the tree

@@ -189,7 +189,11 @@ fn a_stalled_child_never_blocks_input_and_queued_bytes_stay_bounded() {
     assert!(core.write(&vec![b'b'; 4 << 20]));
     // Over the cap: refused as a whole, reported, and not queued.
     assert!(!core.write(&vec![b'c'; 4 << 20]));
-    assert!(t.elapsed() < Duration::from_secs(2), "write blocked: {:?}", t.elapsed());
+    assert!(
+        t.elapsed() < Duration::from_secs(2),
+        "write blocked: {:?}",
+        t.elapsed()
+    );
     assert!(core.pending_input() <= 8 << 20);
     core.kill();
 }
@@ -198,7 +202,10 @@ fn a_stalled_child_never_blocks_input_and_queued_bytes_stay_bounded() {
 fn bell_floods_are_coalesced_until_the_view_paints() {
     let (core, rx) = Core::spawn(&spec(
         "/bin/sh",
-        &["-c", "i=0; while [ $i -lt 500 ]; do printf '\\a'; i=$((i+1)); done"],
+        &[
+            "-c",
+            "i=0; while [ $i -lt 500 ]; do printf '\\a'; i=$((i+1)); done",
+        ],
     ))
     .unwrap();
     wait_until("exit", || core.exit().is_some());

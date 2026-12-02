@@ -1013,9 +1013,11 @@ impl UiTheme {
                     continue;
                 };
                 if name == "spacing" {
-                    let spacing = css_length(value).filter(|length| *length > px(0.)).ok_or_else(|| {
-                        ThemeCssError(format!("unsupported length `--spacing: {value}`"))
-                    })?;
+                    let spacing = css_length(value)
+                        .filter(|length| *length > px(0.))
+                        .ok_or_else(|| {
+                            ThemeCssError(format!("unsupported length `--spacing: {value}`"))
+                        })?;
                     theme.spacing.unit = spacing;
                 } else if name == "radius" {
                     theme.radius = UiRadius::new(css_length(value).ok_or_else(|| {

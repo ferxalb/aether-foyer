@@ -182,23 +182,32 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Sidebar {
         sidebar.footer(
-            div().flex().flex_col().gap(UiTheme::read(cx).space(1.)).child(
-                div().debug_selector(|| "open-usage".into()).child(SidebarItem::new("open-usage", "Usage")
-                    .size(SidebarItemSize::Default)
-                    .icon(hugeicon(HugeIcon::ChartBar).size(px(16.)).text_color(muted))
-                    .selected(self.usage.open)
-                    .trailing(Kbd::new(super::hints::USAGE))
-                    .on_activate(cx.listener(|this, _, window, cx| this.open_usage(window, cx)))),
-            ).child(
-                SidebarItem::new("open-settings", "Settings")
-                    .size(SidebarItemSize::Default)
-                    .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))
-                    .trailing(Kbd::new(super::hints::SETTINGS))
-                    .on_activate(cx.listener(|this, _, _, cx| {
-                        this.settings = Some(Section::General);
-                        cx.notify();
-                    })),
-            ),
+            div()
+                .flex()
+                .flex_col()
+                .gap(UiTheme::read(cx).space(1.))
+                .child(
+                    div().debug_selector(|| "open-usage".into()).child(
+                        SidebarItem::new("open-usage", "Usage")
+                            .size(SidebarItemSize::Default)
+                            .icon(hugeicon(HugeIcon::ChartBar).size(px(16.)).text_color(muted))
+                            .selected(self.usage.open)
+                            .trailing(Kbd::new(super::hints::USAGE))
+                            .on_activate(
+                                cx.listener(|this, _, window, cx| this.open_usage(window, cx)),
+                            ),
+                    ),
+                )
+                .child(
+                    SidebarItem::new("open-settings", "Settings")
+                        .size(SidebarItemSize::Default)
+                        .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))
+                        .trailing(Kbd::new(super::hints::SETTINGS))
+                        .on_activate(cx.listener(|this, _, _, cx| {
+                            this.settings = Some(Section::General);
+                            cx.notify();
+                        })),
+                ),
         )
     }
 }

@@ -208,7 +208,10 @@ pub fn run_statusline() {
         _ => None,
     };
     let mut input = Vec::new();
-    std::io::stdin().take(MAX_FORWARD).read_to_end(&mut input).ok();
+    std::io::stdin()
+        .take(MAX_FORWARD)
+        .read_to_end(&mut input)
+        .ok();
     let report = (input.len() as u64 <= MAX_INPUT)
         .then(|| std::str::from_utf8(&input).ok())
         .flatten()

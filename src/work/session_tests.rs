@@ -1,8 +1,8 @@
 use super::*;
-use crate::work::step::exit_state;
 use crate::work::budget::{LOG_HEAD_BYTES, LOG_TAIL_BYTES};
 use crate::work::event::ExitFacts;
 use crate::work::reduce::Rejected;
+use crate::work::step::exit_state;
 use crate::work::{Origin, Stream};
 
 pub(crate) fn project() -> ProjectRef {

@@ -22,7 +22,8 @@ impl Workspace {
         }
         let items = self.new_menu_items(&key, cx);
         self.new_menu_key = key;
-        self.new_menu.update(cx, |menu, cx| menu.set_items(items, cx));
+        self.new_menu
+            .update(cx, |menu, cx| menu.set_items(items, cx));
     }
 
     fn new_menu_items(&self, key: &NewMenuKey, cx: &mut Context<Self>) -> Vec<MenuItem> {
@@ -73,11 +74,7 @@ impl Workspace {
         items
     }
 
-    fn recent_command_items(
-        &self,
-        key: &NewMenuKey,
-        weak: WeakEntity<Workspace>,
-    ) -> Vec<MenuItem> {
+    fn recent_command_items(&self, key: &NewMenuKey, weak: WeakEntity<Workspace>) -> Vec<MenuItem> {
         let mut items = Vec::new();
         for (i, line) in key.commands.iter().enumerate() {
             let (weak, line) = (weak.clone(), line.clone());

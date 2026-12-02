@@ -21,6 +21,9 @@ pub fn mark(label: &str) {
         return;
     }
     if let Some(start) = START.get() {
-        eprintln!("startup {:>8.2} ms  {label}", start.elapsed().as_secs_f64() * 1e3);
+        eprintln!(
+            "startup {:>8.2} ms  {label}",
+            start.elapsed().as_secs_f64() * 1e3
+        );
     }
 }

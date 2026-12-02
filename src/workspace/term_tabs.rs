@@ -44,17 +44,24 @@ impl Workspace {
                 MouseButton::Right,
                 cx.listener(move |this, _, _, cx| this.load_tab_menu(id, cx)),
             )
-            .on_click(cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
-                this.select_session(project, id, cx);
-                if event.click_count() == 2 {
-                    this.open_modal(Modal::RenameSession(id), window, cx);
-                }
-            }))
+            .on_click(
+                cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
+                    this.select_session(project, id, cx);
+                    if event.click_count() == 2 {
+                        this.open_modal(Modal::RenameSession(id), window, cx);
+                    }
+                }),
+            )
             .child(self.session_icon(session, active, shown, &theme))
             .when_some(dot, |element, (color, label)| {
                 element.child(tab_status_dot(id, color, label))
             })
-            .child(div().min_w_0().truncate().child(self.session_label(session, cx)))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(self.session_label(session, cx)),
+            )
             .child(self.close_tab_button(id, &theme, cx))
             .into_any_element()
     }
@@ -126,7 +133,11 @@ impl Workspace {
     }
 }
 
-fn tab_status_dot(id: usize, color: Hsla, label: &'static str) -> gpui_kit::Stateful<gpui_kit::Div> {
+fn tab_status_dot(
+    id: usize,
+    color: Hsla,
+    label: &'static str,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(("tab-dot", id))
         .size(px(7.))

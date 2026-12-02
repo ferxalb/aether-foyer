@@ -315,13 +315,26 @@ fn a_consented_bridge_forwards_to_the_existing_status_line_without_touching_sett
         std::path::Path::new(&format!("{}.args", claude.display())).exists()
     });
     let args = std::fs::read_to_string(format!("{}.args", claude.display())).unwrap();
-    let file = args.trim().strip_prefix("--settings ").expect("settings passed");
+    let file = args
+        .trim()
+        .strip_prefix("--settings ")
+        .expect("settings passed");
     let json = std::fs::read_to_string(file).unwrap();
-    assert!(json.contains("--statusline --forward 'my-line.sh'") && json.contains("\"padding\":1"), "{json}");
-    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), original, "user settings untouched");
+    assert!(
+        json.contains("--statusline --forward 'my-line.sh'") && json.contains("\"padding\":1"),
+        "{json}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&theirs).unwrap(),
+        original,
+        "user settings untouched"
+    );
     let launch_id = view.read_with(cx, |t, _| t.terminals[0].launch_id.clone().unwrap());
     view.read_with(cx, |t, _| {
-        assert!(matches!(t.usage.store.mode(&launch_id).unwrap().status, crate::usage::StatusMode::Bridged(_)));
+        assert!(matches!(
+            t.usage.store.mode(&launch_id).unwrap().status,
+            crate::usage::StatusMode::Bridged(_)
+        ));
     });
     // Managed policy wins over consent: nothing is bridged.
     let managed = dir.join("managed");
@@ -332,7 +345,10 @@ fn a_consented_bridge_forwards_to_the_existing_status_line_without_touching_sett
     launch(&view, cx, AgentKind::Claude, p);
     view.read_with(cx, |t, _| {
         assert_eq!(t.terminals.len(), before + 1);
-        assert!(t.terminals[before].launch_id.is_none(), "managed status line is never bridged");
+        assert!(
+            t.terminals[before].launch_id.is_none(),
+            "managed status line is never bridged"
+        );
     });
     std::fs::remove_dir_all(dir).ok();
 }

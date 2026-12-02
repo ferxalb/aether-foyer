@@ -115,12 +115,12 @@ mod term_polling;
 mod term_project_view;
 #[path = "term_state.rs"]
 mod term_state;
-#[path = "usage_inspector.rs"]
-mod usage_inspector;
 #[path = "term_status.rs"]
 mod term_status;
 #[path = "term_tabs.rs"]
 mod term_tabs;
+#[path = "usage_inspector.rs"]
+mod usage_inspector;
 
 pub(super) fn kind_icon(kind: AgentKind) -> HugeIcon {
     match kind {

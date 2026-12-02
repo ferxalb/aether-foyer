@@ -287,13 +287,17 @@ fn failures_are_visible_and_restart_runs_the_same_command(cx: &mut TestAppContex
     wait_for(cx, "exit", |_| first.exit().is_some());
     assert_eq!(first.exit().map(|e| e.code), Some(9));
     // Child exit and draining its final PTY bytes happen on independent threads.
-    wait_for(cx, "first output", |_| first.text().contains("ran-and-failed"));
+    wait_for(cx, "first output", |_| {
+        first.text().contains("ran-and-failed")
+    });
     let id = view.read_with(cx, |t, _| t.terminals[0].id);
     view.update_in(cx, |t, w, cx| t.restart_session(id, w, cx));
     let second = core_of(&view, cx, 0);
     assert!(!std::sync::Arc::ptr_eq(&first, &second));
     wait_for(cx, "second run", |_| second.exit().is_some());
-    wait_for(cx, "second output", |_| second.text().contains("ran-and-failed"));
+    wait_for(cx, "second output", |_| {
+        second.text().contains("ran-and-failed")
+    });
     view.read_with(cx, |t, _| {
         assert_eq!(t.terminals.len(), 1, "restart reuses the tab")
     });

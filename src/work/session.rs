@@ -97,7 +97,6 @@ impl WorkSession {
         }
     }
 
-
     pub fn header(&self) -> SessionHeader {
         SessionHeader {
             id: self.id,

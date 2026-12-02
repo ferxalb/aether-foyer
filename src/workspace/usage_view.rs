@@ -3,8 +3,8 @@
 
 use super::usage_cards::{bucket_label, caption, note_card, quota_card};
 use super::*;
-use gpui_kit::MouseButton;
 use crate::usage::{self, Bucket, CLAUDE_STALE_MS, CODEX_STALE_MS, Quota, format, present};
+use gpui_kit::MouseButton;
 
 impl Workspace {
     /// The Usage overlay: a scrim over the whole window and an inset panel (header, then the
@@ -242,7 +242,14 @@ impl Workspace {
         if named {
             out = out.child(bucket_label(b.name.clone(), theme));
         }
-        out = out.child(self.quota_cards(&b.quotas, at, CODEX_STALE_MS, now, codex_tint(theme), theme));
+        out = out.child(self.quota_cards(
+            &b.quotas,
+            at,
+            CODEX_STALE_MS,
+            now,
+            codex_tint(theme),
+            theme,
+        ));
         for line in b
             .reached
             .iter()
@@ -305,8 +312,7 @@ impl Workspace {
             .child(self.provider_header(HugeIcon::Claude, "Claude Code", meta, theme));
         match &store.claude_account {
             Some(a) => {
-                section =
-                    section.child(self.quota_cards(
+                section = section.child(self.quota_cards(
                     &a.quotas,
                     a.at_ms,
                     CLAUDE_STALE_MS,

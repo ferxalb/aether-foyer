@@ -1,8 +1,8 @@
 //! Nova menus composed from Kit buttons and popup positioning.
 use super::{
-    menu_motion,
     button::{ButtonSize, ButtonVariant, style_button},
     kbd::{format_shortcut, key_label},
+    menu_motion,
     theme::{
         UiTheme, apply_style,
         locale::DirectionalStyled as _,
@@ -739,7 +739,10 @@ impl Render for MenuState {
                         .offset(t.space(1.))
                         .occlude()
                         .child(if depth == 0 && self.animate {
-                            let id = (ElementId::from(("menu-open", cx.entity_id())), self.opened.to_string());
+                            let id = (
+                                ElementId::from(("menu-open", cx.entity_id())),
+                                self.opened.to_string(),
+                            );
                             menu_motion::open_in(popup, id).into_any_element()
                         } else {
                             popup.into_any_element()

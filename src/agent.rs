@@ -378,7 +378,11 @@ pub fn prune(base: &Path, max_age: Duration) {
             .ok()
             .and_then(|t| t.elapsed().ok())
             .is_some_and(|age| age > max_age);
-        if old && e.path().extension().is_some_and(|x| x == "log" || x == "json") {
+        if old
+            && e.path()
+                .extension()
+                .is_some_and(|x| x == "log" || x == "json")
+        {
             fs::remove_file(e.path()).ok();
         }
     }
