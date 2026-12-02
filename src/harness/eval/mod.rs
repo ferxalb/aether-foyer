@@ -23,6 +23,7 @@ use super::testkit::{Answer, Run, ScriptedUser, run};
 use super::turn_loop::Limits;
 
 mod bounds;
+mod continuity;
 mod crash;
 mod live;
 mod perf;
@@ -151,6 +152,7 @@ pub fn scenarios() -> Vec<Scenario> {
     all.extend(bounds::scenarios());
     all.extend(state::scenarios());
     all.extend(crash::scenarios());
+    all.extend(continuity::scenarios());
     // The numbered scenarios in order, then the state-machine and crash suites.
     all.sort_by_key(|s| {
         s.id.parse::<u32>()
