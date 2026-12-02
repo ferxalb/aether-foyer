@@ -2,8 +2,62 @@
 
 Read this file first when resuming the work. Design: [DESIGN.md](DESIGN.md). Session
 abstraction: [ARCHITECTURE.md](ARCHITECTURE.md). Storage contract:
-[PERSISTENCE.md](PERSISTENCE.md). Acceptance: [acceptance.json](acceptance.json) (milestone 002)
-and [acceptance-001.json](acceptance-001.json).
+[PERSISTENCE.md](PERSISTENCE.md). Agent runtime: [RUNTIME.md](RUNTIME.md), evaluation:
+[EVALUATION.md](EVALUATION.md). Acceptance: [acceptance-003.json](acceptance-003.json)
+(milestone 003), [acceptance.json](acceptance.json) (002) and
+[acceptance-001.json](acceptance-001.json).
+
+## Milestone 003: native agent runtime
+
+Implementation (event contract, Anthropic adapter, confined tools, turn loop, policy, context
+projection, recovery, work-surface wiring, demos, evaluation harness) was done in
+`9bd0c41`..`03cc1ad` and merged into `main` as `3ecbc0e` (PR #5). This session resumed from that
+checkpoint on `claude/great-babbage-hzsf8c` and completed verification and delivery only. No
+provider, subsystem or feature was added.
+
+| Area | State |
+| --- | --- |
+| Turn loop, policy, tools, context, journal, recovery | Implemented and verified (scripted scenarios 1-17, C1, S1) |
+| Anthropic Messages adapter | Implemented; verified against a loopback HTTP fixture only |
+| Live inference | **Blocked**: no authorized API key; not sought elsewhere |
+| Work-surface wiring (streaming, approvals, Stop, results, composer) | Verified by GPUI tests with real clicks and keys, and in the running app on Linux |
+| Incremental updates | Verified: records reach only the work surface, in batches; the workspace is notified on status changes; records are appended, never rebuilt |
+| Performance against `main` before 003 | Measured on one Linux VM (EVALUATION.md); provider latency blocked |
+| macOS GUI | Not verified (no macOS GUI session); macOS CI runs tests and builds only |
+
+### Completed in this session
+
+- Evaluation scenario 17, context continuity across turns and a restart (`eval/continuity.rs`).
+- GPUI test `turn_records_update_the_work_surface_without_rebuilding_the_workspace`
+  (`work/incremental_tests.rs`). First run failed on two over-strict assumptions (one surface
+  notification per record; a stable export header line); both were test assumptions, not
+  product defects, and are documented in the test.
+- `scripts/perf/compare.sh`: two builds, same display, alternating order.
+- `scripts/visual/capture_agent_flow.sh`: recorded approval → result → follow-up → compact flow
+  with an objective file check; the approval demo continues past Allow once. Both agent
+  captures now run in the Visual capture workflow.
+- Docs: EVALUATION.md (new), acceptance-003.json (new), README (Agent turns, preview),
+  KNOWN_ISSUES.md (live path unverified, commands not sandboxed, unknown outcomes).
+
+### Evidence
+
+- `cargo test`: **303 passed**, 0 failed (Linux). Vendored VT parser: 55 passed.
+- Agent evaluation (release build): 19/19 scripted scenarios pass; live: blocked.
+- Performance (EVALUATION.md): no measurable change in first frame (119 → 118 ms p50) or idle
+  CPU; +1.7 MiB resident, +2.9 MiB binary. Harness overhead 0.31 ms per request.
+- Running app on Linux: screenshots 01-08 and `flow.mp4`.
+
+### CI
+
+CI_TABLE
+
+### Remaining blockers
+
+1. Live verification against the Anthropic API with an authorized key (run the live evaluation;
+   record latency, caching and usage in EVALUATION.md).
+2. macOS GUI pass by a person: approvals, Stop, compact layout, both themes.
+3. Streaming as it arrives was seen only as finished text in screenshots (the fixture answers
+   instantly); a live run would show it.
 
 ## Milestone 002: persistent work
 

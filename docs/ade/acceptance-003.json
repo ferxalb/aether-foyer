@@ -1,0 +1,84 @@
+{
+  "milestone": "003-native-agent-runtime",
+  "previous": "acceptance.json",
+  "status_values": [
+    "pass",
+    "partial",
+    "blocked",
+    "not_verified"
+  ],
+  "criteria": [
+    {
+      "id": 1,
+      "criterion": "Native agent turn loop with streaming text, tool proposals, approvals and results recorded as versioned, additive events",
+      "status": "pass",
+      "evidence": "RUNTIME.md turn events; reducer lifecycle rules; scenarios 1-6, S1; loop_tests, loop_bounds_tests."
+    },
+    {
+      "id": 2,
+      "criterion": "Tool authorization: reads by policy, every edit and command approved once by the user, no bypass",
+      "status": "pass",
+      "evidence": "Scenarios 1, 3, 4, 5, 7, 9, 13; GPUI test allowing_by_click_applies_the_change_and_enter_never_approves (Enter never approves); visual flow graded by file contents before and after a pointer click on Allow once."
+    },
+    {
+      "id": 3,
+      "criterion": "Rejected operations: malformed calls, unknown tools, paths outside the project, declined repeats, stale or forged approvals",
+      "status": "pass",
+      "evidence": "Scenarios 7, 8, 9, 14; S1 (11 invalid orderings rejected, session byte-identical)."
+    },
+    {
+      "id": 4,
+      "criterion": "Context continuity across turns and across a restart",
+      "status": "pass",
+      "evidence": "Scenario 17: restored session identical; turn 2 resends turn 1's messages unchanged as its prefix with the tool result; scenarios 11 and 12 for notices after incomplete turns."
+    },
+    {
+      "id": 5,
+      "criterion": "Cancellation of a streaming turn and at an approval",
+      "status": "pass",
+      "evidence": "Scenario 10; GPUI test stop_by_click_ends_a_streaming_turn."
+    },
+    {
+      "id": 6,
+      "criterion": "Interrupted execution and recovery: unknown outcomes recorded, nothing re-run, fresh approval required",
+      "status": "pass",
+      "evidence": "Scenarios 11, 12, C1 (28 cut points, ran.log = 1 line); recovery_tests."
+    },
+    {
+      "id": 7,
+      "criterion": "Individual interactions update the affected components without rebuilding the workspace or replaying the session",
+      "status": "pass",
+      "evidence": "GPUI test turn_records_update_the_work_surface_without_rebuilding_the_workspace: 15 records, 2 surface notifications (batches), 2 workspace notifications (status), event records append-only between snapshots."
+    },
+    {
+      "id": 8,
+      "criterion": "Visual verification of streaming, approvals, tool results, composer, continuity and compact layout in the running app",
+      "status": "partial",
+      "evidence": "Linux (Xvfb, software Vulkan): capture_agent.sh and capture_agent_flow.sh screenshots 01-08 and flow.mp4. Streaming shows finished text because the fixture answers instantly. macOS not visually verified (no GUI session)."
+    },
+    {
+      "id": 9,
+      "criterion": "Performance compared with main on equivalent builds and workloads; harness, rendering and provider costs separated",
+      "status": "partial",
+      "evidence": "EVALUATION.md: first frame 119 vs 118 ms p50, idle CPU 0.5 vs 0.4 %, RSS +1.7 MiB, binary +2.9 MiB; harness 0.31 ms per request; loopback streaming first text 1.1 ms. Rendering of a turn not separable within noise. Provider latency blocked. Demo rows cut short (8-9 of 10) by a container restart."
+    },
+    {
+      "id": 10,
+      "criterion": "Live provider inference against the Anthropic Messages API",
+      "status": "blocked",
+      "evidence": "No authorized API key available; --live reported blocked. Adapter verified against a loopback HTTP fixture with deterministic transport tests."
+    },
+    {
+      "id": 11,
+      "criterion": "Regression suite passes",
+      "status": "pass",
+      "evidence": "cargo test on Linux (see PROGRESS.md for counts); vendored VT parser 55 passed; Linux and macOS CI on the pull request."
+    },
+    {
+      "id": 12,
+      "criterion": "Documentation distinguishes implemented, verified, partially verified and blocked capabilities",
+      "status": "pass",
+      "evidence": "EVALUATION.md, RUNTIME.md, README (Agent turns, preview), KNOWN_ISSUES.md, this file."
+    }
+  ]
+}
