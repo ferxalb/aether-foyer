@@ -246,6 +246,7 @@ pub(super) fn paint_grid(
             continue;
         }
         let mut f = font(family.clone());
+        f.features = super::literal_mono_features();
         if r.flags.contains(Flags::BOLD) {
             f.weight = gpui_kit::FontWeight::BOLD;
         }

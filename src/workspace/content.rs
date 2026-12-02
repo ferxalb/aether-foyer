@@ -85,7 +85,9 @@ impl Workspace {
                             .child(project.path.as_ref().unwrap().display().to_string()),
                     )
                 });
-            header.child(summary)
+            header
+                .child(summary)
+                .child(self.project_view_switch(project.id, cx))
         } else {
             header
         };
@@ -155,7 +157,7 @@ impl Workspace {
         match self.selected.filter(|id| self.project(*id).is_some()) {
             Some(id) => {
                 enter_motion::forget("empty");
-                self.render_project(id, window, cx)
+                self.render_project_page(id, window, cx)
             }
             None => self.render_empty(None, cx),
         }

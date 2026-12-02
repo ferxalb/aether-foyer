@@ -21,6 +21,7 @@ impl Workspace {
         let projects = self.palette_project_items();
         items.splice(0..0, projects);
         items.extend(self.palette_launch_items());
+        items.extend(self.palette_work_items());
         items
     }
 
@@ -213,6 +214,7 @@ impl Workspace {
             "appearance:dark" => self.set_appearance(Appearance::Dark, cx),
             "appearance:light" => self.set_appearance(Appearance::Light, cx),
             "appearance:system" => self.set_appearance(Appearance::System, cx),
+            v if self.run_work_command(v, cx) => {}
             v => {
                 if let Some(kind) = v.strip_prefix("launch:").and_then(AgentKind::from_key) {
                     if let Some(id) = self.selected {
@@ -234,8 +236,9 @@ impl Workspace {
     pub(super) fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.overlay_open() {
             // A visible terminal gets the keyboard back; its shortcuts still reach the root.
-            match self.visible_terminal() {
+            match self.visible_terminal(cx) {
                 Some(view) => view.read(cx).focus_handle(cx).focus(window, cx),
+                None if self.focus_work(cx) => {}
                 None => window.focus(&self.focus, cx),
             }
         }

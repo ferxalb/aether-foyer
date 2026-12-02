@@ -160,6 +160,7 @@ impl WorkSession {
         self.steps.iter_mut().find(|s| s.id == id)
     }
 
+    #[cfg(test)]
     pub fn log(&self) -> &[Record] {
         &self.log
     }

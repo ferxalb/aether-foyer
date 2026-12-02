@@ -34,6 +34,7 @@ impl Workspace {
             self.focus_terminal = true;
         }
         self.focus_visible_terminal(window, cx);
+        self.release_hidden_composer(window, cx);
     }
 
     fn focus_visible_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -41,10 +42,13 @@ impl Workspace {
             return;
         }
         self.focus_terminal = false;
-        if let Some(view) = self.visible_terminal() {
+        if let Some(view) = self.visible_terminal(cx) {
             window.defer(cx, move |window, cx| {
                 view.read(cx).focus_handle(cx).focus(window, cx)
             });
+        } else if !self.focus_work(cx) {
+            // Nothing focusable is on screen (launcher): keep the root's shortcuts alive.
+            window.focus(&self.focus, cx);
         }
     }
 

@@ -283,7 +283,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(view) = self.visible_terminal() {
+        if let Some(view) = self.visible_terminal(cx) {
             view.update(cx, |v, cx| v.open_find(window, cx));
         }
     }

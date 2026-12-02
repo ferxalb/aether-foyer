@@ -91,6 +91,7 @@ impl Workspace {
             }
             shown += 1;
             sidebar = sidebar.child(self.project_row(project, muted, cx));
+            sidebar = self.work_session_rows(sidebar, project.id, muted, cx);
         }
         if shown == 0 {
             sidebar = sidebar.child(self.empty_projects_message(theme, muted));

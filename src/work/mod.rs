@@ -24,7 +24,7 @@ pub mod runtime;
 pub mod session;
 
 pub use event::{Event, Origin, Stream};
-pub use session::{SessionStatus, StepKind, StepState, WorkSession};
+pub use session::{SessionStatus, WorkSession};
 
 /// Milliseconds since the Unix epoch (wall clock, for display and the log).
 pub fn now_ms() -> u64 {
