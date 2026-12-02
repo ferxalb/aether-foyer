@@ -43,13 +43,26 @@ provider, subsystem or feature was added.
 
 - `cargo test`: **303 passed**, 0 failed (Linux). Vendored VT parser: 55 passed.
 - Agent evaluation (release build): 19/19 scripted scenarios pass; live: blocked.
+- Visual captures run locally against the real binary: agent (01-03), agent flow (04-08 plus
+  `flow.mp4`, file check PASS), persistence (01-11 plus the quit confirmation and `restart.mp4`).
 - Performance (EVALUATION.md): no measurable change in first frame (119 → 118 ms p50) or idle
   CPU; +1.7 MiB resident, +2.9 MiB binary. Harness overhead 0.31 ms per request.
 - Running app on Linux: screenshots 01-08 and `flow.mp4`.
 
 ### CI
 
-CI_TABLE
+Commits: `14ebae8` (head) and `a896626`. Code is identical between them; `14ebae8` changes only
+the persistence capture script and KNOWN_ISSUES.md. Runs still in progress when this log was
+written are marked as such. Check the pull request for their final state.
+
+| Workflow | Commit | Result |
+| --- | --- | --- |
+| Linux CI (tests, VT parser, release build, version) | `a896626` | passed (run 46996021665) |
+| Linux CI | `14ebae8` | attempt 1 failed: the known intermittent `sessions_are_independent_real_terminals_scoped_to_projects` output timeout (KNOWN_ISSUES.md), with 302 other tests passing; attempt 2 in progress (run 46997699264) |
+| Installer integrity (push and pull request) | `14ebae8` | passed (runs 46997692993, 46997699476); also passed on `a896626` |
+| macOS universal CI (native tests + release builds) | `a896626` | in progress (run 46996033802) |
+| Visual capture | `a896626` | failed in the persistence capture: the script never answered the quit confirmation added in `eef7a3f` (also failed on `03cc1ad`). Fixed in `14ebae8` and the full capture passed locally |
+| Visual capture | `14ebae8` | in progress (run 46997699347). It uploads `visual-review` with `agent/` and `agent-flow/` (screenshots and `flow.mp4`) |
 
 ### Remaining blockers
 

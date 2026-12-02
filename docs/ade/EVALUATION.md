@@ -117,9 +117,9 @@ It is excluded from the range shown and included in the median.
 
 | Cost | Measurement | How |
 | --- | --- | --- |
-| Harness overhead | 0.31 ms per model request (21 requests, 20 tool calls, 107 records in 6.4 ms) | scripted provider answering instantly; evaluation mode |
+| Harness overhead | 0.22–0.31 ms per model request over two runs (21 requests, 20 tool calls, 107 records in 4.6–6.4 ms) | scripted provider answering instantly; evaluation mode |
 | Text coalescing | 2,000 one-token deltas → 8 `model.text` records in 0.46 ms | same |
-| Adapter streaming | 259 KiB SSE response: first text at 1.1 ms, complete at 1.5 ms | real HTTP adapter and SSE parser over loopback |
+| Adapter streaming | 259 KiB SSE response: first text at 0.9–1.1 ms, complete at 1.3–1.5 ms | real HTTP adapter and SSE parser over loopback |
 | Session restore | 10 turns, 110 records, 15.5 KiB: decode and replay in 0.75 ms, identical | same |
 | Rendering of a turn | Not separable from the app's baseline within the 8 s CPU window | demo comparison above |
 | Provider latency | **Blocked**: no live request was made | see below |
