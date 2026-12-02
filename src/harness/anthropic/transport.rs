@@ -1,0 +1,213 @@
+//! HTTP for the Messages API: one blocking request on a reader thread, whose bytes reach the
+//! agent loop through a bounded channel. The loop wakes every [`POLL`] to notice a cancel, so
+//! stopping never waits for the network; the abandoned reader ends on its own (end of
+//! response, error or stall timeout) and its bytes are discarded.
+//!
+//! Retries: only a transient failure that happened *before any output* is retried, at most
+//! `max_retries` times, after the provider's `retry-after` (when it asks for no more than
+//! [`MAX_WAIT`]) or an exponential backoff. A failure after output is reported as partial and
+//! never repeated.
+
+use std::io::Read;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
+use std::time::Duration;
+
+use super::assemble::Assembler;
+use super::errors;
+use super::request::{AnthropicConfig, body, headers};
+use super::sse::SseParser;
+use crate::harness::provider::{
+    Cancel, ErrorKind, ModelRequest, Provider, ProviderError, StreamEvent,
+};
+
+const POLL: Duration = Duration::from_millis(50);
+const MAX_WAIT: Duration = Duration::from_secs(60);
+const CHUNK: usize = 16 * 1024;
+const QUEUE: usize = 64;
+const ERROR_BODY: u64 = 64 * 1024;
+
+enum Msg {
+    Chunk(Vec<u8>),
+    End,
+    Failed(ProviderError),
+}
+
+pub struct Anthropic {
+    config: AnthropicConfig,
+    agent: ureq::Agent,
+}
+
+impl Anthropic {
+    pub fn new(config: AnthropicConfig) -> Self {
+        let mut builder = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(30))
+            .timeout_read(config.stall)
+            .timeout_write(Duration::from_secs(60));
+        if !config.is_loopback() {
+            builder = builder.try_proxy_from_env(true);
+        }
+        Self {
+            agent: builder.build(),
+            config,
+        }
+    }
+
+    fn attempt(
+        &self,
+        url: &str,
+        payload: &str,
+        cancel: &Cancel,
+        out: &mut dyn FnMut(StreamEvent),
+    ) -> Result<(), ProviderError> {
+        let (tx, rx) = sync_channel(QUEUE);
+        let mut request = self.agent.post(url);
+        for (name, value) in headers(&self.config) {
+            request = request.set(name, &value);
+        }
+        let payload = payload.to_string();
+        std::thread::spawn(move || read(request, payload, tx));
+        pump(&rx, cancel, out)
+    }
+}
+
+impl Provider for Anthropic {
+    fn name(&self) -> &'static str {
+        "anthropic"
+    }
+
+    fn stream(&self, request: &ModelRequest, cancel: &Cancel, out: &mut dyn FnMut(StreamEvent)) {
+        let url = match self.config.url() {
+            Ok(url) => url,
+            Err(e) => {
+                return out(StreamEvent::Failed(ProviderError::new(
+                    ErrorKind::InvalidRequest,
+                    e,
+                )));
+            }
+        };
+        let payload = body(request, &self.config).to_string();
+        let mut attempt = 0;
+        loop {
+            let Err(error) = self.attempt(&url, &payload, cancel, out) else {
+                return;
+            };
+            let wait = error
+                .retry_after
+                .unwrap_or(Duration::from_secs(1 << attempt.min(5)));
+            let retry = !error.partial
+                && error.kind.transient()
+                && attempt < self.config.max_retries
+                && wait <= MAX_WAIT;
+            if !retry {
+                return out(StreamEvent::Failed(error));
+            }
+            attempt += 1;
+            out(StreamEvent::Retrying {
+                attempt,
+                after: wait,
+                reason: error.message.clone(),
+            });
+            if cancel.sleep(wait) {
+                return out(StreamEvent::Failed(cancelled(false)));
+            }
+        }
+    }
+}
+
+fn cancelled(partial: bool) -> ProviderError {
+    let mut e = ProviderError::new(ErrorKind::Cancelled, "Stopped.");
+    e.partial = partial;
+    e
+}
+
+/// Feeds received bytes through the parser and assembler. `Ok` once `Completed` was reported.
+fn pump(
+    rx: &Receiver<Msg>,
+    cancel: &Cancel,
+    out: &mut dyn FnMut(StreamEvent),
+) -> Result<(), ProviderError> {
+    let mut parser = SseParser::default();
+    let mut assembler = Assembler::default();
+    loop {
+        if cancel.requested() {
+            return fail(&assembler, cancelled(false));
+        }
+        let msg = match rx.recv_timeout(POLL) {
+            Ok(msg) => msg,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => Msg::End,
+        };
+        match msg {
+            Msg::Chunk(bytes) => {
+                let events = parser
+                    .push(&bytes)
+                    .map_err(|e| ProviderError::new(ErrorKind::Protocol, e));
+                for event in events.or_else(|e| fail(&assembler, e))? {
+                    for reported in assembler.take(&event).or_else(|e| fail(&assembler, e))? {
+                        let done = matches!(reported, StreamEvent::Completed(_));
+                        out(reported);
+                        if done {
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+            Msg::End => {
+                let e = ProviderError::new(
+                    ErrorKind::Network,
+                    "The connection closed before the response was complete.",
+                );
+                return fail(&assembler, e);
+            }
+            Msg::Failed(e) => return fail(&assembler, e),
+        }
+    }
+}
+
+fn fail<T>(assembler: &Assembler, mut e: ProviderError) -> Result<T, ProviderError> {
+    e.partial |= assembler.reported;
+    Err(e)
+}
+
+/// The reader thread: sends the request and forwards the response body.
+fn read(request: ureq::Request, payload: String, tx: SyncSender<Msg>) {
+    let response = match request.send_string(&payload) {
+        Ok(response) => response,
+        Err(ureq::Error::Status(status, response)) => {
+            let retry = errors::retry_after(response.header("retry-after"));
+            let mut text = String::new();
+            let _ = response
+                .into_reader()
+                .take(ERROR_BODY)
+                .read_to_string(&mut text);
+            let _ = tx.send(Msg::Failed(errors::from_body(Some(status), &text, retry)));
+            return;
+        }
+        Err(ureq::Error::Transport(t)) => {
+            let _ = tx.send(Msg::Failed(transport_error(&t.to_string())));
+            return;
+        }
+    };
+    let mut reader = response.into_reader();
+    let mut buf = vec![0; CHUNK];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => return drop(tx.send(Msg::End)),
+            Ok(n) => {
+                if tx.send(Msg::Chunk(buf[..n].to_vec())).is_err() {
+                    return; // The loop stopped listening (cancelled).
+                }
+            }
+            Err(e) => return drop(tx.send(Msg::Failed(transport_error(&e.to_string())))),
+        }
+    }
+}
+
+fn transport_error(message: &str) -> ProviderError {
+    let kind = if message.contains("timed out") || message.contains("Timeout") {
+        ErrorKind::Stalled
+    } else {
+        ErrorKind::Network
+    };
+    ProviderError::new(kind, format!("Could not reach the provider: {message}"))
+}

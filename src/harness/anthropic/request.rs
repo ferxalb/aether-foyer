@@ -1,0 +1,177 @@
+//! The Messages API request body and the adapter's configuration.
+//!
+//! Consecutive requests of a turn differ only by messages appended at the end: tools and
+//! system are identical and earlier messages are sent back unchanged. That is what prompt
+//! caching needs (the API caches the prompt in its order: tools, system, messages), and
+//! automatic caching (`cache_control` at the top level) moves the cache point forward as the
+//! conversation grows.
+
+use std::fmt;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::harness::provider::ModelRequest;
+
+pub const DEFAULT_ENDPOINT: &str = "https://api.anthropic.com";
+pub const API_VERSION: &str = "2026-10-21";
+pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
+/// Models offered in the model picker. Any model id can be configured.
+pub const MODELS: [&str; 3] = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
+/// An API key. Its `Debug` never shows it; it is never written to history or logs.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ApiKey(String);
+
+impl ApiKey {
+    pub fn new(key: impl Into<String>) -> Option<Self> {
+        let key = key.into().trim().to_string();
+        let printable = key.chars().all(|c| c.is_ascii_graphic());
+        (!key.is_empty() && printable).then_some(Self(key))
+    }
+
+    pub(super) fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for ApiKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ApiKey(<redacted>)")
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct AnthropicConfig {
+    /// Scheme and host, without a path. `https` is required except for a loopback test server.
+    pub endpoint: String,
+    pub key: ApiKey,
+    /// Ask the API to retry on a fallback model when the requested one is overloaded
+    /// (`server-side-fallback-2026-07-01` beta). Off unless configured.
+    pub fallbacks: bool,
+    /// No byte for this long ends the request as stalled.
+    pub stall: Duration,
+    /// Retries of a request that failed before any output.
+    pub max_retries: u32,
+}
+
+impl AnthropicConfig {
+    pub fn new(key: ApiKey) -> Self {
+        Self {
+            endpoint: DEFAULT_ENDPOINT.into(),
+            key,
+            fallbacks: false,
+            stall: Duration::from_secs(120),
+            max_retries: 3,
+        }
+    }
+
+    /// The messages URL, or why the endpoint is not acceptable.
+    pub fn url(&self) -> Result<String, String> {
+        let endpoint = self.endpoint.trim_end_matches('/');
+        let loopback = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"]
+            .iter()
+            .any(|p| endpoint.starts_with(p));
+        if !endpoint.starts_with("https://") && !loopback {
+            return Err(format!("{endpoint} is not an https endpoint"));
+        }
+        Ok(format!("{endpoint}/v1/messages"))
+    }
+
+    pub fn is_loopback(&self) -> bool {
+        self.endpoint.starts_with("http://")
+    }
+}
+
+pub fn body(request: &ModelRequest, config: &AnthropicConfig) -> Value {
+    let tools: Vec<Value> = request
+        .tools
+        .iter()
+        .map(|t| {
+            json!({
+                "name": t.name,
+                "description": t.description,
+                "input_schema": t.schema,
+                "eager_input_streaming": true,
+            })
+        })
+        .collect();
+    let mut body = json!({
+        "model": request.model,
+        "max_tokens": request.max_tokens,
+        "stream": true,
+        "tools": tools,
+        "tool_choice": { "type": "auto" },
+        "system": [{ "type": "text", "text": request.system }],
+        "messages": request.messages,
+        "cache_control": { "type": "ephemeral" },
+    });
+    if let Some(effort) = &request.effort {
+        body["output_config"] = json!({ "effort": effort });
+    }
+    if config.fallbacks {
+        body["fallbacks"] = json!("default");
+    }
+    body
+}
+
+pub fn headers(config: &AnthropicConfig) -> Vec<(&'static str, String)> {
+    let mut headers = vec![
+        ("content-type", "application/json".to_string()),
+        ("anthropic-version", API_VERSION.to_string()),
+        ("x-api-key", config.key.expose().to_string()),
+    ];
+    if config.fallbacks {
+        headers.push(("anthropic-beta", "server-side-fallback-2026-07-01".into()));
+    }
+    headers
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::harness::provider::ToolSpec;
+
+    #[test]
+    fn the_body_keeps_a_stable_prefix_and_never_holds_the_key() {
+        let config = AnthropicConfig::new(ApiKey::new("sk-test-secret").unwrap());
+        let mut request = ModelRequest {
+            model: DEFAULT_MODEL.into(),
+            effort: Some("high".into()),
+            system: "system".into(),
+            tools: vec![ToolSpec {
+                name: "read_file",
+                description: "Read",
+                schema: json!({"type": "object"}),
+            }],
+            messages: vec![json!({"role": "user", "content": "hi"})],
+            max_tokens: 1000,
+        };
+        let first = body(&request, &config).to_string();
+        request
+            .messages
+            .push(json!({"role": "assistant", "content": "ok"}));
+        let second = body(&request, &config).to_string();
+        let prefix = first.find("\"messages\"").unwrap();
+        assert_eq!(first[..prefix], second[..prefix]);
+        assert!(!second.contains("sk-test-secret"));
+        assert_eq!(format!("{:?}", config.key), "ApiKey(<redacted>)");
+        assert!(!format!("{config:?}").contains("secret"));
+    }
+
+    #[test]
+    fn only_https_or_loopback_endpoints_are_used() {
+        let mut config = AnthropicConfig::new(ApiKey::new("k").unwrap());
+        assert_eq!(
+            config.url().unwrap(),
+            "https://api.anthropic.com/v1/messages"
+        );
+        config.endpoint = "http://example.com".into();
+        assert!(config.url().is_err());
+        config.endpoint = "http://127.0.0.1:9/".into();
+        assert_eq!(config.url().unwrap(), "http://127.0.0.1:9/v1/messages");
+        assert!(ApiKey::new("  ").is_none());
+        assert!(ApiKey::new("a\nb").is_none());
+    }
+}

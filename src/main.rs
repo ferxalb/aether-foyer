@@ -2,6 +2,7 @@
 
 mod agent;
 mod config;
+mod harness;
 mod icons;
 mod panes;
 mod startup;
