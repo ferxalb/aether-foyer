@@ -277,3 +277,38 @@ fn new_session_shortcut_starts_a_fresh_session_and_the_sidebar_returns_to_the_ol
     click(cx, &format!("work-session-row-{}", first.0));
     assert_eq!(with_session(&view, cx, |s| s.id), first);
 }
+
+#[gpui_kit::test]
+fn the_keyboard_stays_with_the_composer_after_clicks_and_settings(cx: &mut TestAppContext) {
+    let (view, cx, _) = work_project(cx, "work-focus");
+    submit(cx, "echo one");
+    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    // A click on the log itself (not a control) must not hand focus to the window root.
+    let log = cx.debug_bounds("work-log").expect("log on screen");
+    cx.simulate_click(
+        gpui_kit::point(log.center().x, log.top() + gpui_kit::px(4.)),
+        Default::default(),
+    );
+    draw(cx);
+    assert!(
+        composer_focused(&view, cx),
+        "clicking the log keeps the composer focused"
+    );
+    // Settings hide the composer; Escape brings the keyboard back to it.
+    cx.simulate_keystrokes(concat!(m!(), ","));
+    draw(cx);
+    assert!(
+        !composer_focused(&view, cx),
+        "a hidden composer does not keep the keyboard"
+    );
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    draw(cx);
+    assert!(view.read_with(cx, |t, _| t.settings.is_none()));
+    assert!(
+        composer_focused(&view, cx),
+        "leaving settings returns to the composer"
+    );
+    submit(cx, "echo two");
+    wait_state(&view, cx, 2, |s| *s == StepState::Succeeded);
+}

@@ -9,8 +9,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, EventEmitter, FocusHandle, KeyBinding, ScrollHandle,
-    SharedString, Subscription, Task, Window, actions,
+    AppContext as _, Context, Entity, EventEmitter, KeyBinding, ScrollHandle, SharedString,
+    Subscription, Task, Window, actions,
 };
 
 use crate::ui::input::{InputEvent, InputState};
@@ -104,7 +104,6 @@ pub(super) enum WorkEvent {
 }
 
 pub(super) struct WorkSurface {
-    focus: FocusHandle,
     sessions: Vec<WorkSession>,
     next_session: u64,
     /// The session shown per project.
@@ -135,7 +134,6 @@ impl WorkSurface {
             }
         });
         let mut this = Self {
-            focus: cx.focus_handle(),
             sessions: Vec::new(),
             next_session: 1,
             selected: HashMap::new(),

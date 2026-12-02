@@ -339,6 +339,8 @@ impl Workspace {
             this.usage.open = false;
             this.settings = None;
             window.focus(&this.focus, cx);
+            // The next frame hands the keyboard to the visible terminal or composer.
+            this.focus_terminal = true;
             cx.notify();
         }))
         .on_action(cx.listener(|this, _: &FocusSearch, window, cx| {

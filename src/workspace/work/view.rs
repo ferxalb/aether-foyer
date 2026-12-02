@@ -44,7 +44,6 @@ impl Render for WorkSurface {
         div()
             .id("work-surface")
             .key_context("WorkSurface")
-            .track_focus(&self.focus)
             .flex_1()
             .min_h_0()
             .min_w_0()
@@ -160,6 +159,11 @@ impl WorkSurface {
             .flex()
             .flex_col()
             .gap(theme.space(5.));
+        // Following the newest output, and clamping after a resize (inspector closed,
+        // window widened) left the offset past the shorter content.
+        if self.log_at_bottom() {
+            self.log_scroll.scroll_to_bottom();
+        }
         let column = match self.current(context.id).filter(|s| !s.steps().is_empty()) {
             Some(session) => {
                 let id = session.id;
@@ -174,14 +178,29 @@ impl WorkSurface {
         };
         div()
             .id("work-log")
+            .debug_selector(|| "work-log".into())
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.log_scroll)
-            .flex()
-            .flex_col()
-            .justify_end()
-            .child(column)
+            // Clicking the log keeps typing in the composer (the root would take focus).
+            .on_mouse_down(
+                gpui_kit::MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    this.composer.read(cx).focus_handle(cx).focus(window, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            // Short logs sit next to the composer; long ones scroll. The bottom alignment lives
+            // on an inner wrapper: on the scroll container itself it misplaces overflowing content.
+            .child(
+                div()
+                    .min_h_full()
+                    .flex()
+                    .flex_col()
+                    .justify_end()
+                    .child(column),
+            )
     }
 
     /// A new session: where commands run and how to reach a terminal. No headline.
@@ -249,12 +268,11 @@ pub(super) fn header_action(
 }
 
 pub(super) fn display_path(path: &std::path::Path) -> String {
-    if let Some(home) = std::env::var_os("HOME") {
-        if let Ok(relative) = path.strip_prefix(home) {
-            return format!("~/{}", relative.display());
-        }
+    match std::env::var_os("HOME").map(|home| path.strip_prefix(home).map(|r| r.to_path_buf())) {
+        Some(Ok(relative)) if relative.as_os_str().is_empty() => "~".into(),
+        Some(Ok(relative)) => format!("~/{}", relative.display()),
+        _ => path.display().to_string(),
     }
-    path.display().to_string()
 }
 
 /// Code, commands, paths and output: the theme's mono face with ligatures off, so `--`, `=>`

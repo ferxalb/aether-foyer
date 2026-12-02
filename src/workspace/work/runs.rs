@@ -144,7 +144,7 @@ impl WorkSurface {
         }
     }
 
-    fn log_at_bottom(&self) -> bool {
+    pub(super) fn log_at_bottom(&self) -> bool {
         let offset = self.log_scroll.offset().y;
         let max = self.log_scroll.max_offset().y;
         -offset >= max - gpui_kit::px(8.)
