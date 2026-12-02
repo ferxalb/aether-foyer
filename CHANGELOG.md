@@ -4,7 +4,32 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
-No pending changes.
+### Added
+
+- **Work sessions.** Projects open on a native work surface. Run shell commands from a
+  keyboard-first composer and see each one as a step with its real result: exit code, signal,
+  cancellation or a failed start, plus duration and a tail of its output. Standard error is
+  marked in the gutter. Longer output expands inline or opens in an inspector with the full
+  kept output and process facts.
+- Cancellation stops the command's whole process group, escalating from terminate to kill. A
+  command is shown as cancelled only after it has really exited.
+- An explicit **Shell / Instruct** composer mode. No model provider is configured, so
+  instructions are recorded but never sent or run. **Run as command** is the explicit way to run
+  one.
+- **Run in terminal** re-runs a finished command in a real terminal session. A Work / Terminals
+  switch beside the project name (⌘J) keeps existing tabs, splits and agents one step away.
+- Work sessions in the sidebar under the selected project, marked running, failed or finished.
+  **New session** (⇧⌘N), **Close**, and **Copy log**, which exports the session's versioned
+  event log as JSON Lines.
+
+### Fixed
+
+- Monospace text in the terminal no longer joins characters into ligatures. `--`, `=>` and
+  `!=` now render as typed and stay aligned to the cell grid. This was observed on Linux. The
+  fix disables the font features on every platform.
+- Leaving Settings with Esc returns the keyboard to the visible terminal or composer.
+- The project header truncates a long project path in narrow windows instead of clipping the
+  command palette hint.
 
 ## [0.0.2-rc.1] - 2026-12-01
 
