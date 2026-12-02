@@ -21,6 +21,9 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 - Work sessions in the sidebar under the selected project, marked running, failed or finished.
   **New session** (⇧⌘N), **Close**, and **Copy log**, which exports the session's versioned
   event log as JSON Lines.
+- A visual capture workflow runs the app on Linux under a virtual display and saves screenshots
+  of pull requests for review. These screenshots do not verify how the app looks or behaves on
+  macOS.
 
 ### Fixed
 
