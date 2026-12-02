@@ -101,9 +101,9 @@ xdotool key ctrl+k
 sleep 0.6
 xdotool type --delay 15 'history'
 snap 05-history-palette 1
-xdotool key Escape
-sleep 0.8
-palette 'ls -la src'
+xdotool key Down
+sleep 0.3
+xdotool key Return
 snap 06-restored-first-session 2
 xdotool key Escape
 sleep 0.8
