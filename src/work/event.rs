@@ -39,6 +39,10 @@ pub struct ExitFacts {
     /// Foyer sent SIGKILL to the process group because SIGTERM had not ended it. Optional in
     /// JSON (absent means false).
     pub forced: bool,
+    /// After a cancel, members of the process group were still alive when Foyer stopped waiting
+    /// for them (they could not be stopped within the deadline). Optional in JSON (absent means
+    /// false). Added in milestone 003.
+    pub lingering: bool,
 }
 
 /// Why Foyer stopped observing a command before seeing it end.

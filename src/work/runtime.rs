@@ -139,6 +139,9 @@ pub fn start(
         }
         let mut facts = exit_facts(status);
         facts.forced = waiter.is(&waiter.forced);
+        // The deadline passed with members still alive (uninterruptible, or not stoppable at
+        // all): say so instead of implying the cancel ended them.
+        facts.lingering = waiter.is(&waiter.cancel_requested) && process_group::alive(waiter.pid);
         waiter.reported.store(true, Ordering::Release);
         tx.send_blocking(RunMsg::Exited(facts)).ok();
     });
@@ -221,6 +224,7 @@ fn exit_facts(status: std::io::Result<std::process::ExitStatus>) -> ExitFacts {
         code: status.code(),
         signal,
         forced: false,
+        lingering: false,
     }
 }
 

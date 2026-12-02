@@ -24,6 +24,7 @@ use crate::work::runtime::Run;
 use crate::work::session::SessionId;
 
 mod composer;
+mod drafts;
 mod header;
 mod inspector;
 mod persist;
@@ -143,6 +144,8 @@ pub(super) struct WorkSurface {
     recall: Option<recall::Recall>,
     /// The session whose Delete is waiting for confirmation.
     confirm_delete: Option<SessionId>,
+    /// Unsent composer text of the projects not on screen.
+    drafts: drafts::Drafts,
     _subs: Vec<Subscription>,
 }
 
@@ -177,6 +180,7 @@ impl WorkSurface {
             storage: persist::Storage::default(),
             recall: None,
             confirm_delete: None,
+            drafts: drafts::Drafts::default(),
             _subs: vec![sub],
         };
         this.update_placeholder(window, cx);
@@ -305,6 +309,8 @@ impl WorkSurface {
     }
 }
 
+#[cfg(test)]
+mod draft_tests;
 #[cfg(test)]
 mod persist_tests;
 #[cfg(test)]

@@ -40,6 +40,7 @@ fn exited(session: &mut WorkSession, step: StepId, code: Option<i32>, signal: Op
         code,
         signal,
         forced: false,
+        lingering: false,
     };
     session
         .apply(50, Event::CommandExited { step, exit })
@@ -107,6 +108,7 @@ fn exit_states_follow_os_facts() {
         code,
         signal,
         forced: false,
+        lingering: false,
     };
     assert_eq!(
         exit_state(f(Some(0), None), true),

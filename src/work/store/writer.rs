@@ -28,6 +28,13 @@ pub enum Op {
     State(String),
     /// Answers once every earlier operation is done.
     Flush(mpsc::Sender<()>),
+    /// Answers once every earlier record of the session is written *and* synchronized to the
+    /// storage device (`fsync`), or with the reason it is not. Used before side effects that
+    /// must not start without a durable record of the intent to start them.
+    Barrier {
+        session: SessionId,
+        done: async_channel::Sender<Result<(), String>>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,6 +118,10 @@ impl Worker {
                 Op::Flush(done) => {
                     done.send(()).ok();
                 }
+                Op::Barrier { session, done } => {
+                    let result = self.barrier(session);
+                    done.send_blocking(result).ok();
+                }
             }
         }
     }
@@ -177,6 +188,18 @@ impl Worker {
             file.sync_data()?;
         }
         Ok(())
+    }
+
+    /// Every earlier append is already written (operations run in order); this makes them
+    /// durable. A session that failed, or has no file, is not durable.
+    fn barrier(&mut self, session: SessionId) -> Result<(), String> {
+        if self.failed.contains(&session) {
+            return Err("this session's history can no longer be saved".into());
+        }
+        let file = fs::File::open(self.paths.session_file(session))
+            .map_err(|e| format!("history file unavailable: {e}"))?;
+        file.sync_data()
+            .map_err(|e| format!("history could not be synchronized: {e}"))
     }
 
     fn write_state(&mut self, json: &str) -> io::Result<()> {

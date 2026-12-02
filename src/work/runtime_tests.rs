@@ -35,6 +35,7 @@ fn reports_output_streams_and_success() {
             code: Some(0),
             signal: None,
             forced: false,
+            lingering: false,
         }
     );
     assert!(run.exited());

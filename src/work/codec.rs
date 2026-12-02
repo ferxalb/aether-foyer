@@ -99,6 +99,9 @@ pub fn encode(event: &Event, at_ms: u64) -> Value {
             if exit.forced {
                 fields["forced"] = true.into();
             }
+            if exit.lingering {
+                fields["lingering"] = true.into();
+            }
             fields
         }
         Event::CommandInterrupted { reason, .. } => json!({ "reason": reason.name() }),
@@ -241,6 +244,10 @@ fn exit_facts(map: &Map<String, Value>) -> Result<ExitFacts, Unsupported> {
         code: int("code")?,
         signal: int("signal")?,
         forced: map.get("forced").and_then(Value::as_bool).unwrap_or(false),
+        lingering: map
+            .get("lingering")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     })
 }
 

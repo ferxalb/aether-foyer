@@ -269,6 +269,11 @@ fn detail(step: &Step, theme: &UiTheme) -> Option<gpui_kit::Div> {
         StepState::Succeeded if step.cancel_requested => {
             "Finished before the cancel took effect.".into()
         }
+        StepState::Cancelled if step.exit.is_some_and(|e| e.lingering) => {
+            "Some of its processes were still running when Foyer stopped waiting for them. \
+             They may still be running."
+                .into()
+        }
         StepState::Cancelled if step.exit.is_some_and(|e| e.forced) => {
             "Some of its processes ignored the stop request and were killed.".into()
         }

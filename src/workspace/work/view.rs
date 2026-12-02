@@ -31,6 +31,7 @@ impl Render for WorkSurface {
         let Some(context) = self.context.clone() else {
             return div().id("work-surface").into_any_element();
         };
+        self.sync_draft(window, cx);
         let main = div()
             .flex_1()
             .min_w_0()
