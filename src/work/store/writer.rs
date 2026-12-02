@@ -164,6 +164,7 @@ impl Worker {
     ) -> io::Result<()> {
         let path = self.paths.session_file(header.id);
         let mut out = String::new();
+        let mut created = false;
         if self.opened.insert(header.id) {
             match fs::metadata(&path) {
                 Ok(meta) if meta.len() > 0 => {
@@ -173,6 +174,7 @@ impl Worker {
                     }
                 }
                 Ok(_) | Err(_) => {
+                    created = true;
                     out.push_str(&encode_header(header, None).to_string());
                     out.push('\n');
                 }
@@ -184,8 +186,13 @@ impl Worker {
         }
         let mut file = open_private(&path, true)?;
         file.write_all(out.as_bytes())?;
-        if sync {
+        if sync || created {
             file.sync_data()?;
+        }
+        if created {
+            // A new file is durable only once its directory entry is: a later barrier syncs
+            // the file's data, not the directory.
+            self.sync_dir()?;
         }
         Ok(())
     }

@@ -1,0 +1,159 @@
+# Agent runtime contract (milestone 003)
+
+This document states what the native agent runtime guarantees and what it does not. It covers
+the turn events, the authority model, the provider adapter, tools, limits and recovery.
+Storage rules are in [PERSISTENCE.md](PERSISTENCE.md), and the session abstraction is in
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Shape
+
+```
+WorkSurface (GPUI)                   background thread                         OS / network
+──────────────────                   ─────────────────                         ────────────
+composer ─ start_turn ─────────────▶ run_turn (harness/turn_loop.rs)
+                                       │ context::messages ── ModelRequest ──▶ Provider::stream
+   session reducer ◀── Record ────────┤ Recorder (mirror reducer)  ◀── StreamEvent ── (HTTP + SSE)
+   writer thread  ◀── Durable ack ────┤ journal.durable() before any side effect
+   approval UI    ◀── decide ─────────┤ Decider (ChannelDecider)
+                                       │ execute: tools/ (reads, edits) · work::runtime (commands)
+```
+
+- `src/harness/` has no GPUI. `turn_loop.rs` drives a turn. `response.rs` turns a stream
+  into events. `calls.rs` validates, authorizes and runs calls, with policy in `policy.rs`
+  and execution in `execute.rs` and `tools/`. `context.rs` projects the conversation. The
+  provider interface is `provider.rs`, with the Anthropic adapter in `anthropic/`.
+  `journal.rs` and `remote.rs` carry records to the owner.
+- The loop keeps its own copy of the session (a *mirror* applying the same reducer) so that it
+  can validate and project without the UI. Every record it makes is sent to the work surface,
+  which applies it to the real session and appends it to the log. Records are
+  fire-and-forget. The loop waits only for a durability barrier, a new step id and approvals.
+- Network transport never touches the reducer. The reducer never runs anything.
+
+## Turn events (event contract v1, additive)
+
+A turn is one `Step` of kind `Turn`. Its events are `TurnEvent`s, each with `step`. They are
+added to v1 as new types: older builds classify them as unsupported and skip them. See
+PERSISTENCE.md.
+
+| Type | Key fields | Meaning |
+| --- | --- | --- |
+| `turn.submitted` | `text`, `provider`, `model` | Opens the turn. |
+| `context.attached` | `kind`, `path`, `text`, `truncated` | An immutable copy of repository instructions (AGENTS.md / CLAUDE.md, 16 KiB each) used by this turn. |
+| `model.requested` | `request`, `estimate` | Request *n* started, with its estimated input tokens. |
+| `model.text` | `request`, `index`, `text` | Visible text, coalesced (≤1 KiB or 100 ms per record). |
+| `model.completed` | `request`, `stop`, `usage`, `message` | The response ended. `message` is the provider's assistant message, kept opaque. |
+| `model.failed` | `request`, `kind`, `message`, `partial` | The request failed. `partial`: output had arrived. |
+| `tool.proposed` | `call`, `request`, `index`, `id`, `name`, `input` | A complete call the model proposed. |
+| `tool.rejected` | `call`, `reason` | Not run: malformed, unknown, outside the project, a declined repeat, over a limit. |
+| `tool.approval_requested` | `call`, `binding`, `preview` | Waiting for the user, who is shown `preview`. |
+| `tool.approved` | `call`, `binding` | Allowed once. Valid only with the requested binding. |
+| `tool.declined` | `call` | Not run. |
+| `tool.started` | `call`, `authority` (`policy`/`user`), `command` | Execution begins. A command links its own command step. |
+| `tool.completed` | `call`, `ok`, `result` | What happened. `result` is what the model reads (≤24 KiB). |
+| `tool.unknown` | `call`, `reason` | It started and its end was never recorded. It may have partly run. |
+| `turn.ended` | `outcome`, `reason` | `completed`, `failed`, `cancelled`, `budget_exhausted` or `interrupted`. |
+
+### Lifecycle rules enforced by the reducer
+
+- One open turn per session. Requests are numbered 1, 2, … and only one is open at a time. Text
+  and completion belong to the open request.
+- A call is proposed once, then ends in exactly one of rejected, declined, completed or unknown.
+  A call that needs approval cannot start without `tool.approved` carrying the same binding. An
+  edit or command cannot start on `policy` authority. A result for a call that never started,
+  or a second result, is rejected.
+- An agent command's own `command.*` events are accepted only while its call is running.
+- `turn.ended` requires every started call to be resolved. Nothing is accepted for a turn after
+  it ends.
+- A rejected event changes nothing. The evaluation checks this by comparing the session
+  byte-for-byte (scenario S1).
+
+## Authority
+
+The model proposes, Foyer validates, the user (or the fixed policy) authorizes, and the adapter
+executes.
+
+| Call | Decided by | Notes |
+| --- | --- | --- |
+| `list_files`, `read_file`, `search_text`, `git_status`, `git_diff` inside the project | Policy: runs | Bounded output; symlinks are listed, never followed out of the root. |
+| `edit_file` inside the project | User, once | Preview is the exact unified diff. The binding includes the file's SHA-256 at preview time. If the file changed since, nothing is written ("changed after it was shown"). The write is atomic (temp file and rename). |
+| `run_command` | User, once | Preview: the command, folder, environment and timeout. Runs through the login shell in the project folder, in its own process group, with stdin closed and a timeout (default 120 s, at most 600 s). Not sandboxed, and the UI says so. |
+| Any path that does not resolve inside the project (`..`, absolute, through a symlink) | Refused | No approval is offered. |
+| A call identical to one declined earlier in the turn | Refused | The model is told not to propose it again. |
+| Malformed input, unknown tool | Rejected | Before policy. |
+
+- There is no bypass, "allow all", remembered approval or autonomous mode. The policy is code,
+  and nothing a model, file, command output or repository instruction says can change it. The
+  system prompt tells the model that such content is data.
+- An approval is answered only by **Allow once** or **Decline**, by pointer or by keyboard focus
+  on the button. Enter in the composer never answers it.
+- `git` tools run git directly (no shell) with hooks, fsmonitor, external diff, textconv,
+  filters and the pager disabled, and with optional locks off.
+- Process groups are lifecycle controls (Stop and quit end a command's whole group), not a
+  security boundary.
+
+## Provider adapter (Anthropic Messages API)
+
+- `POST {endpoint}/v1/messages`, `anthropic-version: 2026-10-21`, `x-api-key`. The endpoint
+  must be `https`, or `http` on loopback for the test fixture.
+- Body: `model`, `max_tokens` (16,000), `stream: true`, `tools` (each with
+  `eager_input_streaming: true`), `tool_choice: auto`, `system`, `messages`, top-level
+  `cache_control: {type: ephemeral}` (automatic prompt caching), and `output_config.effort`
+  when an effort is chosen. Server-side fallbacks are off.
+- Streaming: a bounded SSE parser (line and event size limits) feeds an assembler. It keeps
+  every content block opaque for the next request and reports text as it arrives and tool
+  calls only when their block is complete. Partial tool input is never shown or run.
+- Stop reasons: `end_turn`/`stop_sequence` complete the turn. `tool_use`/`pause_turn`
+  continue. `max_tokens` and `model_context_window_exceeded` end it as budget exhausted, with
+  calls of that response rejected as cut off. `refusal` and anything unknown end it as failed.
+- Errors are classified (auth, permission, rate limited, overloaded, invalid request, server,
+  network, stalled, protocol, cancelled). Only transient failures **before any output** are
+  retried (at most 3, after `retry-after` if it is 60 s or less, otherwise with exponential
+  backoff). A failure after output is recorded as partial and never repeated. A stream silent
+  for 120 s is stalled.
+- Cancel: the loop polls every 50 ms, so Stop never waits for the network. The abandoned
+  reader thread ends on its own.
+- The API key is read from the system credential store only after one was saved from
+  Settings. It is never in the configuration, the event log, a draft or an error message, and
+  its `Debug` form is redacted.
+
+## Context projection
+
+Each request is rebuilt from recorded turns of the session (oldest dropped first when the
+estimate exceeds the 150,000-token budget):
+
+- the system prompt (project, root, environment, rules) and the tool definitions, identical
+  across a turn's requests;
+- earlier turns as user text, the provider's own assistant messages, and a `tool_result` for
+  every `tool_use`, including rejected, declined, unknown and not-run calls;
+- after a turn that did not complete, a notice saying how it ended and that nothing was
+  repeated;
+- the current turn, appended to as it proceeds, which keeps a stable prefix for caching.
+
+If even the current turn does not fit, no request is sent and the turn ends as budget
+exhausted.
+
+## Limits per turn
+
+24 model requests, 64 tool calls, 16,000 output tokens per response, 150,000 estimated input
+tokens, 20 minutes, 3 declines, and 3 identical calls. Reaching one ends the turn with a
+reason. Nothing is cut silently.
+
+## Recovery guarantees
+
+- **Before an edit or command runs**, `tool.started` is recorded and the session's log is
+  synchronized to the storage device (`fsync`, and the directory entry for a new file). If
+  that cannot be confirmed, the call is reported as not run and the turn fails closed.
+  Temporary sessions keep no log, so for them this is a no-op.
+- **After a crash or quit** with a turn open: started-but-unfinished calls become
+  `tool.unknown`, agent commands that were running become `command.interrupted`, calls waiting
+  for approval or not yet started become not run, and the turn ends as `interrupted`. Nothing is
+  re-run, and no pid from history is signalled.
+- **Continuing** after that: the next turn's context includes the unknown outcome and the
+  notice. Re-running anything needs a new proposal and a new approval. Bindings include the
+  turn and call, so an old approval cannot authorize it.
+- **Not claimed: exactly-once execution across crashes.** If the process dies after
+  `tool.started` reached the disk but before `tool.completed` did, the effect may or may not
+  have happened, and the record says *unknown*. Foyer guarantees *at most once without a new
+  approval*, not *exactly once*.
+- Replay of a log never executes anything (scenario C1 cuts the log after every record and
+  checks this).
