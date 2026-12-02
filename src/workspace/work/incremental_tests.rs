@@ -1,17 +1,16 @@
 //! A turn's records reach only the work surface: the workspace view is notified for status
-//! changes, never per record, and the session grows by appending (earlier records are never
-//! rebuilt or replayed while the turn runs).
+//! changes, never per record; the surface once per delivered batch; and the session grows by
+//! appending (earlier records are never rebuilt or replayed while the turn runs).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use serde_json::json;
 
-use super::super::*;
 use super::agent_tests::setup;
 use super::tests::{with_session, work};
 use crate::harness::provider::StreamEvent;
-use crate::harness::scripted::{Reply, answer, tools};
+use crate::harness::scripted::{Reply, tools};
 use crate::work::turn::TurnState;
 use gpui_kit::TestAppContext;
 
@@ -65,17 +64,29 @@ fn turn_records_update_the_work_surface_without_rebuilding_the_workspace(cx: &mu
     super::agent_tests::wait_ended(&view, cx);
     let records = with_session(&view, cx, |s| s.export_jsonl().lines().count());
     let (ws, sf) = (workspace_notes.get(), surface_notes.get());
-    assert!(sf >= 3, "the surface was notified {sf} times");
+    eprintln!("records={records} surface_notifications={sf} workspace_notifications={ws}");
+    // Records arrive in batches: the surface is notified once per batch, not per record, and
+    // the workspace only when a session's status may have changed (start and end).
     assert!(
-        ws <= 6,
+        sf >= 1 && sf < records,
+        "surface {sf} for {records} records"
+    );
+    assert!(
+        ws <= 4,
         "the workspace was notified {ws} times for {records} records"
     );
-    assert!(ws < sf, "workspace {ws} vs surface {sf}");
     let snaps = snapshots.borrow();
     for pair in snaps.windows(2) {
+        // Line 0 is the export's header, derived from the session's current title.
+        let (a, b): (Vec<_>, Vec<_>) = (
+            pair[0].lines().skip(1).collect(),
+            pair[1].lines().skip(1).collect(),
+        );
+        let diff = a.iter().zip(&b).position(|(x, y)| x != y);
         assert!(
-            pair[1].starts_with(&pair[0]),
-            "a record was rewritten mid-turn"
+            b.len() >= a.len() && diff.is_none(),
+            "a record was rewritten mid-turn: {:?}",
+            diff.map(|i| (a[i], b[i]))
         );
     }
     assert!(matches!(
@@ -86,6 +97,5 @@ fn turn_records_update_the_work_surface_without_rebuilding_the_workspace(cx: &mu
             .map(|t| t.state())),
         Some(TurnState::Ended(_))
     ));
-    eprintln!("records={records} surface_notifications={sf} workspace_notifications={ws}");
     repo.remove();
 }

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::state::{events_of, restore};
 use super::{Graded, Scenario, ensure};
-use crate::harness::fixture_repo::{BUGGY, FixtureRepo};
+use crate::harness::fixture_repo::FixtureRepo;
 use crate::harness::journal::MemoryJournal;
 use crate::harness::provider::Cancel;
 use crate::harness::scripted::{Scripted, answer, tools};
@@ -92,7 +92,7 @@ fn continuity(base: &Path) -> Graded {
         "the read's tool_use/tool_result pair is missing",
     )?;
     ensure(
-        all.contains(&serde_json::to_string(BUGGY).unwrap_or_default()[1..20]),
+        all.contains("$1 - $2"),
         "the file content the model read is missing",
     )?;
     ensure(all.contains("It subtracts."), "turn 1's answer is missing")?;
