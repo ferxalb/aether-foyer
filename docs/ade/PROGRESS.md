@@ -39,8 +39,11 @@ checked by a person.
 - The review found and fixed: terminal ligatures joining characters; Esc not leaving Settings
   while the composer had focus; clicks on the log dropping keyboard focus; a blank band in
   overflowing logs; header clipping in narrow windows.
-- CI on the branch: Linux CI, Visual capture and macOS universal CI. Results are recorded in the
-  pull request.
+- CI on the branch, all passing: Linux CI (tests and release build), Visual capture (the
+  screenshots artifact), Installer integrity, and macOS universal CI. The macOS run covered
+  native tests and release builds on Apple silicon and Intel, plus universal packaging and
+  installer tooling checks. It ran on a commit that differs from the final one only in docs.
+  Its packaging job first waited for a runner until it was cancelled; the re-run passed.
 
 ## How to resume
 

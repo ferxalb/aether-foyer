@@ -6,7 +6,7 @@
       "id": 1,
       "criterion": "Foyer builds with the existing Rust and GPUI stack on the supported test environment",
       "status": "pass",
-      "evidence": "Debug and release builds on Linux. Linux CI and macOS universal CI were run on the branch; see PROGRESS.md for the run results."
+      "evidence": "Debug and release builds on Linux. Linux CI passed. macOS universal CI passed: native tests and release builds on arm64 and x86_64, universal packaging and installer tooling checks."
     },
     {
       "id": 2,
@@ -54,7 +54,7 @@
       "id": 9,
       "criterion": "Keyboard navigation, focus, resizing and themes remain coherent",
       "status": "partial",
-      "evidence": "Focus behavior is covered by tests (the_keyboard_stays_with_the_composer_after_clicks_and_settings) and checked with real X11 input. Light, dark and compact windows were captured on Linux. macOS keyboard and visual behavior have not been verified."
+      "evidence": "Focus behavior is covered by tests (the_keyboard_stays_with_the_composer_after_clicks_and_settings) and checked with real X11 input. Light, dark and compact windows were captured on Linux. On macOS the key-binding tests pass in CI, but the running app has not been checked by a person."
     },
     {
       "id": 10,
