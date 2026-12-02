@@ -35,6 +35,7 @@ impl Render for WorkSurface {
             return div().id("work-surface").into_any_element();
         };
         self.sync_draft(window, cx);
+        self.sync_session_menu(cx);
         let main = div()
             .flex_1()
             .min_w_0()

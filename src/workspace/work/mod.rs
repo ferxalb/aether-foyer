@@ -30,6 +30,9 @@ mod call_inspector;
 mod composer;
 mod drafts;
 mod header;
+mod header_menu;
+#[cfg(test)]
+mod header_tests;
 mod inspector;
 mod persist;
 mod provider;
@@ -161,6 +164,8 @@ pub(super) struct WorkSurface {
     storage: persist::Storage,
     /// Browsing earlier commands with Up/Down in the composer.
     recall: Option<recall::Recall>,
+    /// The header's overflow menu (Copy log, Delete or Close).
+    session_menu: header_menu::SessionMenu,
     /// The session whose Delete is waiting for confirmation.
     confirm_delete: Option<SessionId>,
     /// Unsent composer text of the projects not on screen.
@@ -219,6 +224,7 @@ impl WorkSurface {
             storage: persist::Storage::default(),
             recall: None,
             confirm_delete: None,
+            session_menu: header_menu::SessionMenu::new(cx),
             drafts: drafts::Drafts::default(),
             model_select,
             key_input: cx.new(|cx| InputState::new(window, cx).masked(true)),

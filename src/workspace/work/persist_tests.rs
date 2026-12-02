@@ -4,7 +4,9 @@
 
 use super::super::test_support::*;
 use super::super::*;
-use super::tests::{MODE_KEY, click, state, submit, wait_state, with_session, work};
+use super::tests::{
+    MODE_KEY, click, click_session_menu, state, submit, wait_state, with_session, work,
+};
 use crate::work::Interruption;
 use crate::work::session::{SessionId, StepState};
 use crate::work::{SessionStatus, WorkSession};
@@ -280,7 +282,7 @@ fn deleting_a_session_asks_once_and_removes_it_from_disk(cx: &mut TestAppContext
     wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
     work(&view, cx).read_with(cx, |w, _| w.flush_history());
     assert_eq!(session_files(&home), 1);
-    click(cx, "work-remove-session");
+    click_session_menu(&view, cx, 2);
     assert_eq!(listed(&view, cx).len(), 1, "the first click only asks");
     click(cx, "work-delete-confirm");
     assert!(listed(&view, cx).is_empty());
