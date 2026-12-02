@@ -9,7 +9,21 @@ Latest stable release: **v0.0.1**. Release candidate: **v0.0.2-rc.1**. The limit
 
 ## Work sessions
 
-- Work sessions are kept in memory only and are lost when Foyer quits.
+- Saved work history is not redacted: commands and their output are stored as printed. Use a
+  temporary session for sensitive work. Deleting removes files but cannot remove copies in
+  backups or file-system snapshots.
+- All saved sessions are read into memory at start. A very large history costs memory and
+  start-up reading time (in the background). The composer's unsent text is not saved.
+- On restore, a step whose kept output is longer than the display's 10,000 lines does not show
+  the "not kept" marker inside the output; the step and the inspector still state the omitted
+  size.
+- After a cancel, Foyer stops a process group only while it is watching the command. Background
+  processes that a command started and that outlive its normal exit are not stopped.
+- In narrow windows, the session title is shortened first and can shrink to a few characters
+  beside the header actions.
+- On Linux under a virtual display, Ctrl+Q quit without showing the confirmation for running
+  sessions during visual checks. This was seen with terminal sessions too, so it is not caused by
+  work sessions. Running work commands were still recorded as interrupted.
 - Commands in the work surface run without a terminal: stdin is closed, and programs that need a
   TTY behave as they would in a pipe. Aliases and functions defined only in interactive shell
   startup files are not available. Use a terminal session for these.
