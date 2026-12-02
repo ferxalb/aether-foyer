@@ -83,32 +83,36 @@ impl TerminalView {
                     .child("This session wants to copy text to your clipboard."),
             )
             .child(
-                div().id("clipboard-allow-target").child(
-                    Button::new("session-clipboard-allow")
-                        .label("Allow for session")
-                        .variant(ButtonVariant::Outline)
-                        .size(ButtonSize::Sm)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.notices.policy = ClipboardPolicy::Allow;
-                            if let Some(text) = this.notices.clipboard.take() {
-                                cx.write_to_clipboard(ClipboardItem::new_string(text));
-                            }
-                            cx.notify();
-                        })),
-                ),
+                div()
+                    .debug_selector(|| "clipboard-allow-target".into())
+                    .child(
+                        Button::new("session-clipboard-allow")
+                            .label("Allow for session")
+                            .variant(ButtonVariant::Outline)
+                            .size(ButtonSize::Sm)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.notices.policy = ClipboardPolicy::Allow;
+                                if let Some(text) = this.notices.clipboard.take() {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                }
+                                cx.notify();
+                            })),
+                    ),
             )
             .child(
-                div().id("clipboard-ignore-target").child(
-                    Button::new("session-clipboard-ignore")
-                        .label("Ignore for session")
-                        .variant(ButtonVariant::Ghost)
-                        .size(ButtonSize::Sm)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.notices.policy = ClipboardPolicy::Ignore;
-                            this.notices.clipboard = None;
-                            cx.notify();
-                        })),
-                ),
+                div()
+                    .debug_selector(|| "clipboard-ignore-target".into())
+                    .child(
+                        Button::new("session-clipboard-ignore")
+                            .label("Ignore for session")
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Sm)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.notices.policy = ClipboardPolicy::Ignore;
+                                this.notices.clipboard = None;
+                                cx.notify();
+                            })),
+                    ),
             )
     }
 }

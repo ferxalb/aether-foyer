@@ -5,13 +5,15 @@ use std::collections::VecDeque;
 
 pub const MAX_CLIPBOARD_BYTES: usize = 1 << 20;
 const MAX_TITLE_BYTES: usize = 4096;
-const MAX_QUERIES: usize = 32;
+// Leave room for normal full-palette discovery (256 colors plus default colors/size).
+const MAX_QUERIES: usize = 1024;
 
 #[derive(Default)]
 struct Pending {
     wakeup: bool,
     bell: bool,
     title: Option<Option<String>>,
+    last_title: Option<Option<String>>,
     clipboard: Option<String>,
     queries: VecDeque<Msg>,
     exit: Option<Exit>,
@@ -30,8 +32,14 @@ impl Pending {
                     while !t.is_char_boundary(end) {
                         end -= 1;
                     }
-                    *t = t[..end].to_owned();
+                    if t.len() > end || t.capacity() > MAX_TITLE_BYTES {
+                        *t = t[..end].to_owned();
+                    }
                 }
+                if self.last_title.as_ref() == Some(&title) {
+                    return false;
+                }
+                self.last_title = Some(title.clone());
                 self.title = Some(title);
             }
             Msg::ClipboardStore(text) => {

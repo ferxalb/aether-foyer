@@ -120,3 +120,24 @@ fn a_hidden_session_keeps_parsing_output_during_metadata_floods() {
     assert!(exited && latest);
     assert!(count <= MAX_QUERIES + 3);
 }
+
+#[test]
+fn repeated_titles_do_not_wake_the_ui_and_palette_discovery_fits() {
+    let (tx, rx) = channel();
+    tx.send(Msg::Title(Some("agent".into()))).unwrap();
+    assert!(matches!(rx.try_recv(), Ok(Msg::Title(_))));
+    assert!(rx.try_recv().is_err()); // consume the stale notification too
+    for _ in 0..1000 {
+        tx.send(Msg::Title(Some("agent".into()))).unwrap();
+    }
+    assert!(rx.try_recv().is_err());
+    assert_eq!(tx.signal.len(), 0);
+    for i in 0..259 {
+        tx.send(Msg::ColorRequest(i, Arc::new(|_| String::new())))
+            .unwrap();
+    }
+    for i in 0..259 {
+        assert!(matches!(rx.try_recv(), Ok(Msg::ColorRequest(index, _)) if index == i));
+    }
+    assert!(rx.try_recv().is_err());
+}

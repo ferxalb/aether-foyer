@@ -57,7 +57,7 @@ fn remote_clipboard_requires_a_real_click_and_permission_is_session_local(cx: &m
 }
 
 #[gpui_kit::test]
-fn ignoring_remote_clipboard_keeps_manual_copy_and_agent_running(cx: &mut TestAppContext) {
+fn ignoring_remote_clipboard_does_not_interrupt_the_agent(cx: &mut TestAppContext) {
     let (view, cx) = session(cx);
     request(&view, cx, "aGVsbG8=");
     let bounds = cx.debug_bounds("clipboard-ignore-target").unwrap();
