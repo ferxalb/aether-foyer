@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Published stable release (empty selects latest)"
+        description: "Published stable or RC release (empty selects latest stable)"
         type: string
         required: false
 

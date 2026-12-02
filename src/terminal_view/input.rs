@@ -98,7 +98,7 @@ impl TerminalView {
             cx.stop_propagation();
             return;
         }
-        if let Some(bytes) = key_bytes(ks, self.mode()) {
+        if let Some(bytes) = keys::key_bytes_with_caps(ks, self.mode(), window.capslock().on) {
             self.send(&bytes, cx);
             cx.stop_propagation();
         }

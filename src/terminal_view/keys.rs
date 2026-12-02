@@ -5,6 +5,22 @@ use super::*;
 /// Bytes a keystroke sends to the PTY, or `None` when it is not terminal input.
 /// ⌘-chords are app shortcuts and never reach the process.
 pub fn key_bytes(ks: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
+    encode_key(ks, mode, false)
+}
+
+pub(super) fn key_bytes_with_caps(
+    ks: &Keystroke,
+    mode: TermMode,
+    caps_lock: bool,
+) -> Option<Vec<u8>> {
+    if caps_lock {
+        encode_key(ks, mode, true)
+    } else {
+        key_bytes(ks, mode)
+    }
+}
+
+fn encode_key(ks: &Keystroke, mode: TermMode, caps_lock: bool) -> Option<Vec<u8>> {
     let m = ks.modifiers;
     if m.platform {
         return None;
@@ -103,10 +119,25 @@ pub fn key_bytes(ks: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
         };
         return esc(base.to_string().into_bytes());
     }
-    ks.key_char
-        .as_ref()
-        .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
-        .map(|s| s.clone().into_bytes())
+    // Some native/forwarded Shift events omit key_char or carry an unshifted ASCII
+    // letter. Keep layout-resolved Unicode/symbols, and fall back to the logical key.
+    let text = ks
+        .key_char
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(key);
+    if text.is_empty() || text.chars().any(char::is_control) {
+        return None;
+    }
+    if (m.shift || caps_lock) && text.len() == 1 && text.as_bytes()[0].is_ascii_alphabetic() {
+        Some(if m.shift ^ caps_lock {
+            text.to_ascii_uppercase().into_bytes()
+        } else {
+            text.to_ascii_lowercase().into_bytes()
+        })
+    } else {
+        Some(text.as_bytes().to_vec())
+    }
 }
 
 /// Wraps pasted text the way the running program asked for.

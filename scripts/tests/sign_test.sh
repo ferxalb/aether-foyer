@@ -24,4 +24,8 @@ fresh
 fresh; printf '\n' >> "$temp/d/SHA256SUMS"
 check 'refuses a manifest with an extra blank line' fails sign "$temp/key" "$temp/d"
 check 'refuses a tag that differs from the bundle' fails env FOYER_ROOT="$temp/root" sh "$repo/scripts/release/sign.sh" v0.5.1 --key "$temp/key" --directory "$temp/d"
+mkdir "$temp/rc"
+make_release "$temp/rc" v0.5.1-rc.1
+check 'RC signs with the same pinned key' env FOYER_ROOT="$temp/root" sh "$repo/scripts/release/sign.sh" v0.5.1-rc.1 --key "$temp/key" --directory "$temp/rc/dist"
+check 'RC signature created' test -s "$temp/rc/dist/SHA256SUMS.sig"
 finish

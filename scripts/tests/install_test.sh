@@ -6,8 +6,18 @@ base=$(mktemp -d); trap 'rm -rf "$base"' EXIT
 ssh-keygen -q -t ed25519 -N '' -f "$base/key"
 public=$(cut -d' ' -f1,2 "$base/key.pub")
 mkdir "$base/assets"
-for v in 0.5.0 0.5.1; do
+for v in 0.5.0 0.5.1-rc.1 0.5.1-rc.2 0.5.1-rc.10 0.5.1; do
     mkdir "$base/$v"; make_release "$base/$v" "v$v"
+    if [ "$v" = 0.5.0 ]; then
+        # Old installations have only CFBundleShortVersionString (no RC identity key).
+        legacy="$base/legacy"; mkdir "$legacy"
+        tar -xzf "$base/$v/dist/foyer-v$v-macos-universal.tar.gz" -C "$legacy"
+        app="$legacy/foyer-v$v-macos-universal/Foyer.app"
+        /usr/libexec/PlistBuddy -c 'Delete :FoyerReleaseVersion' "$app/Contents/Info.plist"
+        codesign --force --sign - "$app"
+        (cd "$legacy" && tar -czf "$base/$v/dist/foyer-v$v-macos-universal.tar.gz" "foyer-v$v-macos-universal")
+        (cd "$base/$v/dist" && shasum -a 256 "foyer-v$v-macos-universal.tar.gz" > SHA256SUMS)
+    fi
     ssh-keygen -q -Y sign -f "$base/key" -n foyer-artifact "$base/$v/dist/SHA256SUMS"
     cp -R "$base/$v/dist" "$base/assets/v$v"
 done
@@ -95,6 +105,25 @@ check 'lock released after failure' test ! -e "$root/lock"
 rm "$work/bin/mv"
 check 'update works afterwards' ok update
 
+new_case; ok install v0.5.0
+check 'RC requires an explicit version' ok update v0.5.1-rc.1
+check 'RC activated' points_to v0.5.1-rc.1
+check 'RC rollback restores stable' ok rollback
+check 'RC rollback target' points_to v0.5.0
+check 'RC can be reactivated' ok update v0.5.1-rc.1
+check 'next RC accepted' ok update v0.5.1-rc.2
+check 'RC ordering is numeric' ok update v0.5.1-rc.10
+check 'older RC refused' no update v0.5.1-rc.2
+check 'stable older than RC base refused' no update v0.5.0
+check 'stable upgrade from RC' ok update
+check 'stable supersedes RC' points_to v0.5.1
+check 'same-base RC is a downgrade from stable' no update v0.5.1-rc.10
+
+new_case; ok install v0.5.0
+rm "$work/assets/v0.5.1-rc.1/SHA256SUMS.sig"
+check 'unsigned RC refused' no update v0.5.1-rc.1
+check 'unsigned RC keeps stable active' points_to v0.5.0
+
 new_case
-for tag in ../v0.5.0 v0.5.0-rc1 v00.5.0 main; do check "rejects $tag" no install "$tag"; done
+for tag in ../v0.5.0 v0.5.0-rc1 v0.5.1-rc.0 v0.5.1-rc.01 v0.5.1-beta.1 v00.5.0 main; do check "rejects $tag" no install "$tag"; done
 finish

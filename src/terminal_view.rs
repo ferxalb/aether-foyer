@@ -231,3 +231,7 @@ impl TerminalView {
 #[cfg(test)]
 #[path = "terminal_view/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "terminal_view/keyboard_tests.rs"]
+mod keyboard_tests;

@@ -30,6 +30,37 @@ The initial shell script is trusted through GitHub HTTPS and repository control.
 
 The bundle is ad-hoc signed for structural integrity. **SSH artifact signing is not Apple Developer ID signing or notarization**, so it does not establish Gatekeeper trust. Do not strip quarantine or disable Gatekeeper in the installer. Developer ID and notarization remain separate release work.
 
+## Release candidates
+
+The first preview for v0.0.2 is **v0.0.2-rc.1**. RCs are signed with the same
+release key and verified like stable releases. They are marked as prereleases;
+the usual installer command continues to select the latest stable version.
+
+To update an existing managed installation to this RC:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/install.sh | sh -s -- update v0.0.2-rc.1
+```
+
+For a first installation, replace `update` with `install`. The installer must be
+the current script: the original v0.0.1 script accepts stable versions only.
+No compilation is required on your computer.
+
+You can run the update inside Foyer. It downloads and verifies the RC, retains
+the existing installation for rollback and changes the app selected for the next
+launch. It does not replace the running process or transfer its live sessions.
+Finish or safely pause your agents, save anything needed from the current
+conversation, then quit and reopen Foyer from your home Applications folder.
+Quitting still stops the running child processes; restoring saved tabs starts
+fresh processes rather than reconnecting them.
+
+Status and rollback use the same installer commands documented above. Rollback
+switches back to the retained build; restart when ready. Explicit RC updates
+compare their numeric candidate number, and the stable release of the same base
+version supersedes all of its RCs. While an RC newer than the latest stable is
+installed, the default update command refuses to downgrade it; use rollback to
+return to the previous stable version.
+
 ## Why universal
 
 Apple documents universal Mach-O files containing ARM64 and x86_64 slices, with native architecture selection. Foyer has one app executable and shared embedded fonts/icon resources; the packager rejects non-system dynamic library dependencies. One universal download avoids a user architecture choice and a second update channel. The cost is downloading and storing both executable slices; exact archive size must be measured from successful builds, not estimated as a benchmark.
@@ -43,12 +74,20 @@ Linux and Windows are outside this binary release pipeline. Their full applicati
 
 ## Release operation
 
-Publishing is one step for the maintainer:
+The current candidate is **v0.0.2-rc.1**. A release tag must match the package
+version and lockfile and point to a validated commit on `main`. Update those
+versions and the dated changelog before tagging each candidate or stable release.
+Review [known issues](../KNOWN_ISSUES.md) and smoke-test actual agent sessions;
+CI success alone does not verify desktop interaction or long-running behavior.
+
+Once that preparation is complete, pushing the matching tag publishes the release automatically:
 
 ```sh
-git tag v0.0.1
-git push origin v0.0.1
+git tag v0.0.2-rc.1
+git push origin v0.0.2-rc.1
 ```
+
+RC tags use the form `vX.Y.Z-rc.N`, with a positive candidate number. The workflow publishes them as prereleases without marking them latest. Stable tags retain the stable publication behavior.
 
 The tag must match the `Cargo.toml` version and point at a commit on `main`. The `Release` workflow then verifies this, builds and tests natively on ARM64 and Intel, packages the universal app, signs the checksum manifest, creates the release with the archive, `SHA256SUMS` and `SHA256SUMS.sig` in one operation and installs the published release on both architectures. Nobody needs to be present, and a release is never visible without its signature. If a step before publication fails, nothing is published. If only the final install test fails, the release exists and the run is marked failed; fix forward with a new version and never move a tag.
 

@@ -5,7 +5,7 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 [ "$#" -eq 1 ] || fail 'Usage: package.sh TAG'
 tag=$1
-valid_tag "$tag" || fail 'Expected a stable version such as v0.0.1.'
+valid_tag "$tag" || fail 'Expected a version such as v0.0.2 or v0.0.2-rc.1.'
 root=${FOYER_ROOT:-$(repo_root "$0")}
 arm64=${FOYER_ARM64:-$root/target/aarch64-apple-darwin/release/aether-foyer}
 x86=${FOYER_X86_64:-$root/target/x86_64-apple-darwin/release/aether-foyer}
@@ -25,6 +25,8 @@ chmod 755 "$contents/MacOS/aether-foyer"
 check_binary "$contents/MacOS/aether-foyer" arm64 x86_64
 [ "$("$contents/MacOS/aether-foyer" --version)" = "aether-foyer ${tag#v}" ] || fail 'Release binary reports the wrong version.'
 cp "$root/assets/brand/Foyer.icns" "$contents/Resources/Foyer.icns"
+bundle_version=${tag#v}
+bundle_version=${bundle_version%%-*}
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -36,8 +38,9 @@ cat > "$contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>aether-foyer</string>
     <key>CFBundleIconFile</key><string>Foyer.icns</string>
-    <key>CFBundleShortVersionString</key><string>${tag#v}</string>
-    <key>CFBundleVersion</key><string>${tag#v}</string>
+    <key>CFBundleShortVersionString</key><string>$bundle_version</string>
+    <key>FoyerReleaseVersion</key><string>${tag#v}</string>
+    <key>CFBundleVersion</key><string>$bundle_version</string>
     <key>LSMinimumSystemVersion</key><string>12.0</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict>

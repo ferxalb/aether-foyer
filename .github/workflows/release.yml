@@ -83,7 +83,11 @@ jobs:
           exit $status
       - name: Publish release with archive, manifest and signature
         run: |
-          gh release create "$RELEASE_TAG" dist/* --verify-tag --latest \
+          case "$RELEASE_TAG" in
+            *-rc.*) set -- --prerelease --latest=false ;;
+            *) set -- --latest ;;
+          esac
+          gh release create "$RELEASE_TAG" dist/* --verify-tag "$@" \
             --title "Foyer $RELEASE_TAG" --generate-notes
 
   install:

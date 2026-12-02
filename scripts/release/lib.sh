@@ -8,7 +8,8 @@ fail() { printf 'Foyer release: %s\n' "$*" >&2; exit 1; }
 repo_root() { (cd "$(dirname "$1")/../.." && pwd); }
 
 valid_tag() {
-    printf '%s\n' "$1" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    case "$1" in ''|*[!v0-9.rc-]*) return 1 ;; esac
+    printf '%s\n' "$1" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$'
 }
 
 # The release public key pinned in the end-user installer.

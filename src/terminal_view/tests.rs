@@ -88,6 +88,43 @@ fn typed_text_uses_the_layouts_character_not_the_key() {
 }
 
 #[test]
+fn native_shift_events_work_without_a_synthetic_uppercase_character() {
+    for key_char in [
+        None,
+        Some(String::new()),
+        Some("a".into()),
+        Some("A".into()),
+    ] {
+        let k = Keystroke {
+            modifiers: Modifiers {
+                shift: true,
+                ..Modifiers::default()
+            },
+            key: "a".into(),
+            key_char,
+        };
+        assert_eq!(key_bytes(&k, TermMode::NONE), Some(b"A".to_vec()));
+    }
+    let k = Keystroke {
+        modifiers: Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+        key: "1".into(),
+        key_char: Some("!".into()),
+    };
+    assert_eq!(key_bytes(&k, TermMode::NONE), Some(b"!".to_vec()));
+    let unicode = Keystroke {
+        key_char: Some("É".into()),
+        ..k
+    };
+    assert_eq!(
+        key_bytes(&unicode, TermMode::NONE),
+        Some("É".as_bytes().to_vec())
+    );
+}
+
+#[test]
 fn paste_is_bracketed_only_when_requested_and_cannot_break_out() {
     assert_eq!(paste_bytes("a\nb\r\nc", TermMode::NONE), b"a\rb\rc");
     let p = paste_bytes("x\x1b[201~rm -rf /", TermMode::BRACKETED_PASTE);

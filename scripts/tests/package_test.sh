@@ -19,4 +19,13 @@ check 'manifest matches' test "$(cat "$temp/dist/SHA256SUMS")" = "$(printf '%s  
 check 'refuses to overwrite' fails env FOYER_ROOT="$temp" FOYER_ARM64="$temp/arm64" FOYER_X86_64="$temp/x86_64" sh "$repo/scripts/release/package.sh" v0.5.0
 check 'rejects swapped slices' fails env FOYER_ROOT="$temp" FOYER_ARM64="$temp/x86_64" FOYER_X86_64="$temp/arm64" sh "$repo/scripts/release/package.sh" v0.5.1
 check 'rejects invalid tag' fails env FOYER_ROOT="$temp" sh "$repo/scripts/release/package.sh" v0.5
+mkdir "$temp/rc"
+make_release "$temp/rc" v0.5.1-rc.1
+mkdir "$temp/rc-unpacked"
+tar -xzf "$temp/rc/dist/foyer-v0.5.1-rc.1-macos-universal.tar.gz" -C "$temp/rc-unpacked"
+rc_app="$temp/rc-unpacked/foyer-v0.5.1-rc.1-macos-universal/Foyer.app"
+check 'RC uses numeric bundle version' test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$rc_app/Contents/Info.plist")" = 0.5.1
+check 'RC retains full release identity' test "$(/usr/libexec/PlistBuddy -c 'Print :FoyerReleaseVersion' "$rc_app/Contents/Info.plist")" = 0.5.1-rc.1
+check 'RC executable reports full version' test "$("$rc_app/Contents/MacOS/aether-foyer" --version)" = 'aether-foyer 0.5.1-rc.1'
+check 'RC bundle verifies' codesign --verify --deep --strict "$rc_app"
 finish

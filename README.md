@@ -6,7 +6,9 @@
 
 Foyer is the front door: you keep a list of your projects in a sidebar, jump between them in a keystroke, and each one opens into its own clean workspace. It is a real desktop application, not a web page in disguise. It shows its first frame in roughly a third of a second, sits at about 0% CPU when idle and uses about 32 MB of memory. Measured numbers are in *Performance* below.
 
-**Current version: v0.0.1.** This version includes project management, integrated terminal tabs, split panes, scrollback search and optional Claude Code/Codex integrations. Distributed as a universal macOS app; see the [changelog](CHANGELOG.md).
+**Latest stable version: v0.0.1.** This version includes project management, integrated terminal tabs, split panes, scrollback search and optional Claude Code/Codex integrations. Distributed as a universal macOS app; see the [changelog](CHANGELOG.md).
+
+**Release candidate: v0.0.2-rc.1.** This preview focuses on long-running agent sessions: bounded runtime buffers, non-modal input feedback, permission for remote clipboard writes and a fix for uppercase input with Shift. Install it by explicit version using the [RC instructions](docs/installation.md#release-candidates); the default installer stays on stable releases. See the [changelog](CHANGELOG.md) and [known issues](KNOWN_ISSUES.md).
 
 Foyer starts your installed `claude` and `codex` through your login shell, preserving their existing sign-in, permissions and usage limits.
 
@@ -98,7 +100,7 @@ What these do and do not say:
 
 Foyer stores your project list, preferences and window position in a local text configuration file, replaced atomically on save. Optional usage integrations also save a local cache; Claude Code tracking and usage can create session logs, status snapshots and integration settings beside the config. Prompts and tool inputs are not recorded in the activity logs.
 
-A session must be allowed before it can write to your clipboard; that choice lasts only for that session. Clipboard requests never pause the running agent. Oversized or queued input that cannot be accepted is reported in the session.
+In v0.0.2-rc.1, a session must be allowed before it can write to your clipboard; that choice lasts only for that session. Clipboard requests never pause the running agent. Oversized or queued input that cannot be accepted is reported in the session.
 
 Foyer has no separate account or database. Agent sessions use the installed providers' clients and may access their services. The binary installer accesses GitHub to discover and download releases and verifies them with the embedded public signing key.
 
@@ -120,15 +122,13 @@ curl -fsSL https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/i
 
 The same command installs a first time and updates later, always to the latest published release. Use `-s -- status` or `-s -- rollback` for inspection or recovery. The [installation and release guide](docs/installation.md) explains the release requirements, verification and installation paths.
 
-For source development with the [Rust toolchain](https://rustup.rs):
+For source development, clone this repository and run it with the [Rust toolchain](https://rustup.rs):
 
 ```sh
-git clone https://github.com/ferxalb/aether-foyer.git
-cd aether-foyer
 cargo run --release
 ```
 
-Builds and compilation tests for distribution run in GitHub Actions. Linux and Windows remain unverified and are outside the current binary release pipeline.
+Builds and compilation tests for distribution run in GitHub Actions. Linux builds and unit tests run in CI; its full desktop behavior remains unverified. Windows remains unverified. Both are outside the current binary release pipeline.
 
 ## What's not here yet
 
@@ -149,5 +149,5 @@ src/ui/            gpuicn components (generated source you can edit)
 assets/            Geist fonts and the theme (theme.css)
 ```
 
-- Run tests with `cargo test`. Fifteen generated component tests fail in `--release` mode; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
-- Manage components with the `gpuicn` CLI (`gpuicn status`, `gpuicn add <component>`, `gpuicn theme set`).
+- Run tests with `cargo test`. GUI tests rely on debug instrumentation; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for release-profile limitations.
+- Manage generated components with the gpuicn CLI.

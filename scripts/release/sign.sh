@@ -32,7 +32,7 @@ trap 'rm -rf "$temp"' EXIT
 tar -xzf "$archive" -C "$temp"
 app="$temp/$name/Foyer.app"
 check_binary "$app/Contents/MacOS/aether-foyer" arm64 x86_64
-[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${tag#v}" ] || fail 'Bundle/tag version mismatch.'
+[ "$(/usr/libexec/PlistBuddy -c 'Print :FoyerReleaseVersion' "$app/Contents/Info.plist")" = "${tag#v}" ] || fail 'Bundle/tag version mismatch.'
 codesign --verify --deep --strict "$app"
 ssh-keygen -Y sign -f "$keyfile" -n foyer-artifact "$manifest" >/dev/null
 verify_manifest_signature "$dir" "$key" || fail 'The new signature does not verify.'

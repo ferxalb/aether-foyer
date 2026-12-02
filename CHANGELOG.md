@@ -4,15 +4,42 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
+No pending changes.
+
+## [0.0.2-rc.1] - 2026-12-01
+
+First release candidate for v0.0.2, focused on long-running agent sessions.
+Opt in with an explicit version; the default installer continues to select stable releases.
+
 ### Added
 
+- Signed release-candidate distribution, explicit RC installation and rollback, with numeric RC ordering and upgrades to the corresponding stable release. RCs are marked as prereleases and are not selected by the default stable update command.
+
 - Linux continuous integration that builds the app and runs the test suite on every pull request.
+- Session-local permission for remote clipboard writes, with non-modal Allow and Ignore actions. The choice lasts for that session, and keyboard focus returns to it after either action.
+- Visible feedback when input cannot be queued or a paste exceeds the input limit.
 
 ### Fixed
+
+- Shift-letter events in agent sessions now produce uppercase ASCII even when the platform omits the resolved text or sends an unshifted letter. Layout-provided Unicode and shifted symbols are preserved, with tests that dispatch the raw key event through a live session.
+
+- A busy or hidden agent session can no longer accumulate an unlimited UI event queue. Pending titles and clipboard requests are replaced by their latest values, repeated titles and bells are coalesced, query backlog is bounded, and process-exit notifications have a reserved slot.
+- Event delivery never waits for UI queue capacity while the VT state is locked. The UI yields between event batches during bursts.
+- The input queue now enforces its 8 MiB byte limit even when empty, including bytes in flight. Excess input is rejected as a whole, and small writes share queue storage.
+- The pinned VT parser now limits an OSC buffer to 2 MiB, discards oversized commands completely and resumes parsing after their terminator. Remote clipboard text is limited separately to 1 MiB.
+- Application source now forbids unsafe Rust; dependencies remain outside that restriction.
+- A session-restart test now waits separately for process exit and final PTY output, which arrive on independent threads.
 
 - Keyboard shortcut hints, tooltips and the Shortcuts settings now show Ctrl-based keys on Linux instead of macOS ⌘ symbols.
 - The fallback shell now prefers bash on Linux, and uses the system command interpreter on Windows without passing it a POSIX-only login flag.
 - The UI test suite now passes on Linux: tests use each platform's real key bindings instead of macOS-only chords.
+
+### Validation
+
+- The runtime foundation in commit [`8c7dde7`](https://github.com/ferxalb/aether-foyer/commit/8c7dde715cd0c39158176935b325d4c8738393d9) passed 175 application tests and 55 VT parser tests on Linux, macOS ARM64 and macOS Intel, plus release builds and universal macOS packaging and installer-tooling checks.
+- One Linux CI attempt timed out waiting for output in the independent-sessions test. The same commit passed on retry; the cause remains unidentified and is tracked in [Known issues](KNOWN_ISSUES.md).
+- No new startup, memory-footprint or input-to-screen benchmark accompanies these changes. Existing performance figures remain historical measurements.
+- These changes add no session expiry or automatic process restart. Quitting Foyer still stops running processes.
 
 ## [0.0.1] - 2026-11-29
 

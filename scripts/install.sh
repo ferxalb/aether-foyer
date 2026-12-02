@@ -26,7 +26,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 printf 'foyer-release namespaces="foyer-artifact" %s\n' "$key" > "$work/signers"
 valid_tag() {
-    printf '%s\n' "$1" | /usr/bin/grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    case "$1" in ''|*[!v0-9.rc-]*) return 1 ;; esac
+    printf '%s\n' "$1" | /usr/bin/grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$'
 }
 verify() {
     dir=$1
@@ -48,7 +49,7 @@ check_app() {
     # file is shipped with macOS; lipo requires developer tools, so never use it here.
     file "$app/Contents/MacOS/aether-foyer" | /usr/bin/grep -q 'arm64' || fail 'Missing ARM64 slice.'
     file "$app/Contents/MacOS/aether-foyer" | /usr/bin/grep -q 'x86_64' || fail 'Missing Intel slice.'
-    reported=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+    reported=$(/usr/libexec/PlistBuddy -c 'Print :FoyerReleaseVersion' "$app/Contents/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
     [ "v$reported" = "$tag" ] || fail 'App version mismatch.'
 }
 verify_installed() {
@@ -99,13 +100,18 @@ tag=${2:-}
 if [ -z "$tag" ]; then
     latest=$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -o /dev/null -w '%{url_effective}' "$repo/releases/latest")
     case "$latest" in "$repo/releases/tag/"*) tag=${latest##*/} ;; *) fail 'No published stable release.' ;; esac
+    case "$tag" in *-*) fail 'Automatic updates select stable releases only; choose an RC version explicitly.' ;; esac
 fi
-valid_tag "$tag" || fail 'Expected a stable version such as v0.0.1.'
+valid_tag "$tag" || fail 'Expected a version such as v0.0.2 or v0.0.2-rc.1.'
 if [ -n "$current" ]; then
-    # Numeric tuple comparison; avoid lexicographic 0.10 < 0.9 mistakes.
+    # SemVer ordering for our stable/rc.N channels. Stable outranks an RC of the same base.
     awk -v new="${tag#v}" -v old="${current#v}" 'BEGIN {
-        split(new,n,"."); split(old,o,".");
+        nn=split(new,n,/[-.]/); on=split(old,o,/[-.]/);
         for(i=1;i<=3;i++) { if(n[i]+0>o[i]+0) exit 0; if(n[i]+0<o[i]+0) exit 1 }
+        if(nn==3 && on>3) exit 0;
+        if(nn>3 && on==3) exit 1;
+        if(nn>3 && n[5]+0<o[5]+0) exit 1;
+        exit 0;
     }' || fail 'Downgrades are refused; use rollback.'
     if [ "$tag" = "$current" ]; then printf 'Already installed: %s\n' "$tag"; exit 0; fi
 fi
