@@ -314,6 +314,13 @@ impl WorkSurface {
             .update(cx, |input, cx| input.set_placeholder(text, window, cx));
     }
 
+    /// Puts `text` in the composer and sends it, as Enter would (demo mode).
+    pub fn send_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.composer
+            .update(cx, |input, cx| input.set_value(text, window, cx));
+        self.submit(window, cx);
+    }
+
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(context) = self.context.clone() else {
             return;

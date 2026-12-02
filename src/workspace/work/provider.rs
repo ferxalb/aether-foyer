@@ -64,6 +64,11 @@ impl ProviderPrefs {
         Some(Arc::new(Anthropic::new(AnthropicConfig::new(key))))
     }
 
+    /// A scripted stand-in is answering: no model is involved.
+    pub fn is_fixture(&self) -> bool {
+        self.fixture.is_some()
+    }
+
     pub fn configured(&self) -> bool {
         self.fixture.is_some() || self.key.is_some()
     }
@@ -76,7 +81,7 @@ impl ProviderPrefs {
             .map(|e| format!(" · {e} effort"))
             .unwrap_or_default();
         match &self.fixture {
-            Some((_, name)) => format!("{name} · {}{effort}", self.model),
+            Some((_, name)) => (*name).to_string(),
             None => format!("Anthropic API · {}{effort}", self.model),
         }
     }
@@ -226,6 +231,9 @@ impl WorkSurface {
     /// network unless the provider itself does).
     pub fn use_fixture_provider(&mut self, provider: Arc<dyn Provider>, name: &'static str) {
         self.provider.fixture = Some((provider, name));
+        // Turns record this as their model, so nothing reads as real model activity.
+        self.provider.model = name.to_string();
         self.mode = crate::work::composer::Mode::Instruct;
+        self.update_placeholder_later = true;
     }
 }

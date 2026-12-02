@@ -26,7 +26,9 @@ impl WorkSurface {
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
-        let agent = self.mode == Mode::Instruct && self.provider.configured();
+        let agent = self.mode == Mode::Instruct
+            && self.provider.configured()
+            && !self.provider.is_fixture();
         let model = agent.then(|| {
             div()
                 .w(px(180.))

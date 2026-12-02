@@ -267,7 +267,7 @@ fn detail(step: &Step, theme: &UiTheme) -> Option<gpui_kit::Div> {
     let text: SharedString = match &step.state {
         StepState::NotStarted { error } => error.clone().into(),
         StepState::NotSent => {
-            "No model provider is configured, so this instruction was recorded but not sent or run."
+            "Recorded only: it was not sent to a model or run (no provider was set up, or the project has no folder)."
                 .into()
         }
         StepState::Succeeded if step.cancel_requested => {

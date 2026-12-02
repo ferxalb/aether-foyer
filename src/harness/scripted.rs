@@ -116,12 +116,8 @@ pub fn response(text: &str, calls: &[Call], stop: &str) -> Reply {
     }
     events.push(StreamEvent::Completed(Completion {
         stop: stop.into(),
-        usage: Usage {
-            input: Some(1000),
-            output: Some(100),
-            cache_read: Some(800),
-            cache_write: Some(0),
-        },
+        // A script reports no usage: no tokens were spent, so none are shown.
+        usage: Usage::default(),
         message: json!({"role": "assistant", "content": content}),
     }));
     Reply::Events(events)

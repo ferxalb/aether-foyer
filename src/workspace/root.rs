@@ -389,6 +389,8 @@ mod usage_tests;
 mod usage_view;
 #[path = "work/mod.rs"]
 mod work;
+#[path = "work_demo.rs"]
+mod work_demo;
 #[path = "work_history.rs"]
 mod work_history;
 #[path = "work_page.rs"]
