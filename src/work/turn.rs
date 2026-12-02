@@ -71,6 +71,8 @@ pub struct ToolCall {
     pub state: CallState,
     /// The command step a shell tool runs as.
     pub command: Option<StepId>,
+    /// What the user was shown when asked to allow it.
+    pub preview: Option<String>,
     /// What the model reads as the call's result.
     pub result: Option<String>,
     pub proposed_ms: u64,

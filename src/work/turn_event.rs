@@ -134,11 +134,13 @@ pub enum TurnEvent {
         call: CallId,
         reason: String,
     },
-    /// Waiting for the user. `binding` fingerprints exactly what an approval allows.
+    /// Waiting for the user. `binding` fingerprints exactly what an approval allows;
+    /// `preview` is what the user is shown (the command and folder, or the exact diff).
     ToolApprovalRequested {
         step: StepId,
         call: CallId,
         binding: String,
+        preview: String,
     },
     /// The user allowed this call once. Valid only with the requested `binding`.
     ToolApproved {

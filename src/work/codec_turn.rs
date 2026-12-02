@@ -62,9 +62,13 @@ pub(super) fn encode_turn(event: &TurnEvent) -> Value {
             "input": input,
         }),
         E::ToolRejected { call, reason, .. } => json!({ "call": call, "reason": reason }),
-        E::ToolApprovalRequested { call, binding, .. } | E::ToolApproved { call, binding, .. } => {
-            json!({ "call": call, "binding": binding })
-        }
+        E::ToolApprovalRequested {
+            call,
+            binding,
+            preview,
+            ..
+        } => json!({ "call": call, "binding": binding, "preview": preview }),
+        E::ToolApproved { call, binding, .. } => json!({ "call": call, "binding": binding }),
         E::ToolDeclined { call, .. } => json!({ "call": call }),
         E::ToolStarted {
             call,
@@ -229,6 +233,7 @@ fn decode_known(kind: &str, step: StepId, f: &Fields) -> Result<TurnEvent, Unsup
             step,
             call: f.u32("call")?,
             binding: f.str("binding")?,
+            preview: f.str("preview").unwrap_or_default(),
         },
         "tool.approved" => E::ToolApproved {
             step,

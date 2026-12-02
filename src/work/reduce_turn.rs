@@ -222,6 +222,7 @@ fn apply(turn: &mut Turn, at_ms: u64, event: &TurnEvent) {
                 input: input.clone(),
                 state: CallState::Proposed,
                 command: None,
+                preview: None,
                 result: None,
                 proposed_ms: at_ms,
                 ended_ms: None,
@@ -245,10 +246,13 @@ fn apply_call(turn: &mut Turn, at_ms: u64, event: &TurnEvent) {
             c.result = Some(reason.clone());
             c.ended_ms = Some(at_ms);
         }
-        E::ToolApprovalRequested { binding, .. } => {
+        E::ToolApprovalRequested {
+            binding, preview, ..
+        } => {
             c.state = CallState::AwaitingApproval {
                 binding: binding.clone(),
             };
+            c.preview = Some(preview.clone());
         }
         E::ToolApproved { binding, .. } => {
             c.state = CallState::Approved {

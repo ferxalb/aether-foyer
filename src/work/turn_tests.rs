@@ -121,6 +121,7 @@ pub(crate) fn full_turn() -> Vec<Event> {
             step: 1,
             call: 1,
             binding: "b1".into(),
+            preview: "$ cargo test".into(),
         }),
         turn(T::ToolApproved {
             step: 1,
@@ -254,6 +255,7 @@ fn approvals_bind_to_what_was_asked_and_cancel_blocks_starts() {
                 step: 1,
                 call: 1,
                 binding: "exact".into(),
+                preview: String::new(),
             }),
         ],
     );

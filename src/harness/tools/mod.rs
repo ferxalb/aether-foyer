@@ -65,6 +65,20 @@ pub enum Invocation {
 }
 
 impl Invocation {
+    /// The project paths this call names (each must resolve inside the project).
+    pub fn paths(&self) -> Vec<&str> {
+        match self {
+            Self::ListFiles { path, .. }
+            | Self::ReadFile { path, .. }
+            | Self::SearchText { path, .. }
+            | Self::EditFile { path, .. } => vec![path],
+            Self::GitDiff {
+                path: Some(path), ..
+            } => vec![path],
+            _ => Vec::new(),
+        }
+    }
+
     pub fn effect(&self) -> Effect {
         match self {
             Self::EditFile { .. } => Effect::Edit,

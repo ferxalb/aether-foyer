@@ -3,5 +3,17 @@
 //! evaluation runner drives it directly.
 
 pub mod anthropic;
+pub mod calls;
+pub mod context;
+pub mod execute;
+pub mod fixture_repo;
+pub mod journal;
+pub mod policy;
 pub mod provider;
+pub mod scripted;
+pub mod testkit;
 pub mod tools;
+pub mod turn_loop;
+
+#[cfg(test)]
+mod loop_tests;
