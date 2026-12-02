@@ -11,9 +11,11 @@ use serde_json::Value;
 
 use super::budget::Tail;
 use super::codec::{SessionHeader, encode, encode_header};
-use super::event::{Event, Interruption, StepId};
+use super::event::{CallId, Event, Interruption, StepId};
 pub use super::ids::{ProjectUid, SessionId};
 pub use super::step::{Step, StepKind, StepState};
+use super::turn::CallState;
+use super::turn_event::{Outcome, TurnEvent};
 
 const TITLE_CHARS: usize = 48;
 
@@ -188,13 +190,55 @@ impl WorkSession {
             .map(|s| s.id)
     }
 
-    /// Records an interruption for every step still running (see [`Interruption`]).
+    /// Records an interruption for every step still running (see [`Interruption`]): commands
+    /// first (an agent's command included), then open turns, whose running tool calls are
+    /// recorded as `tool.unknown` (they may have partly run) and whose undecided or approved
+    /// calls end as not run. Nothing is started, signalled or repeated.
     pub fn interrupt_running(&mut self, at_ms: u64, reason: Interruption) {
         let running: Vec<StepId> = self.running_steps().collect();
-        for step in running {
-            // Running steps are valid targets by construction.
-            let _ = self.apply(at_ms, Event::CommandInterrupted { step, reason });
+        for step in running.iter().copied() {
+            if self.step(step).is_some_and(|s| s.is_command()) {
+                // Running commands are valid targets by construction.
+                let _ = self.apply(at_ms, Event::CommandInterrupted { step, reason });
+            }
         }
+        for step in running {
+            self.interrupt_turn(at_ms, step, reason);
+        }
+    }
+
+    fn interrupt_turn(&mut self, at_ms: u64, step: StepId, reason: Interruption) {
+        let Some(turn) = self
+            .step(step)
+            .and_then(|s| s.turn())
+            .filter(|t| t.is_open())
+        else {
+            return;
+        };
+        let running: Vec<CallId> = turn
+            .calls
+            .iter()
+            .filter(|c| matches!(c.state, CallState::Running { .. }))
+            .map(|c| c.call)
+            .collect();
+        for call in running {
+            let event = TurnEvent::ToolUnknown {
+                step,
+                call,
+                reason: reason.name().into(),
+            };
+            let _ = self.apply(at_ms, Event::Turn(event));
+        }
+        let why = match reason {
+            Interruption::Quit => "Foyer quit while this turn was running.",
+            Interruption::Unobserved => "Foyer stopped unexpectedly while this turn was running.",
+        };
+        let ended = TurnEvent::Ended {
+            step,
+            outcome: Outcome::Interrupted,
+            reason: why.into(),
+        };
+        let _ = self.apply(at_ms, Event::Turn(ended));
     }
 
     /// The session as JSON Lines: the header, then one versioned event per line.

@@ -10,6 +10,7 @@ pub mod fixture_repo;
 pub mod journal;
 pub mod policy;
 pub mod provider;
+mod response;
 pub mod scripted;
 pub mod testkit;
 pub mod tools;
@@ -17,3 +18,5 @@ pub mod turn_loop;
 
 #[cfg(test)]
 mod loop_tests;
+#[cfg(test)]
+mod recovery_tests;
