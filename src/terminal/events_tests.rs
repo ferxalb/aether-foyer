@@ -112,10 +112,19 @@ fn a_hidden_session_keeps_parsing_output_during_metadata_floods() {
     let mut count = 0;
     let mut exited = false;
     let mut latest = false;
-    while let Ok(msg) = rx.try_recv() {
-        count += 1;
-        exited |= matches!(msg, Msg::Exited(_));
-        latest |= matches!(msg, Msg::Title(Some(t)) if t == "title-9999");
+    loop {
+        match rx.try_recv() {
+            Ok(msg) => {
+                count += 1;
+                exited |= matches!(msg, Msg::Exited(_));
+                latest |= matches!(msg, Msg::Title(Some(t)) if t == "title-9999");
+            }
+            Err(_) if exited => break,
+            Err(_) => {
+                assert!(start.elapsed() < std::time::Duration::from_secs(10));
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
     }
     assert!(exited && latest);
     assert!(count <= MAX_QUERIES + 3);

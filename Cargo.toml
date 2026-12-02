@@ -25,6 +25,8 @@ panic = "abort"
 # Metal shader fix for frames with more than ~512 sprites; see vendor/gpui-pre-apple/PATCHED.md
 [patch.crates-io]
 gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
+# Bound unterminated OSC payloads without replacing the VT engine.
+vte = { path = "vendor/vte" }
 
 # `cargo bench`: GPUI-free core benchmarks (PTY latency, VT throughput, grid walk, search).
 [[bench]]

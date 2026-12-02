@@ -30,6 +30,8 @@ jobs:
             libfontconfig1-dev libvulkan-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Test bounded VT parser
+        run: cargo test --locked --manifest-path vendor/vte/Cargo.toml --features ansi --lib
       - name: Test application
         run: cargo test --locked
       - name: Build release
