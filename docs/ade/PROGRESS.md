@@ -83,7 +83,18 @@ when this milestone started; its fixes are therefore in this branch, not in PR #
 
 ### CI
 
-Filled in from the runs on this branch.
+Commits on this branch: `9bf1925` (code), `9c7166c` (docs, capture script), `1267d7d`
+(progress log, capture script fix, CLAUDE.md).
+
+| Workflow | Commit | Result |
+| --- | --- | --- |
+| Linux CI (tests, VT parser, release build, version) | `1267d7d` | passed (run 46940228605); also passed on `9c7166c` |
+| Visual capture (milestone 001 scenario + restart scenario) | `1267d7d` | passed (run 46940228620); artifact `visual-review` holds `persistence/` with 11 screenshots and `restart.mp4`, checked by download |
+| Installer integrity (pull request) | `1267d7d` | passed on macos-15 and macos-15-intel (run 46940228814) |
+| Installer integrity (push) | `1267d7d` | the macos-15 job got no runner and was cancelled after 15 minutes in the queue; re-run requested. The Intel job passed |
+| macOS universal CI (native tests + release builds) | `9c7166c` | passed on arm64 and x86_64 (run 46938628019). Differs from `1267d7d` only in docs and the capture script |
+
+CI on macOS runs the test suite and builds; it is not a GUI check.
 
 ### Remaining blockers and next steps
 

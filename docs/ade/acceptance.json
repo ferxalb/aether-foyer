@@ -1,7 +1,12 @@
 {
   "milestone": "002-persistent-work",
   "previous": "acceptance-001.json",
-  "status_values": ["pass", "partial", "blocked", "not_verified"],
+  "status_values": [
+    "pass",
+    "partial",
+    "blocked",
+    "not_verified"
+  ],
   "criteria": [
     {
       "id": 1,
@@ -78,8 +83,8 @@
     {
       "id": 13,
       "criterion": "CI: Linux tests and release build, visual capture, installer integrity, macOS universal CI",
-      "status": "not_verified",
-      "evidence": "Pending CI runs on the branch; see PROGRESS.md."
+      "status": "pass",
+      "evidence": "Linux CI, Visual capture and Installer integrity (macos-15 and macos-15-intel) passed on 1267d7d. macOS universal CI (native tests and release builds, arm64 and x86_64) passed on 9c7166c, which differs only in docs and the capture script. One push-triggered installer job was cancelled while waiting for a runner; its pull-request twin passed. Details in PROGRESS.md."
     },
     {
       "id": 14,
