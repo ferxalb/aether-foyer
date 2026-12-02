@@ -90,9 +90,18 @@ pub enum Decision {
     Stop,
 }
 
+/// One approval request, as the user is shown it.
+pub struct Ask<'a> {
+    pub call: u32,
+    pub binding: &'a str,
+    pub tool: &'a str,
+    pub input: &'a serde_json::Value,
+    pub preview: &'a str,
+}
+
 pub trait Decider: Send {
-    /// Blocks until the user decides on call `call` (its request is already recorded).
-    fn decide(&mut self, call: u32, binding: &str, cancel: &Cancel) -> Decision;
+    /// Blocks until the user decides on `ask` (its request is already recorded).
+    fn decide(&mut self, ask: &Ask, cancel: &Cancel) -> Decision;
 }
 
 /// How the loop ended, for the caller (also recorded as `turn.ended`).

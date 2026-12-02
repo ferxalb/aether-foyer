@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::journal::MemoryJournal;
 use super::provider::{Cancel, Provider};
-use super::turn_loop::{Decider, Decision, Ended, Instructions, Limits, TurnSetup, run_turn};
+use super::turn_loop::{Ask, Decider, Decision, Ended, Instructions, Limits, TurnSetup, run_turn};
 use crate::work::ids::{ProjectUid, SessionId};
 use crate::work::session::{ProjectRef, WorkSession};
 use crate::work::turn::Turn;
@@ -56,8 +56,9 @@ fn resolve(answer: Answer, binding: &str) -> Decision {
 }
 
 impl Decider for ScriptedUser {
-    fn decide(&mut self, call: u32, binding: &str, _cancel: &Cancel) -> Decision {
-        self.asked.push((call, binding.into()));
+    fn decide(&mut self, ask: &Ask, _cancel: &Cancel) -> Decision {
+        let binding = ask.binding;
+        self.asked.push((ask.call, binding.into()));
         if let Some(cancel) = &self.stop_with {
             cancel.request();
             return Decision::Stop;
@@ -76,6 +77,7 @@ pub fn project(root: &std::path::Path) -> ProjectRef {
 }
 
 pub struct Run {
+    #[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
     pub ended: Result<Ended, String>,
     pub journal: MemoryJournal,
     pub user: ScriptedUser,
@@ -104,6 +106,35 @@ pub fn run(
     journal: Option<MemoryJournal>,
     cancel: &Cancel,
 ) -> Run {
+    let (ended, journal, user) = run_as(
+        provider,
+        ("fixture-model", None),
+        root,
+        text,
+        user,
+        limits,
+        journal,
+        cancel,
+    );
+    Run {
+        ended,
+        journal,
+        user,
+    }
+}
+
+/// [`run`] with any decider and a named model and effort (the live evaluation).
+#[allow(clippy::too_many_arguments)]
+pub fn run_as<D: Decider>(
+    provider: Arc<dyn Provider>,
+    (model, effort): (&str, Option<&str>),
+    root: PathBuf,
+    text: &str,
+    user: D,
+    limits: Limits,
+    journal: Option<MemoryJournal>,
+    cancel: &Cancel,
+) -> (Result<Ended, String>, MemoryJournal, D) {
     let mut journal = journal
         .unwrap_or_else(|| MemoryJournal::new(WorkSession::new(SessionId(1), project(&root), 0)));
     let earlier: Vec<Turn> = journal
@@ -127,8 +158,8 @@ pub fn run(
         step: journal.session.next_step_id(),
         text: text.into(),
         provider,
-        model: "fixture-model".into(),
-        effort: None,
+        model: model.into(),
+        effort: effort.map(str::to_string),
         root,
         shell: "/bin/sh".into(),
         earlier,
@@ -137,9 +168,5 @@ pub fn run(
     };
     let mut user = user;
     let ended = run_turn(setup, &mut journal, &mut user, cancel);
-    Run {
-        ended,
-        journal,
-        user,
-    }
+    (ended, journal, user)
 }

@@ -12,7 +12,7 @@ use super::journal::Recorder;
 use super::policy::{self, Scope, Verdict};
 use super::provider::{Cancel, ProposedCall};
 use super::tools::{self, Invocation, bounded, paths::Root};
-use super::turn_loop::{Decider, Decision};
+use super::turn_loop::{Ask, Decider, Decision};
 use crate::work::event::StepId;
 use crate::work::turn::{CallState, ToolCall, Turn};
 use crate::work::turn_event::{Authority, TurnEvent as T};
@@ -161,9 +161,16 @@ pub fn handle(
                 step,
                 call,
                 binding: binding.clone(),
-                preview,
+                preview: preview.clone(),
             })?;
-            match decider.decide(call, &binding, cancel) {
+            let ask = Ask {
+                call,
+                binding: &binding,
+                tool: &c.name,
+                input: &c.input,
+                preview: &preview,
+            };
+            match decider.decide(&ask, cancel) {
                 Decision::Allow(shown) if shown == binding => {
                     rec.turn_event(T::ToolApproved {
                         step,

@@ -36,6 +36,7 @@ impl Reply {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
     pub fn error(status: u16, kind: &str, message: &str) -> Self {
         let body = json!({"type": "error", "error": {"type": kind, "message": message}});
         Self {
@@ -45,6 +46,7 @@ impl Reply {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
     pub fn header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.into(), value.into()));
         self
@@ -52,6 +54,7 @@ impl Reply {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
 pub struct Received {
     pub headers: Vec<(String, String)>,
     pub body: Value,

@@ -40,6 +40,7 @@ impl Scripted {
         self.seen.lock().unwrap().clone()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
     pub fn remaining(&self) -> usize {
         self.replies.lock().unwrap().len()
     }
@@ -131,6 +132,7 @@ pub fn tools(text: &str, calls: &[Call]) -> Reply {
     response(text, calls, "tool_use")
 }
 
+#[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
 pub fn failure(kind: ErrorKind, message: &str, partial_text: &str) -> Reply {
     let mut events = Vec::new();
     if !partial_text.is_empty() {

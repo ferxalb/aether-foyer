@@ -5,6 +5,7 @@
 pub mod anthropic;
 pub mod calls;
 pub mod context;
+pub mod eval;
 pub mod execute;
 pub mod fixture_repo;
 pub mod journal;

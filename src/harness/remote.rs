@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use super::journal::Journal;
 use super::provider::Cancel;
-use super::turn_loop::{Decider, Decision, Ended};
+use super::turn_loop::{Ask, Decider, Decision, Ended};
 use crate::work::event::{Event, StepId};
 
 pub enum ToOwner {
@@ -62,7 +62,8 @@ pub struct ChannelDecider {
 }
 
 impl Decider for ChannelDecider {
-    fn decide(&mut self, call: u32, _binding: &str, cancel: &Cancel) -> Decision {
+    fn decide(&mut self, ask: &Ask, cancel: &Cancel) -> Decision {
+        let call = ask.call;
         loop {
             if cancel.requested() {
                 return Decision::Stop;

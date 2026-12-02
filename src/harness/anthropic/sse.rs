@@ -55,6 +55,7 @@ impl SseParser {
     }
 
     /// Whether bytes of an unfinished line or event are buffered (the stream ended mid-event).
+    #[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
     pub fn pending(&self) -> bool {
         !self.line.is_empty() || self.has_data
     }
