@@ -2,7 +2,8 @@
 //! provider in a disposable copy of the evaluation fixture project. No model, network or key
 //! is involved; the provider is labeled as a scripted fixture everywhere it is named, and turns
 //! record it as their model. `agent` shows a finished read-only turn, `agentapproval` stops at
-//! an edit waiting for approval.
+//! an edit waiting for approval; after Allow once it reports the result, and a follow-up
+//! question gets an answer built on the earlier turn (the visual capture's recorded flow).
 
 use std::sync::Arc;
 
@@ -37,7 +38,17 @@ fn replies(approval: bool) -> Vec<Reply> {
              `$(( $1 + $2 ))`. Ask me to fix it and I will propose the edit for your approval.",
         )
     };
-    vec![look, next]
+    let mut all = vec![look, next];
+    if approval {
+        all.push(answer(
+            "Applied: `add` now returns `$(( $1 + $2 ))`. Run `sh test.sh` to confirm.",
+        ));
+        all.push(answer(
+            "In the previous turn I changed one line of lib/math.sh, after you allowed it. \
+             Nothing else in the project was modified.",
+        ));
+    }
+    all
 }
 
 impl Workspace {
