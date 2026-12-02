@@ -15,7 +15,7 @@ use crate::harness::scripted::{Reply, Scripted, answer, tools};
 use crate::work::turn::{CallState, TurnState};
 use gpui_kit::{TestAppContext, VisualTestContext};
 
-fn setup<'a>(
+pub(super) fn setup<'a>(
     cx: &'a mut TestAppContext,
     name: &str,
     replies: Vec<Reply>,
@@ -33,6 +33,14 @@ fn setup<'a>(
     draw(cx);
     draw(cx);
     (view, cx, repo)
+}
+
+/// Waits until the session's first turn has ended.
+pub(super) fn wait_ended(view: &Entity<Workspace>, cx: &mut VisualTestContext) {
+    wait_for(cx, "the turn to end", |cx| {
+        matches!(turn_state(view, cx), Some(TurnState::Ended(_)))
+    });
+    draw(cx);
 }
 
 fn turn_state(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<TurnState> {

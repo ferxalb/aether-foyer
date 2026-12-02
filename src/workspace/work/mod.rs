@@ -384,6 +384,8 @@ mod agent_tests;
 #[cfg(test)]
 mod draft_tests;
 #[cfg(test)]
+mod incremental_tests;
+#[cfg(test)]
 mod persist_tests;
 #[cfg(test)]
 mod tests;
