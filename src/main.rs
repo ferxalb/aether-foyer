@@ -10,6 +10,7 @@ mod terminal_view;
 #[allow(unused_imports, dead_code)]
 mod ui;
 mod usage;
+mod work;
 mod workspace;
 
 use config::Config;
