@@ -65,6 +65,7 @@ impl Workspace {
             .iter()
             .filter(|t| t.view.read(cx).exited().is_none())
             .count()
+            + self.work.read(cx).running_count()
     }
 
     /// Quits at once, or asks first while any process is still running.

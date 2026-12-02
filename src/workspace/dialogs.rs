@@ -122,7 +122,7 @@ impl Workspace {
             Modal::Remove(id) => {
                 let name = self.project(*id).map(|p| p.name.clone()).unwrap_or_default();
                 let live = self.live_sessions(*id, cx);
-                let mut text = format!("“{name}” will be removed from the sidebar. Files on disk are not touched.");
+                let mut text = format!("“{name}” will be removed from the sidebar. Files on disk are not touched, and its saved work history stays on this computer: it returns if you add the same folder again.");
                 if live > 0 {
                     let what = if live == 1 { "session is" } else { "sessions are" };
                     text.push_str(&format!(" {live} running {what} still running and will be terminated."));

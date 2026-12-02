@@ -26,6 +26,7 @@ impl Workspace {
             .child(self.confirm_remove_setting(row, cx))
             .child(self.confirm_close_setting(row, cx))
             .child(self.remember_commands_setting(row, cx))
+            .child(self.work_history_settings(row, cx))
             .child(self.show_paths_setting(row, cx))
             .child(self.sidebar_width_setting(row, cx))
     }

@@ -200,6 +200,8 @@ const SIDEBAR_DEFAULT: f32 = 264.;
 
 struct Project {
     id: usize,
+    /// Stable identity (saved in the configuration); work history refers to this.
+    uid: crate::work::ids::ProjectUid,
     name: SharedString,
     path: Option<PathBuf>,
     menu: Entity<MenuState>,
@@ -284,6 +286,8 @@ pub struct Workspace {
     /// Custom session commands, most recent first.
     commands: Vec<String>,
     remember_commands: bool,
+    /// Whether new work sessions are saved (Settings › General).
+    save_work_history: bool,
     agents: Detected,
     /// Login shell used for shell sessions and to start agents; replaced in tests.
     shell: PathBuf,
@@ -364,6 +368,12 @@ mod terminals;
 mod work;
 #[path = "work_page.rs"]
 mod work_page;
+#[path = "work_store.rs"]
+mod work_store;
+#[path = "work_history.rs"]
+mod work_history;
+#[path = "work_settings.rs"]
+mod work_settings;
 #[path = "usage_demo.rs"]
 mod usage_demo;
 #[path = "usage_cards.rs"]

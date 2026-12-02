@@ -29,6 +29,7 @@ impl Workspace {
         self.ensure_polling(cx);
         self.sync_attention(cx);
         self.sync_new_menu(cx);
+        self.sync_work_projects(cx);
         if self.selected != self.last_selected {
             self.last_selected = self.selected;
             self.focus_terminal = true;

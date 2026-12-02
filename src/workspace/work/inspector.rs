@@ -8,14 +8,15 @@ use gpui_kit::{
     Styled as _, Window, div, px, uniform_list,
 };
 
-use super::steps::{format_duration, output_line};
+use super::steps::{format_bytes, format_duration, output_line};
 use super::{Inspect, WorkSurface};
 use crate::icons::HugeIcon;
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     theme::UiTheme,
 };
-use crate::work::session::{Step, StepKind};
+use crate::work::Interruption;
+use crate::work::session::{Step, StepKind, StepState};
 
 const WIDTH: f32 = 440.;
 
@@ -140,12 +141,22 @@ fn facts(step: &Step, theme: &UiTheme) -> gpui_kit::Div {
         rows.push(("PID", pid.to_string()));
     }
     if let Some(exit) = step.exit {
-        let value = match (exit.code, exit.signal) {
+        let mut value = match (exit.code, exit.signal) {
             (Some(code), _) => format!("Exit code {code}"),
             (None, Some(signal)) => format!("Signal {signal}"),
             _ => "Unknown".into(),
         };
+        if exit.forced {
+            value.push_str(" · group killed after the stop request");
+        }
         rows.push(("Ended", value));
+    }
+    if let StepState::Interrupted { reason } = step.state {
+        let value = match reason {
+            Interruption::Quit => "Not observed: Foyer quit",
+            Interruption::Unobserved => "Not observed: Foyer stopped",
+        };
+        rows.push(("Ended", value.into()));
     }
     if let Some(ms) = step.duration_ms() {
         rows.push(("Duration", format_duration(ms)));
@@ -156,6 +167,14 @@ fn facts(step: &Step, theme: &UiTheme) -> gpui_kit::Div {
         kept.push_str(&format!(" ({} older dropped)", step.output.dropped()));
     }
     rows.push(("Output", kept));
+    if step.elided_bytes > 0 {
+        let saved = format_bytes(step.logged_bytes);
+        let left = format_bytes(step.elided_bytes);
+        rows.push((
+            "History",
+            format!("{saved} kept (start and end), {left} not kept"),
+        ));
+    }
     let mut block = div()
         .flex_none()
         .px(theme.space(4.))

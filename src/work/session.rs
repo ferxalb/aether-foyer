@@ -1,110 +1,29 @@
-//! A work session: identity, metadata and the projection of its event log into steps.
+//! A work session: identity, the project it belongs to, and the projection of its event log
+//! into steps.
 //!
-//! [`WorkSession::apply`] is the only way state changes: it appends the event to the log and
-//! updates the affected step. Nothing here starts processes or knows about GPUI.
+//! [`WorkSession::apply`] (live) and [`WorkSession::replay`] (restoring a stored log) are the
+//! only ways state changes; both validate the event against the contract first (see
+//! [`super::reduce`]). Nothing here starts processes, touches the disk or knows about GPUI.
+
+use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::event::{Event, ExitFacts, Origin, StepId};
-use super::output::OutputBuffer;
+use super::budget::Tail;
+use super::codec::{SessionHeader, encode, encode_header};
+use super::event::{Event, Interruption, StepId};
+pub use super::ids::{ProjectUid, SessionId};
+pub use super::step::{Step, StepKind, StepState};
 
-/// Output text kept in the log per step; later output still reaches the display buffer.
-pub const LOG_OUTPUT_BUDGET: usize = 1024 * 1024;
 const TITLE_CHARS: usize = 48;
 
-/// Foyer's own session id: never a PTY, a pid or a provider's session id.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct SessionId(pub u64);
-
+/// The project a session belongs to, as it was when the session was created. The uid decides;
+/// the name and folder let history be shown and reattached if the uid is ever lost.
 #[derive(Clone, Debug, PartialEq)]
-pub enum StepKind {
-    Command {
-        line: String,
-        cwd: String,
-        environment: String,
-        origin: Origin,
-    },
-    Instruction {
-        text: String,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum StepState {
-    Running,
-    Succeeded,
-    Failed {
-        code: i32,
-    },
-    /// Ended by a signal the user did not request.
-    Killed {
-        signal: i32,
-    },
-    /// Ended after the user cancelled it (by signal, or a non-zero exit after the request).
-    Cancelled,
-    /// The process could not be started.
-    NotStarted {
-        error: String,
-    },
-    /// Recorded instruction; no provider is configured, so nothing ran.
-    NotSent,
-}
-
-impl StepState {
-    pub fn is_running(&self) -> bool {
-        matches!(self, Self::Running)
-    }
-
-    pub fn is_failure(&self) -> bool {
-        matches!(
-            self,
-            Self::Failed { .. } | Self::Killed { .. } | Self::NotStarted { .. }
-        )
-    }
-}
-
-pub struct Step {
-    pub id: StepId,
-    pub kind: StepKind,
-    pub state: StepState,
-    pub output: OutputBuffer,
-    pub pid: Option<u32>,
-    pub started_ms: u64,
-    pub ended_ms: Option<u64>,
-    pub exit: Option<ExitFacts>,
-    pub cancel_requested: bool,
-    log_bytes: usize,
-    elided_bytes: usize,
-}
-
-impl Step {
-    fn new(id: StepId, kind: StepKind, state: StepState, at_ms: u64) -> Self {
-        Self {
-            id,
-            kind,
-            state,
-            output: OutputBuffer::default(),
-            pid: None,
-            started_ms: at_ms,
-            ended_ms: None,
-            exit: None,
-            cancel_requested: false,
-            log_bytes: 0,
-            elided_bytes: 0,
-        }
-    }
-
-    pub fn duration_ms(&self) -> Option<u64> {
-        self.ended_ms.map(|end| end.saturating_sub(self.started_ms))
-    }
-
-    /// The text the user submitted.
-    pub fn text(&self) -> &str {
-        match &self.kind {
-            StepKind::Command { line, .. } => line,
-            StepKind::Instruction { text } => text,
-        }
-    }
+pub struct ProjectRef {
+    pub uid: ProjectUid,
+    pub name: String,
+    pub path: Option<String>,
 }
 
 /// What the navigation shows for a session; derived, never stored.
@@ -112,9 +31,14 @@ impl Step {
 pub enum SessionStatus {
     Empty,
     Running,
-    /// The latest finished command failed.
+    /// The latest command failed.
     Failed,
+    /// The latest command was interrupted: how it ended is unknown.
+    Interrupted,
+    /// The latest command finished (succeeded or was cancelled).
     Done,
+    /// Only instructions, none sent: nothing has run or finished.
+    Recorded,
 }
 
 pub struct Record {
@@ -122,27 +46,67 @@ pub struct Record {
     pub event: Event,
 }
 
+/// Records that were found in a stored log but not applied.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Skipped {
+    /// Unreadable, newer or unknown records, kept on disk unchanged.
+    pub unsupported: usize,
+    /// Readable records that contradict the log before them (for example output for a step that
+    /// never started).
+    pub rejected: usize,
+    /// The last line was cut off, as by an interrupted write.
+    pub incomplete: bool,
+}
+
+impl Skipped {
+    pub fn any(&self) -> bool {
+        self.unsupported > 0 || self.rejected > 0 || self.incomplete
+    }
+}
+
 pub struct WorkSession {
     pub id: SessionId,
-    pub project: usize,
+    pub project: ProjectRef,
     pub created_ms: u64,
-    log: Vec<Record>,
-    steps: Vec<Step>,
-    next_step: StepId,
+    /// Saved to disk. Temporary sessions live only in memory.
+    pub persistent: bool,
+    /// What restoring this session from disk could not apply.
+    pub skipped: Skipped,
+    pub(super) log: Vec<Record>,
+    /// Records `[..saved]` have been handed to storage.
+    saved: usize,
+    pub(super) steps: Vec<Step>,
+    pub(super) next_step: StepId,
+    /// Live output past the log's head, per running step (see [`super::budget`]).
+    pub(super) tails: HashMap<StepId, Tail>,
 }
 
 impl WorkSession {
-    pub fn new(id: SessionId, project: usize, created_ms: u64) -> Self {
+    pub fn new(id: SessionId, project: ProjectRef, created_ms: u64) -> Self {
         Self {
             id,
             project,
             created_ms,
+            persistent: true,
+            skipped: Skipped::default(),
             log: Vec::new(),
+            saved: 0,
             steps: Vec::new(),
             next_step: 0,
+            tails: HashMap::new(),
         }
     }
 
+
+    pub fn header(&self) -> SessionHeader {
+        SessionHeader {
+            id: self.id,
+            created_ms: self.created_ms,
+            project: self.project.clone(),
+        }
+    }
+
+    /// A step id never used in this session, including restored steps.
     pub fn next_step_id(&mut self) -> StepId {
         self.next_step += 1;
         self.next_step
@@ -156,13 +120,22 @@ impl WorkSession {
         self.steps.iter().find(|s| s.id == id)
     }
 
-    fn step_mut(&mut self, id: StepId) -> Option<&mut Step> {
+    pub(super) fn step_mut(&mut self, id: StepId) -> Option<&mut Step> {
         self.steps.iter_mut().find(|s| s.id == id)
     }
 
     #[cfg(test)]
-    pub fn log(&self) -> &[Record] {
+    pub fn records(&self) -> &[Record] {
         &self.log
+    }
+
+    /// Records not yet handed to storage.
+    pub fn unsaved(&self) -> &[Record] {
+        &self.log[self.saved..]
+    }
+
+    pub fn mark_saved(&mut self) {
+        self.saved = self.log.len();
     }
 
     /// Named after its first step, like a thread.
@@ -178,20 +151,23 @@ impl WorkSession {
         title
     }
 
+    /// When something last happened in the session.
+    pub fn updated_ms(&self) -> u64 {
+        self.log.last().map_or(self.created_ms, |r| r.at_ms)
+    }
+
     pub fn status(&self) -> SessionStatus {
         if self.steps.iter().any(|s| s.state.is_running()) {
             return SessionStatus::Running;
         }
-        let last = self
-            .steps
-            .iter()
-            .rev()
-            .find(|s| matches!(s.kind, StepKind::Command { .. }));
-        match last {
+        match self.steps.iter().rev().find(|s| s.is_command()) {
             Some(step) if step.state.is_failure() => SessionStatus::Failed,
+            Some(step) if matches!(step.state, StepState::Interrupted { .. }) => {
+                SessionStatus::Interrupted
+            }
             Some(_) => SessionStatus::Done,
             None if self.steps.is_empty() => SessionStatus::Empty,
-            None => SessionStatus::Done,
+            None => SessionStatus::Recorded,
         }
     }
 
@@ -202,134 +178,23 @@ impl WorkSession {
             .map(|s| s.id)
     }
 
-    /// Applies one event: updates the step, then appends the event to the log.
-    pub fn apply(&mut self, at_ms: u64, event: Event) {
-        let keep = self.project_event(at_ms, &event);
-        if keep {
-            self.log.push(Record { at_ms, event });
+    /// Records an interruption for every step still running (see [`Interruption`]).
+    pub fn interrupt_running(&mut self, at_ms: u64, reason: Interruption) {
+        let running: Vec<StepId> = self.running_steps().collect();
+        for step in running {
+            // Running steps are valid targets by construction.
+            let _ = self.apply(at_ms, Event::CommandInterrupted { step, reason });
         }
     }
 
-    /// Returns whether the event belongs in the log (output over budget does not).
-    fn project_event(&mut self, at_ms: u64, event: &Event) -> bool {
-        match event {
-            Event::InstructionRecorded { step, text } => {
-                let kind = StepKind::Instruction { text: text.clone() };
-                self.steps
-                    .push(Step::new(*step, kind, StepState::NotSent, at_ms));
-            }
-            Event::CommandStarted {
-                step,
-                line,
-                cwd,
-                environment,
-                origin,
-                pid,
-            } => {
-                let kind = command_kind(line, cwd, environment, *origin);
-                let mut new = Step::new(*step, kind, StepState::Running, at_ms);
-                new.pid = Some(*pid);
-                self.steps.push(new);
-            }
-            Event::CommandSpawnFailed {
-                step,
-                line,
-                cwd,
-                environment,
-                origin,
-                error,
-            } => {
-                let kind = command_kind(line, cwd, environment, *origin);
-                let state = StepState::NotStarted {
-                    error: error.clone(),
-                };
-                let mut new = Step::new(*step, kind, state, at_ms);
-                new.ended_ms = Some(at_ms);
-                self.steps.push(new);
-            }
-            Event::Output { step, stream, text } => {
-                return self.project_output(*step, *stream, text);
-            }
-            Event::OutputElided { .. } => {}
-            Event::CancelRequested { step } => {
-                if let Some(s) = self.step_mut(*step).filter(|s| s.state.is_running()) {
-                    s.cancel_requested = true;
-                }
-            }
-            Event::CommandExited { step, exit } => self.project_exit(at_ms, *step, *exit),
-        }
-        true
-    }
-
-    fn project_output(&mut self, step: StepId, stream: super::Stream, text: &str) -> bool {
-        let Some(s) = self.step_mut(step) else {
-            return false;
-        };
-        s.output.push(stream, text);
-        if s.log_bytes + text.len() > LOG_OUTPUT_BUDGET {
-            s.elided_bytes += text.len();
-            return false;
-        }
-        s.log_bytes += text.len();
-        true
-    }
-
-    fn project_exit(&mut self, at_ms: u64, step: StepId, exit: ExitFacts) {
-        let Some(s) = self.step_mut(step) else { return };
-        s.output.close();
-        s.exit = Some(exit);
-        s.ended_ms = Some(at_ms);
-        s.state = exit_state(exit, s.cancel_requested);
-        let elided = std::mem::take(&mut s.elided_bytes);
-        if elided > 0 {
-            let event = Event::OutputElided {
-                step,
-                bytes: elided,
-            };
-            self.log.push(Record { at_ms, event });
-        }
-    }
-
-    /// The log as JSON Lines, one versioned event per line.
+    /// The session as JSON Lines: the header, then one versioned event per line.
     pub fn export_jsonl(&self) -> String {
-        let header = serde_json::json!({
-            "v": super::event::EVENT_VERSION,
-            "type": "session",
-            "session": self.id.0,
-            "created": self.created_ms,
-            "title": self.title(),
-        });
+        let header = encode_header(&self.header(), Some(&self.title()));
         std::iter::once(header)
-            .chain(self.log.iter().map(|r| r.event.to_json(r.at_ms)))
+            .chain(self.log.iter().map(|r| encode(&r.event, r.at_ms)))
             .map(|v: Value| v.to_string())
             .collect::<Vec<_>>()
             .join("\n")
-    }
-}
-
-fn command_kind(line: &str, cwd: &str, environment: &str, origin: Origin) -> StepKind {
-    StepKind::Command {
-        line: line.into(),
-        cwd: cwd.into(),
-        environment: environment.into(),
-        origin,
-    }
-}
-
-/// The result shown for a command, from the OS-reported exit and whether the user cancelled.
-pub fn exit_state(exit: ExitFacts, cancel_requested: bool) -> StepState {
-    match (exit.code, exit.signal, cancel_requested) {
-        (Some(0), _, _) => StepState::Succeeded,
-        (_, Some(_), true) | (Some(_), None, true) => StepState::Cancelled,
-        (Some(code), _, false) => StepState::Failed { code },
-        (None, Some(signal), false) => StepState::Killed { signal },
-        (None, None, cancelled) => {
-            if cancelled {
-                StepState::Cancelled
-            } else {
-                StepState::Failed { code: -1 }
-            }
-        }
     }
 }
 

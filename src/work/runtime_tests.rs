@@ -33,7 +33,8 @@ fn reports_output_streams_and_success() {
         exit,
         ExitFacts {
             code: Some(0),
-            signal: None
+            signal: None,
+            forced: false,
         }
     );
     assert!(run.exited());
@@ -125,4 +126,73 @@ fn utf8_split_across_reads_is_reassembled() {
     bytes.extend_from_slice(b"\xffz");
     assert_eq!(take_utf8(&mut bytes), "é\u{fffd}z");
     assert!(bytes.is_empty());
+}
+
+/// Whether `pid` is a live (non-zombie) process. Zombies are dead: they only wait to be reaped,
+/// and an orphan's reaper (PID 1) is outside the test's control.
+fn alive(pid: u32) -> bool {
+    let out = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps");
+    let stat = String::from_utf8_lossy(&out.stdout);
+    let stat = stat.trim();
+    !stat.is_empty() && !stat.starts_with('Z')
+}
+
+/// Reads the first stdout line (a pid the script printed).
+fn first_pid(rx: &async_channel::Receiver<RunMsg>) -> u32 {
+    match rx.recv_blocking().unwrap() {
+        RunMsg::Output(Stream::Stdout, text) => text.trim().parse().expect("pid line"),
+        other => panic!("expected a pid line, got {other:?}"),
+    }
+}
+
+#[test]
+fn cancel_reaches_descendants_that_outlive_the_shell() {
+    // The shell (group leader) dies on SIGTERM; its child ignores SIGTERM and keeps the pipes.
+    // Cancellation must not be reported until the whole group is gone.
+    let (run, rx) = start(
+        &env(),
+        r#"sh -c 'trap "" TERM; echo $$; while :; do sleep 0.05; done'; echo after"#,
+    )
+    .unwrap();
+    let child = first_pid(&rx);
+    run.cancel();
+    let (out, _, exit) = collect(rx);
+    assert!(!out.contains("after"));
+    assert!(
+        !alive(child),
+        "exit {exit:?} reported while a process of the group still runs"
+    );
+    assert!(exit.forced, "SIGKILL was needed and is recorded: {exit:?}");
+}
+
+#[test]
+fn leader_exiting_cleanly_on_cancel_does_not_hide_a_survivor() {
+    // The shell handles TERM by exiting 0, but its child ignores TERM.
+    let (run, rx) = start(
+        &env(),
+        r#"trap 'exit 0' TERM; sh -c 'trap "" TERM; echo $$; while :; do sleep 0.05; done' & wait"#,
+    )
+    .unwrap();
+    let child = first_pid(&rx);
+    run.cancel();
+    let (_, _, exit) = collect(rx);
+    assert!(!alive(child), "survivor after reported exit {exit:?}");
+    assert!(exit.forced);
+    assert_eq!(
+        crate::work::step::exit_state(exit, true),
+        crate::work::step::StepState::Cancelled,
+        "the leader's exit 0 is not success when Foyer had to kill the rest"
+    );
+}
+
+#[test]
+fn cancel_that_terminate_satisfies_is_not_forced() {
+    let (run, rx) = start(&env(), "echo up; sleep 30").unwrap();
+    assert!(matches!(rx.recv_blocking().unwrap(), RunMsg::Output(..)));
+    run.cancel();
+    let (_, _, exit) = collect(rx);
+    assert!(!exit.forced, "{exit:?}");
 }
