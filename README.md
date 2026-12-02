@@ -55,10 +55,28 @@ Binary installers are currently available for macOS only. Linux builds and unit 
 ## Getting started
 
 1. **Open a project.** Press **⌘O** and choose an existing folder. You can also press **⌘N** or click **+** in the sidebar to add a project by name.
-2. **Choose a session.** Select **Shell**, **Claude Code**, or **Codex** in your project. Coding agents must already be installed and configured on your computer.
-3. **Add another terminal.** Click **+** in the tab bar to open another shell or agent session.
-4. **Split your workspace.** Press **⌘D** to open a pane on the right, or **⇧⌘D** to open one below.
-5. **Switch projects.** Click a project in the sidebar, or press **⌘K** and type its name.
+2. **Run a command.** The project opens on its work surface. Type a command and press **Enter** to see its output and result.
+3. **Open a terminal or agent.** Switch to **Terminals** (**⌘J**) and select **Terminal**, **Claude Code**, or **Codex**. Coding agents must already be installed and configured on your computer.
+4. **Add another terminal.** Click **+** in the tab bar to open another shell or agent session.
+5. **Split your workspace.** Press **⌘D** to open a pane on the right, or **⇧⌘D** to open one below.
+6. **Switch projects.** Click a project in the sidebar, or press **⌘K** and type its name.
+
+## Work sessions
+
+Each project opens on a work surface. Type a command, press **Enter**, and it runs in the
+project folder through your login shell. Each command becomes a step that shows its real result
+(success, exit code, signal or cancellation), how long it took and the last lines of its output.
+
+- Click **Inspect output** for everything a command printed, along with its folder, process ID,
+  exit status and duration. Press **Esc** to close it.
+- Press **⌘.** or click **Cancel** to stop a running command and everything it started.
+- Commands here have no terminal, so they cannot prompt for input. Use **Run in terminal**, or
+  switch to **Terminals** with **⌘J**, for interactive programs and coding agents.
+- **Instruct** mode (**⌘/**) records natural-language instructions in the session. No model
+  provider is connected yet, so instructions are never sent or run as commands.
+- Start another session with **⇧⌘N**. Recent sessions appear under the project in the sidebar.
+
+Work sessions are kept while Foyer is open. They are not yet saved across restarts.
 
 ## Terminals and split panes
 
@@ -100,6 +118,10 @@ On macOS: **⌘** = Command, **⇧** = Shift, **⌃** = Control, and **⌥** = O
 | Action | Shortcut |
 | --- | --- |
 | Open the command palette or find a project | ⌘K |
+| Switch between work and terminals | ⌘J |
+| New work session | ⇧⌘N |
+| Composer: switch Shell / Instruct mode | ⌘/ |
+| Cancel the running command | ⌘. |
 | Add a project | ⌘N |
 | Open a folder | ⌘O |
 | Show or hide the sidebar | ⌘B |

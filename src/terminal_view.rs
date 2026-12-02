@@ -11,6 +11,15 @@ mod palette;
 use keys::{mouse_report, paste_bytes};
 pub use palette::Palette;
 
+/// Monospace text must show every character it was given: contextual alternates and
+/// ligatures would join `--`, `=>` or `!=` (Geist Mono does) and break cell alignment.
+pub fn literal_mono_features() -> gpui_kit::FontFeatures {
+    gpui_kit::FontFeatures(std::sync::Arc::new(vec![
+        ("calt".into(), 0),
+        ("liga".into(), 0),
+    ]))
+}
+
 #[path = "terminal_view/paint.rs"]
 mod paint;
 use paint::*;

@@ -327,6 +327,8 @@ pub struct Workspace {
     /// Set when a dialog opens; the first rendered frame then moves focus into its field.
     focus_modal_field: bool,
     focus_palette_field: bool,
+    /// The native work surface (work sessions, composer, inspector); owns its own state.
+    work: Entity<work::WorkSurface>,
     _subs: Vec<Subscription>,
 }
 
@@ -358,6 +360,10 @@ mod sidebar;
 mod splits;
 #[path = "terminals.rs"]
 mod terminals;
+#[path = "work/mod.rs"]
+mod work;
+#[path = "work_page.rs"]
+mod work_page;
 #[path = "usage_demo.rs"]
 mod usage_demo;
 #[path = "usage_cards.rs"]

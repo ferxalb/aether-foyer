@@ -10,6 +10,8 @@ impl Workspace {
         self.usage.open = false;
         // In a split, the tab's session takes the focused pane (or its pane takes focus).
         self.show_in_layout(project, session);
+        self.work
+            .update(cx, |work, _| work.show_terminals(project, true));
         self.active.insert(project, session);
         self.selected = Some(project);
         self.focus_terminal = true;

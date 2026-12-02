@@ -1,0 +1,78 @@
+{
+  "milestone": "001-ade-foundation",
+  "status_values": ["pass", "partial", "blocked", "not_verified"],
+  "criteria": [
+    {
+      "id": 1,
+      "criterion": "Foyer builds with the existing Rust and GPUI stack on the supported test environment",
+      "status": "pass",
+      "evidence": "Debug and release builds on Linux. Linux CI passed. macOS universal CI passed: native tests and release builds on arm64 and x86_64, universal packaging and installer tooling checks."
+    },
+    {
+      "id": 2,
+      "criterion": "Existing projects, terminals, tabs, splits and agent workflows are not unintentionally broken",
+      "status": "pass",
+      "evidence": "All 177 baseline tests pass unchanged. Terminals, tabs and splits were exercised in the running app (screenshots 06-08). Selecting or launching a terminal session switches to the terminals view."
+    },
+    {
+      "id": 3,
+      "criterion": "A user can create or access a native work session",
+      "status": "pass",
+      "evidence": "Work is the default project view. A session is created on the first command. New session (shortcut, button, palette) and sidebar rows: test new_session_shortcut_starts_a_fresh_session_and_the_sidebar_returns_to_the_old_one."
+    },
+    {
+      "id": 4,
+      "criterion": "A user can execute a permitted local shell command through the new work surface",
+      "status": "pass",
+      "evidence": "Typed command plus Enter runs in the project folder: test typed_commands_report_real_output_success_and_failure. Real git and cargo runs captured in the app."
+    },
+    {
+      "id": 5,
+      "criterion": "Actual execution output and lifecycle state appear in the interface",
+      "status": "pass",
+      "evidence": "Running/Stopping/Succeeded/Exit n/Signal n/Cancelled/Not started come from runtime events. Output streams into the step and the inspector."
+    },
+    {
+      "id": 6,
+      "criterion": "Success and failure are distinguishable and backed by real execution results",
+      "status": "pass",
+      "evidence": "OS exit facts map to states (session tests exit_states_follow_os_facts). The UI shows a check or an Exit code in semantic colors, and the sidebar marks failed sessions."
+    },
+    {
+      "id": 7,
+      "criterion": "Cancellation is correct and never shown as successful while the process is active",
+      "status": "pass",
+      "evidence": "Runtime tests cancel_terminates_the_whole_process_group and cancel_escalates_when_terminate_is_ignored. GPUI test cancel_button_ends_the_process_and_only_then_reports_cancelled checks that the pid is gone."
+    },
+    {
+      "id": 8,
+      "criterion": "The user can access the existing full terminal experience",
+      "status": "pass",
+      "evidence": "Work/Terminals switch, shortcut and Run in terminal: tests terminals_stay_one_shortcut_away_with_focus_following and a_finished_command_reruns_in_a_real_terminal_on_request. Split panes captured."
+    },
+    {
+      "id": 9,
+      "criterion": "Keyboard navigation, focus, resizing and themes remain coherent",
+      "status": "partial",
+      "evidence": "Focus behavior is covered by tests (the_keyboard_stays_with_the_composer_after_clicks_and_settings) and checked with real X11 input. Light, dark and compact windows were captured on Linux. On macOS the key-binding tests pass in CI, but the running app has not been checked by a person."
+    },
+    {
+      "id": 10,
+      "criterion": "No simulated AI functionality or misleading Génesis integration",
+      "status": "pass",
+      "evidence": "Instructions are recorded as instruction.recorded with provider null, shown as Not sent with the reason, and never executed: test instructions_are_recorded_never_executed_unless_the_user_runs_them."
+    },
+    {
+      "id": 11,
+      "criterion": "Existing tests are preserved and new tests cover execution and session behavior",
+      "status": "pass",
+      "evidence": "177 baseline tests unchanged. 36 new tests (213 total), plus 55 VT parser tests."
+    },
+    {
+      "id": 12,
+      "criterion": "Visual validation completed on a compatible environment or recorded as blocked",
+      "status": "partial",
+      "evidence": "Completed on Linux (virtual display, software Vulkan, real input) and reproducible through scripts/visual/capture.sh and the Visual capture workflow. macOS visual validation has not been done: no macOS GUI session is available to this environment."
+    }
+  ]
+}

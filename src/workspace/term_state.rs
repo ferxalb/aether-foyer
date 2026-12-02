@@ -100,8 +100,11 @@ impl Workspace {
 
     /// The terminal currently on screen, if any.
 
-    pub(in crate::workspace::root) fn visible_terminal(&self) -> Option<Entity<TerminalView>> {
-        if self.settings.is_some() || self.usage.open {
+    pub(in crate::workspace::root) fn visible_terminal(
+        &self,
+        cx: &gpui_kit::App,
+    ) -> Option<Entity<TerminalView>> {
+        if self.settings.is_some() || self.usage.open || self.work_visible(cx) {
             return None;
         }
         self.active_session(self.selected?).map(|t| t.view.clone())

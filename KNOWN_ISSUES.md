@@ -7,6 +7,16 @@ Latest stable release: **v0.0.1**. Release candidate: **v0.0.2-rc.1**. The limit
 - macOS archives are not Apple Developer ID signed or notarized.
 - Terminal processes stop on quit. Saved tabs and split layouts restart fresh processes on explicit restore; scrollback and agent conversations are not restored.
 
+## Work sessions
+
+- Work sessions are kept in memory only and are lost when Foyer quits.
+- Commands in the work surface run without a terminal: stdin is closed, and programs that need a
+  TTY behave as they would in a pipe. Aliases and functions defined only in interactive shell
+  startup files are not available. Use a terminal session for these.
+- No model provider is integrated. Instructions are recorded, not sent.
+- The work surface was verified by running the app on Linux under a virtual display with
+  software rendering. Its look and behavior on macOS have not been visually verified.
+
 Command blocks, regex scrollback search, IME composition, the kitty keyboard protocol, Sixel/image graphics and agent SDK integration are not implemented. See [README.md](README.md) for current features and [CHANGELOG.md](CHANGELOG.md) for release changes.
 
 ## Intermittent session-output timeout in Linux CI

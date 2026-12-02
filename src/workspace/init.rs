@@ -8,6 +8,7 @@ struct WorkspaceControls {
     switcher: Entity<CommandState>,
     attention_menu: Entity<MenuState>,
     new_menu: Entity<MenuState>,
+    work: Entity<work::WorkSurface>,
 }
 
 impl WorkspaceControls {
@@ -23,6 +24,7 @@ impl WorkspaceControls {
         });
         let attention_menu = cx.new(|cx| MenuState::new([], cx).width(px(300.)));
         let new_menu = cx.new(|cx| MenuState::new([], cx).width(px(232.)));
+        let work = Workspace::create_work(window, cx);
         Self {
             focus,
             search,
@@ -31,6 +33,7 @@ impl WorkspaceControls {
             switcher,
             attention_menu,
             new_menu,
+            work,
         }
     }
 }
@@ -122,6 +125,7 @@ impl Workspace {
             save_task: None,
             focus_modal_field: false,
             focus_palette_field: false,
+            work: controls.work,
             _subs: Vec::new(),
         }
     }
@@ -165,6 +169,8 @@ impl Workspace {
             ),
         ];
         self._subs.extend(subscriptions);
+        let work = self.subscribe_work(window, cx);
+        self._subs.push(work);
     }
 
     fn observe_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {

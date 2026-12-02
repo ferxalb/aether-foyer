@@ -68,19 +68,26 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
         let header = if let Some(project) = self.selected.and_then(|id| self.project(id)) {
+            // Name and view switch never shrink; the path truncates first in narrow windows.
             let summary = div()
                 .flex()
+                .flex_1()
+                .min_w_0()
                 .items_center()
                 .gap(px(8.))
                 .text_size(theme.text(13.))
                 .child(
                     div()
+                        .flex_none()
                         .font_weight(FontWeight::MEDIUM)
                         .child(project.name.clone()),
                 )
+                .child(self.project_view_switch(project.id, cx).flex_none())
                 .when(self.show_paths && project.path.is_some(), |el| {
                     el.child(
                         div()
+                            .min_w_0()
+                            .truncate()
                             .text_color(theme.colors.muted_foreground)
                             .child(project.path.as_ref().unwrap().display().to_string()),
                     )
@@ -92,7 +99,7 @@ impl Workspace {
         header
             .child(div().flex_1())
             .children(self.attention_trigger(theme))
-            .child(self.palette_hint(cx, theme))
+            .child(div().flex_none().child(self.palette_hint(cx, theme)))
     }
 
     fn attention_trigger(&self, theme: &UiTheme) -> Option<Menu> {
@@ -155,7 +162,7 @@ impl Workspace {
         match self.selected.filter(|id| self.project(*id).is_some()) {
             Some(id) => {
                 enter_motion::forget("empty");
-                self.render_project(id, window, cx)
+                self.render_project_page(id, window, cx)
             }
             None => self.render_empty(None, cx),
         }
