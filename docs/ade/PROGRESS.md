@@ -58,7 +58,7 @@ written are marked as such. Check the pull request for their final state.
 | Workflow | Commit | Result |
 | --- | --- | --- |
 | Linux CI (tests, VT parser, release build, version) | `a896626` | passed (run 46996021665) |
-| Linux CI | `14ebae8` | attempt 1 failed: the known intermittent `sessions_are_independent_real_terminals_scoped_to_projects` output timeout (KNOWN_ISSUES.md), with 302 other tests passing; attempt 2 in progress (run 46997699264) |
+| Linux CI | `14ebae8` | **failed twice** (run 46997699264, attempts 1 and 2): `sessions_are_independent_real_terminals_scoped_to_projects` timed out waiting for PTY output; 302 other tests passed. The same Rust code passed on `a896626` and locally (303/303). The test was not changed by this milestone, and the cause is not established. It matches the intermittent timeout in KNOWN_ISSUES.md, but two consecutive failures mean it is more than rare. Open item 4 below |
 | Installer integrity (push and pull request) | `14ebae8` | passed (runs 46997692993, 46997699476); also passed on `a896626` |
 | macOS universal CI (native tests + release builds) | `a896626` | in progress (run 46996033802) |
 | Visual capture | `a896626` | failed in the persistence capture: the script never answered the quit confirmation added in `eef7a3f` (also failed on `03cc1ad`). Fixed in `14ebae8` and the full capture passed locally |
@@ -69,6 +69,9 @@ written are marked as such. Check the pull request for their final state.
 1. Live verification against the Anthropic API with an authorized key (run the live evaluation;
    record latency, caching and usage in EVALUATION.md).
 2. macOS GUI pass by a person: approvals, Stop, compact layout, both themes.
+4. Investigate the Linux CI timeout in `sessions_are_independent_real_terminals_scoped_to_projects`
+   (failed twice on `14ebae8`, passed on identical code at `a896626`). Do not merge before it is
+   understood or passes reliably.
 3. Streaming as it arrives was seen only as finished text in screenshots (the fixture answers
    instantly); a live run would show it.
 
