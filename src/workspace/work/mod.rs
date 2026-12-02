@@ -15,7 +15,8 @@ use gpui_kit::{
     Subscription, Task, Window, actions,
 };
 
-use crate::ui::input::{InputEvent, InputState};
+use crate::ui::input::{InputEvent, InputState, TextareaState};
+use crate::ui::select::{SelectEvent, SelectItem, SelectState};
 use crate::work::WorkSession;
 use crate::work::composer::{Intent, Mode, classify};
 use crate::work::event::StepId;
@@ -23,14 +24,25 @@ use crate::work::ids::ProjectUid;
 use crate::work::runtime::Run;
 use crate::work::session::SessionId;
 
+mod agent;
+mod approval;
+mod call_inspector;
 mod composer;
+mod drafts;
 mod header;
+mod header_menu;
+#[cfg(test)]
+mod header_tests;
 mod inspector;
+mod output_view;
 mod persist;
+mod provider;
+mod provider_settings;
 mod recall;
 mod runs;
 mod sessions;
 mod steps;
+mod turn_view;
 mod view;
 
 actions!(
@@ -109,6 +121,8 @@ impl ProjectContext {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Inspect {
     Output(SessionId, StepId),
+    /// A tool call of an agent turn: its input, what the user was shown, its result.
+    Call(SessionId, StepId, u32),
 }
 
 pub(super) enum WorkEvent {
@@ -129,7 +143,17 @@ pub(super) struct WorkSurface {
     terminal_view: HashSet<usize>,
     context: Option<ProjectContext>,
     runs: HashMap<(SessionId, StepId), Run>,
-    composer: Entity<InputState>,
+    composer: Entity<TextareaState>,
+    /// The API key field of Settings › Agents (masked; cleared once saved).
+    key_input: Entity<InputState>,
+    /// The model picker shown in Agent mode.
+    model_select: Entity<SelectState>,
+    /// Running agent turns, per session.
+    agents: agent::Agents,
+    /// The model provider and its preferences.
+    provider: provider::ProviderPrefs,
+    /// The composer's placeholder depends on state that changed outside a render.
+    update_placeholder_later: bool,
     mode: Mode,
     inspecting: Option<Inspect>,
     expanded: HashSet<(SessionId, StepId)>,
@@ -141,8 +165,12 @@ pub(super) struct WorkSurface {
     storage: persist::Storage,
     /// Browsing earlier commands with Up/Down in the composer.
     recall: Option<recall::Recall>,
+    /// The header's overflow menu (Copy log, Delete or Close).
+    session_menu: header_menu::SessionMenu,
     /// The session whose Delete is waiting for confirmation.
     confirm_delete: Option<SessionId>,
+    /// Unsent composer text of the projects not on screen.
+    drafts: drafts::Drafts,
     _subs: Vec<Subscription>,
 }
 
@@ -150,12 +178,32 @@ impl EventEmitter<WorkEvent> for WorkSurface {}
 
 impl WorkSurface {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let composer = cx.new(|cx| InputState::new(window, cx));
+        let composer = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 6)
+                .submit_on_enter(true)
+        });
+        let provider = provider::ProviderPrefs::default();
+        let items = provider
+            .models()
+            .into_iter()
+            .map(|m| SelectItem::new(m.to_string(), m.to_string()));
+        let model_select = cx.new(|cx| {
+            let mut select = SelectState::new(items, window, cx);
+            select.set_value(Some(provider.model.clone().into()), window, cx);
+            select
+        });
+        let model_sub = cx.subscribe(&model_select, |this, _, event: &SelectEvent, cx| {
+            if let SelectEvent::Change(Some(model)) = event {
+                this.set_model(model, cx);
+            }
+        });
         let sub = cx.subscribe_in(
             &composer,
             window,
             |this, _, event, window, cx| match event {
-                InputEvent::PressEnter { .. } => this.submit(window, cx),
+                // Shift+Enter inserts a new line; Enter sends.
+                InputEvent::PressEnter { shift: false, .. } => this.submit(window, cx),
                 InputEvent::Change => this.composer_edited(cx),
                 _ => {}
             },
@@ -177,7 +225,14 @@ impl WorkSurface {
             storage: persist::Storage::default(),
             recall: None,
             confirm_delete: None,
-            _subs: vec![sub],
+            session_menu: header_menu::SessionMenu::new(cx),
+            drafts: drafts::Drafts::default(),
+            model_select,
+            key_input: cx.new(|cx| InputState::new(window, cx).masked(true)),
+            agents: agent::Agents::default(),
+            provider,
+            update_placeholder_later: false,
+            _subs: vec![sub, model_sub],
         };
         this.update_placeholder(window, cx);
         this
@@ -230,11 +285,11 @@ impl WorkSurface {
     }
 
     pub fn running_count(&self) -> usize {
-        self.runs.len()
+        self.runs.len() + self.agents.active.len()
     }
 
     pub fn has_running(&self, id: SessionId) -> bool {
-        self.runs.keys().any(|(s, _)| *s == id)
+        self.runs.keys().any(|(s, _)| *s == id) || self.turn_active(id)
     }
 
     pub fn export(&self, id: SessionId) -> Option<String> {
@@ -251,10 +306,20 @@ impl WorkSurface {
     fn update_placeholder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = match self.mode {
             Mode::Shell => "Run a command  ·  ↑ for earlier ones",
+            Mode::Instruct if self.provider.configured() => {
+                "Ask the agent  ·  Shift+Enter for a new line  ·  $ command runs it"
+            }
             Mode::Instruct => "Write an instruction  ·  $ command runs it",
         };
         self.composer
             .update(cx, |input, cx| input.set_placeholder(text, window, cx));
+    }
+
+    /// Puts `text` in the composer and sends it, as Enter would (demo mode).
+    pub fn send_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.composer
+            .update(cx, |input, cx| input.set_value(text, window, cx));
+        self.submit(window, cx);
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -270,6 +335,15 @@ impl WorkSurface {
         };
         match intent {
             Intent::Command(line) => self.run_command(session, &context, line, cx),
+            Intent::Instruction(_) if self.turn_active(session) => {
+                // One turn at a time; the text stays in the composer.
+                return;
+            }
+            Intent::Instruction(text) if self.provider.configured() => {
+                if !self.start_turn(session, &context, text.clone(), cx) {
+                    self.record_instruction(session, text);
+                }
+            }
             Intent::Instruction(text) => self.record_instruction(session, text),
         }
         self.recall = None;
@@ -305,6 +379,10 @@ impl WorkSurface {
     }
 }
 
+#[cfg(test)]
+mod agent_tests;
+#[cfg(test)]
+mod draft_tests;
 #[cfg(test)]
 mod persist_tests;
 #[cfg(test)]

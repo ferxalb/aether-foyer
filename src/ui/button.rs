@@ -236,10 +236,12 @@ impl RenderOnce for Button {
 }
 
 #[doc(hidden)]
-pub fn style_button<T: Styled
+pub fn style_button<
+    T: Styled
         + gpui_kit::InteractiveElement
         + gpui_kit::StatefulInteractiveElement
-        + gpui_kit::prelude::FluentBuilder>(
+        + gpui_kit::prelude::FluentBuilder,
+>(
     base: T,
     disabled: bool,
     variant: ButtonVariant,
@@ -309,7 +311,10 @@ fn style_button_with<
             .when(!disabled, |base| {
                 base.hover(move |style| style.bg(colors.primary.opacity(0.80)))
                     .active(move |style| {
-                        style.bg(press_fill(colors.primary.opacity(0.80), colors.primary_foreground))
+                        style.bg(press_fill(
+                            colors.primary.opacity(0.80),
+                            colors.primary_foreground,
+                        ))
                     })
             }),
         ButtonVariant::Outline => base

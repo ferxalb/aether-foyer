@@ -147,14 +147,19 @@ impl<W: Write> Wire<W> {
 fn reply(msg: Value, method: &str) -> Result<Value, CodexError> {
     if let Some(err) = msg.get("error") {
         let code = err.get("code").and_then(Value::as_i64).unwrap_or(0);
-        let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
+        let message = err
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown error");
         return Err(if code == -32601 {
             CodexError::Unsupported(method.into())
         } else {
             CodexError::Rpc(message.chars().take(160).collect())
         });
     }
-    msg.get("result").cloned().ok_or_else(|| CodexError::Protocol(format!("{method}: no result")))
+    msg.get("result")
+        .cloned()
+        .ok_or_else(|| CodexError::Protocol(format!("{method}: no result")))
 }
 
 /// The whole read-only conversation over an established channel.

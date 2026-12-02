@@ -65,8 +65,7 @@ impl Workspace {
         let (cwd, exe) = self.launch_context(kind, project_id, cx)?;
         let launch_id = agent::new_launch_id();
         let tracked = self.prepare_tracking(kind, &cwd, &launch_id);
-        let (plan, display) =
-            self.build_launch_plan(kind, command, &launch_id, cwd, exe, &tracked);
+        let (plan, display) = self.build_launch_plan(kind, command, &launch_id, cwd, exe, &tracked);
         Some(PreparedLaunch {
             plan,
             display,
@@ -86,7 +85,8 @@ impl Workspace {
         };
         let path = project.path.clone();
         if !matches!(kind, AgentKind::Shell | AgentKind::Custom) && path.is_none() {
-            self.agent_notice = Some("Add a folder to this project before launching an agent.".into());
+            self.agent_notice =
+                Some("Add a folder to this project before launching an agent.".into());
             cx.notify();
             return None;
         }
@@ -124,7 +124,15 @@ impl Workspace {
             _ => terminal::shell_command(&self.shell),
         };
         let display = self.launch_display(kind, command, exe.as_deref());
-        (Plan { program, args, env, cwd }, display)
+        (
+            Plan {
+                program,
+                args,
+                env,
+                cwd,
+            },
+            display,
+        )
     }
 
     fn launch_display(
@@ -200,12 +208,7 @@ impl Workspace {
         self.select_new_session(project_id, id, cx);
     }
 
-    fn select_new_session(
-        &mut self,
-        project_id: usize,
-        id: usize,
-        cx: &mut Context<Self>,
-    ) {
+    fn select_new_session(&mut self, project_id: usize, id: usize, cx: &mut Context<Self>) {
         match self.pending_split.take() {
             Some(axis) => self.split_with(project_id, axis, id, cx),
             None => self.select_session(project_id, id, cx),
@@ -230,15 +233,19 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Subscription {
-        cx.subscribe_in(view, window, move |this, _, event, window, cx| match event {
-            TerminalEvent::Changed => {
-                this.refresh_sessions(cx);
-                cx.notify();
-            }
-            TerminalEvent::Restart => this.restart_session(id, window, cx),
-            TerminalEvent::Close => this.close_session(id, window, cx),
-            TerminalEvent::Focused => this.terminal_focused(id, cx),
-        })
+        cx.subscribe_in(
+            view,
+            window,
+            move |this, _, event, window, cx| match event {
+                TerminalEvent::Changed => {
+                    this.refresh_sessions(cx);
+                    cx.notify();
+                }
+                TerminalEvent::Restart => this.restart_session(id, window, cx),
+                TerminalEvent::Close => this.close_session(id, window, cx),
+                TerminalEvent::Focused => this.terminal_focused(id, cx),
+            },
+        )
     }
 }
 

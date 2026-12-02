@@ -118,7 +118,10 @@ pub fn settings_json(exe: &Path, hooks: bool, bridge: Option<&Value>) -> String 
     if let Some(original) = bridge {
         // The user's own entry, unchanged except that the bridge runs first and forwards to it.
         status_line = original.clone();
-        let theirs = original.get("command").and_then(Value::as_str).unwrap_or_default();
+        let theirs = original
+            .get("command")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         command = format!("{command} --forward {}", crate::agent::sh_quote(theirs));
     }
     let mut root = if hooks {
@@ -149,7 +152,11 @@ pub fn write_settings(
         }
         None => {
             fs::create_dir_all(base)?;
-            base.join(if hooks { "claude-hooks-statusline.json" } else { "claude-statusline.json" })
+            base.join(if hooks {
+                "claude-hooks-statusline.json"
+            } else {
+                "claude-statusline.json"
+            })
         }
     };
     let tmp = path.with_extension("tmp");
@@ -232,13 +239,27 @@ mod tests {
     fn bridge_keeps_the_users_entry_and_only_prefixes_the_command() {
         let mine = json!({"type": "command", "command": "bash ~/it's.sh", "padding": 2});
         assert!(bridgeable(Origin::User, &mine) && bridgeable(Origin::Local, &mine));
-        assert!(!bridgeable(Origin::Managed, &mine), "managed policy is never bridged");
-        assert!(!bridgeable(Origin::User, &json!({"type": "static", "command": "x"})));
-        assert!(!bridgeable(Origin::User, &json!({"type": "command", "command": " "})));
-        let out: Value = serde_json::from_str(&settings_json(Path::new("/x/foyer"), false, Some(&mine))).unwrap();
+        assert!(
+            !bridgeable(Origin::Managed, &mine),
+            "managed policy is never bridged"
+        );
+        assert!(!bridgeable(
+            Origin::User,
+            &json!({"type": "static", "command": "x"})
+        ));
+        assert!(!bridgeable(
+            Origin::User,
+            &json!({"type": "command", "command": " "})
+        ));
+        let out: Value =
+            serde_json::from_str(&settings_json(Path::new("/x/foyer"), false, Some(&mine)))
+                .unwrap();
         let sl = &out["statusLine"];
         assert_eq!(sl["padding"], 2);
-        assert_eq!(sl["command"], "'/x/foyer' --statusline --forward 'bash ~/it'\\''s.sh'");
+        assert_eq!(
+            sl["command"],
+            "'/x/foyer' --statusline --forward 'bash ~/it'\\''s.sh'"
+        );
         assert!(sl.get("refreshInterval").is_none(), "no refresh added");
     }
 

@@ -59,6 +59,7 @@ impl WorkSurface {
             self.storage.loaded = true;
             return;
         };
+        self.attach_provider_prefs(Some(paths.root.clone()), cx);
         let (writer, failures) = Writer::spawn(paths.clone());
         self.storage.writer = Some(writer);
         cx.spawn(async move |this, cx| {
@@ -183,6 +184,25 @@ impl WorkSurface {
         session.mark_saved();
     }
 
+    /// Answers `done` once the session's records handed to the writer so far are on the
+    /// storage device. A temporary session (nothing is stored) is answered at once; a session
+    /// that can no longer be saved is answered with the reason.
+    pub(super) fn barrier(
+        &mut self,
+        id: SessionId,
+        done: async_channel::Sender<Result<(), String>>,
+    ) {
+        if let Some(error) = self.storage.failed.get(&id) {
+            let _ = done.try_send(Err(error.clone()));
+            return;
+        }
+        let persistent = self.sessions.iter().any(|s| s.id == id && s.persistent);
+        match self.storage.writer.as_ref().filter(|_| persistent) {
+            Some(writer) => writer.send(Op::Barrier { session: id, done }),
+            None => drop(done.try_send(Ok(()))),
+        }
+    }
+
     /// Saves which session each project shows (saved sessions with steps only).
     pub(super) fn save_selection(&mut self) {
         let Some(writer) = &self.storage.writer else {
@@ -264,8 +284,12 @@ impl WorkSurface {
 
     /// Quitting: running commands are killed with their process group (dropping a run does
     /// that) and recorded as interrupted, then queued writes are flushed (bounded wait).
+    /// Agent turns are stopped and their running commands killed with their process group
+    /// (pids observed in this run, never read back from history).
     pub fn shutdown(&mut self) {
-        let interrupted: HashSet<SessionId> = self.runs.drain().map(|((s, _), _run)| s).collect();
+        let mut interrupted: HashSet<SessionId> =
+            self.runs.drain().map(|((s, _), _run)| s).collect();
+        interrupted.extend(self.stop_all_turns());
         let now = now_ms();
         for id in interrupted {
             if let Some(session) = self.session_mut(id) {

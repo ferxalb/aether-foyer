@@ -1,4 +1,4 @@
-# Work-session persistence (milestone 002)
+# Work-session persistence (milestones 002 and 003)
 
 Status: implemented. This document is the contract for how Foyer stores work sessions, what it
 guarantees, and what it does not. Code: `src/work/store/` (no GPUI), `src/work/codec.rs`,
@@ -58,11 +58,21 @@ Every later line is one event of the v1 contract (see [ARCHITECTURE.md](ARCHITEC
 - Disk work never runs on the UI thread. Restoring runs on the background executor. All writes
   go through a single writer thread fed by a channel.
 - After each batch of events is applied (at most 64 runtime messages per UI update), the
-  session's new records are appended. If Foyer itself crashes, nothing already applied is lost:
-  the data is in the operating system's file cache.
-- `fsync` follows the end of each step (`command.exited`, `command.interrupted`, a failed start,
-  a recorded instruction), each deletion (directory sync) and the state file. If the operating
-  system crashes or power is lost, history can lose the output written since the last of those.
+  session's new records are handed to the writer thread, which appends them in order.
+- **Correction (milestone 003).** Milestone 002 said that if Foyer crashes, nothing already
+  applied is lost. That overstated it. Records are in the operating system's file cache only
+  once the writer has written them. Records still queued for the writer (normally for
+  milliseconds, longer if the disk is slow) are lost if the process dies. They are never
+  partially applied: a cut-off last line is classified and skipped on restore.
+- `fsync` (`sync_data`) follows the end of each step (`command.exited`, `command.interrupted`, a
+  failed start, a recorded instruction, `turn.ended`), each deletion (directory sync) and the
+  state file. Creating a session file also syncs its directory (milestone 003; before that a
+  new file's directory entry was not synced). If the operating system crashes or power is
+  lost, history can lose records written since the last of those.
+- **Before an agent edits a file or runs a command** (milestone 003), Foyer waits until
+  `tool.started` and everything before it are on the storage device. If that cannot be
+  confirmed, the call is not run. A crash can therefore never leave a side effect with no
+  record that it might have happened. See [RUNTIME.md](RUNTIME.md).
 - Quitting records running commands as interrupted, then waits up to 2 seconds for queued
   writes.
 - If a write fails, the session is marked **Not saved: \<reason\>** in its header. Foyer stops
@@ -116,6 +126,12 @@ signals or re-runs anything.
 | Foyer quit while it ran | `command.interrupted` `reason: "quit"` (Foyer sent SIGKILL to the group and did not see the exit) | Interrupted |
 | Foyer crashed, was killed, or the end record was lost | `command.interrupted` `reason: "unobserved"`, written on the next start | Interrupted, "how it ended is unknown" |
 
+Agent turns (milestone 003) follow the same rule. On restore, or when Foyer quits during a
+turn, an open turn is closed. Calls that started but whose end was not recorded become
+`tool.unknown`, the agent's running commands become `command.interrupted`, calls waiting for
+approval become not run, and the turn ends as `interrupted`. Nothing is re-run, and the next
+turn tells the model what is unknown (see [RUNTIME.md](RUNTIME.md)).
+
 On restore, a step that was running is never shown as running, succeeded, failed or
 cancelled. Its recorded pid is shown as a fact but never signalled, because it may now belong to
 another process. Interrupted commands are not restarted automatically. **Run in terminal** and
@@ -124,8 +140,11 @@ re-typing them (↑ recalls them) are the explicit ways to run them again.
 ## Schema evolution
 
 - New event types and new optional fields are added within v1. Readers skip and preserve
-  what they do not know. This milestone added `command.interrupted`, the optional
+  what they do not know. Milestone 002 added `command.interrupted`, the optional
   `forced` field of `command.exited`, and the position rule for `output.elided` this way.
+  Milestone 003 added the `turn.*`, `context.*`, `model.*` and `tool.*` types, and the origin
+  value `"agent"` (with `turn` and `call`) on `command.started`. A milestone 002 build skips
+  those records, and the output of the agent's commands with them, and keeps the file intact.
 - Changing the meaning of a field, or removing one, requires `v: 2`. Older builds skip v2
   records and keep them. A v2 reader must keep reading v1.
 - Files are never migrated in place. A future migration should write new files and leave the
@@ -139,18 +158,26 @@ stores commands, their output and instructions verbatim.
 - **Location and permissions.** History is stored in the per-user configuration folder. The
   `work` and `sessions` folders are created owner-only (0700) and files owner-only (0600).
   Existing ones with wider permissions are tightened on the next write.
-- **Nothing leaves the computer.** Foyer does not upload, sync or send session contents
-  anywhere. No model provider is connected.
+- **What leaves the computer.** Foyer does not upload or sync history. An agent turn
+  (milestone 003, only after you save an API key) sends that turn's request to the Anthropic
+  Messages API: your instruction, the project's AGENTS.md or CLAUDE.md, earlier turns of the
+  same session, and what the agent reads or runs in the project. Shell commands and
+  instructions recorded without a provider are never sent.
 - **No credentials as metadata.** Session metadata is the session id, its creation time and
   the project's uid, name and folder. Steps record the command line, folder, environment name
-  (`local`), origin and pid. Environment variables, tokens and provider credentials are not
-  recorded.
+  (`local`), origin and pid. Turns record the provider name and model. Environment
+  variables, tokens and provider credentials are not recorded. The API key lives only in the
+  system credential store (Keychain on macOS, the Secret Service on Linux). It is never in
+  the configuration, history, drafts or error text. Model and effort preferences are in
+  `work/agent.conf`.
 - **No redaction.** Foyer does not detect or mask secrets. Whatever a command prints, or what
   you type, is stored as is. Use a temporary session for sensitive work.
 - **Temporary sessions.** *New temporary work session* (command palette) creates a session that
   is never written to disk. Its header says **Temporary · not saved**. Turning off **Save work
   sessions** (Settings › General) makes every new session temporary. Existing history is kept
-  until deleted.
+  until deleted. A temporary session's agent turns are not written anywhere either. Foyer
+  keeps no provider cache, auxiliary log or recovery record of them, and composer drafts are
+  held in memory only. The provider may still retain requests under its own policy.
 - **Retention.** History is kept until you delete it. There is no automatic expiry.
 - **Deleting a session.** **Delete** in the session header asks once, inline, then removes
   that session's file from disk. There is no undo. A session with a running command cannot be

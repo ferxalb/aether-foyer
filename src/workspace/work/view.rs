@@ -1,6 +1,6 @@
 //! Layout of the work surface: session header, step log, composer, contextual inspector.
 
-use gpui_kit::base::input::{MoveDown, MoveUp};
+use gpui_kit::base::input::{Enter, MoveDown, MoveUp};
 use gpui_kit::{
     AnyElement, Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, StatefulInteractiveElement as _, Styled as _, Window, div, px,
@@ -22,6 +22,9 @@ pub(super) const LOG_MAX_WIDTH: f32 = 960.;
 impl Render for WorkSurface {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = UiTheme::read(cx).clone();
+        if std::mem::take(&mut self.update_placeholder_later) {
+            self.update_placeholder(window, cx);
+        }
         if std::mem::take(&mut self.focus_composer) {
             let composer = self.composer.clone();
             window.defer(cx, move |window, cx| {
@@ -31,6 +34,8 @@ impl Render for WorkSurface {
         let Some(context) = self.context.clone() else {
             return div().id("work-surface").into_any_element();
         };
+        self.sync_draft(window, cx);
+        self.sync_session_menu(cx);
         let main = div()
             .flex_1()
             .min_w_0()
@@ -54,6 +59,13 @@ impl Render for WorkSurface {
                 }),
             )
             .on_action(cx.listener(|this, _: &CancelRun, _, cx| this.cancel_latest(cx)))
+            // The composer sends on Enter and lets the action bubble; ending it here keeps the
+            // key from also being typed as a new line.
+            .on_action(cx.listener(|_, action: &Enter, _, cx| {
+                if action.shift {
+                    cx.propagate();
+                }
+            }))
             // Up/Down recall earlier input; captured before the composer moves its cursor.
             .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
                 if this.recall_older(window, cx) {
@@ -114,6 +126,7 @@ impl WorkSurface {
                 let steps: Vec<AnyElement> = session
                     .steps()
                     .iter()
+                    .filter(|step| step.agent_origin().is_none())
                     .map(|step| self.render_step(id, step, theme, cx))
                     .collect();
                 column.children(steps)

@@ -33,9 +33,7 @@ pub fn row(q: &Quota, observed_ms: u64, now_ms: u64, stale_ms: u64) -> QuotaRow 
             )
         }
         QuotaState::Current | QuotaState::Stale => {
-            let reset = q
-                .resets_at
-                .map(|r| format::until(r, now_ms));
+            let reset = q.resets_at.map(|r| format::until(r, now_ms));
             let chip = match (state, reset) {
                 (QuotaState::Stale, Some(r)) => format!("seen {seen} · {r}"),
                 (QuotaState::Stale, None) => format!("seen {seen}"),

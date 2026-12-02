@@ -155,6 +155,11 @@ impl Workspace {
         let row = Menu::new(&project.menu, "Project actions")
             .w_full()
             .context_area(row);
+        // Tests click the real row.
+        let row = div()
+            .w_full()
+            .debug_selector(move || format!("project-row-{id}"))
+            .child(row);
         if self.entering_project == Some(id) {
             return enter_motion::fade_in(div().w_full().child(row), ("project-row", id));
         }
@@ -182,23 +187,32 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Sidebar {
         sidebar.footer(
-            div().flex().flex_col().gap(UiTheme::read(cx).space(1.)).child(
-                div().debug_selector(|| "open-usage".into()).child(SidebarItem::new("open-usage", "Usage")
-                    .size(SidebarItemSize::Default)
-                    .icon(hugeicon(HugeIcon::ChartBar).size(px(16.)).text_color(muted))
-                    .selected(self.usage.open)
-                    .trailing(Kbd::new(super::hints::USAGE))
-                    .on_activate(cx.listener(|this, _, window, cx| this.open_usage(window, cx)))),
-            ).child(
-                SidebarItem::new("open-settings", "Settings")
-                    .size(SidebarItemSize::Default)
-                    .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))
-                    .trailing(Kbd::new(super::hints::SETTINGS))
-                    .on_activate(cx.listener(|this, _, _, cx| {
-                        this.settings = Some(Section::General);
-                        cx.notify();
-                    })),
-            ),
+            div()
+                .flex()
+                .flex_col()
+                .gap(UiTheme::read(cx).space(1.))
+                .child(
+                    div().debug_selector(|| "open-usage".into()).child(
+                        SidebarItem::new("open-usage", "Usage")
+                            .size(SidebarItemSize::Default)
+                            .icon(hugeicon(HugeIcon::ChartBar).size(px(16.)).text_color(muted))
+                            .selected(self.usage.open)
+                            .trailing(Kbd::new(super::hints::USAGE))
+                            .on_activate(
+                                cx.listener(|this, _, window, cx| this.open_usage(window, cx)),
+                            ),
+                    ),
+                )
+                .child(
+                    SidebarItem::new("open-settings", "Settings")
+                        .size(SidebarItemSize::Default)
+                        .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))
+                        .trailing(Kbd::new(super::hints::SETTINGS))
+                        .on_activate(cx.listener(|this, _, _, cx| {
+                            this.settings = Some(Section::General);
+                            cx.notify();
+                        })),
+                ),
         )
     }
 }

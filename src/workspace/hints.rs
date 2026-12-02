@@ -5,7 +5,11 @@
 
 macro_rules! mac_or {
     ($mac:expr, $other:expr) => {
-        if cfg!(target_os = "macos") { $mac } else { $other }
+        if cfg!(target_os = "macos") {
+            $mac
+        } else {
+            $other
+        }
     };
 }
 
@@ -28,8 +32,16 @@ mod tests {
     #[test]
     fn hints_match_the_platform_modifier() {
         let all = [
-            PALETTE, NEW_PROJECT, OPEN_FOLDER, SIDEBAR, SEARCH_PROJECTS, SETTINGS, USAGE,
-            TOGGLE_SIDEBAR_TIP, SHOW_SIDEBAR_TIP, NEW_PROJECT_TIP,
+            PALETTE,
+            NEW_PROJECT,
+            OPEN_FOLDER,
+            SIDEBAR,
+            SEARCH_PROJECTS,
+            SETTINGS,
+            USAGE,
+            TOGGLE_SIDEBAR_TIP,
+            SHOW_SIDEBAR_TIP,
+            NEW_PROJECT_TIP,
         ];
         for hint in all {
             assert_eq!(hint.contains('⌘'), cfg!(target_os = "macos"), "{hint}");

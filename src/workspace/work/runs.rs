@@ -145,6 +145,9 @@ impl WorkSurface {
             return;
         };
         let id = session.id;
+        if self.turn_active(id) {
+            return self.stop_turn(id, cx);
+        }
         if let Some(step) = session.running_steps().last() {
             self.cancel(id, step, cx);
         }
@@ -156,7 +159,7 @@ impl WorkSurface {
         -offset >= max - gpui_kit::px(8.)
     }
 
-    fn ensure_ticker(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn ensure_ticker(&mut self, cx: &mut Context<Self>) {
         if self.ticker.is_some() {
             return;
         }
@@ -165,7 +168,7 @@ impl WorkSurface {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let keep = this.update(cx, |this, cx| {
                     cx.notify();
-                    let keep = !this.runs.is_empty();
+                    let keep = !this.runs.is_empty() || !this.agents.active.is_empty();
                     if !keep {
                         this.ticker = None;
                     }

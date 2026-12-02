@@ -2,6 +2,7 @@
 
 mod agent;
 mod config;
+mod harness;
 mod icons;
 mod panes;
 mod startup;
@@ -37,6 +38,11 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--statusline") {
         usage::claude::run_statusline();
         return;
+    }
+    // `--agent-eval [--live] [--json <file>]`: the agent evaluation harness; never opens a window.
+    if std::env::args().nth(1).as_deref() == Some("--agent-eval") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(harness::eval::main(&args));
     }
     startup::begin();
     // Demo runs never read or write the user's configuration.

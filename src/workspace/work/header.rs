@@ -1,12 +1,12 @@
-//! The session header: the session's name, whether its history is kept, and the actions on the
-//! whole session (copy its log, delete or close it, start a new one).
+//! The session header: the session's name, whether its history is kept, New session and the
+//! overflow menu (`header_menu`) with the rarer actions on the whole session.
 //!
 //! Deleting a saved session asks once, inline: the consequence (its history is removed from
 //! this computer, with no undo) is stated where the button was, not in a modal.
 
 use gpui_kit::{
-    ClipboardItem, Context, FontWeight, InteractiveElement as _, ParentElement as _, SharedString,
-    Styled as _, div, prelude::FluentBuilder as _, px,
+    Context, FontWeight, InteractiveElement as _, ParentElement as _, SharedString, Styled as _,
+    div, prelude::FluentBuilder as _, px,
 };
 
 use super::view::header_action;
@@ -102,10 +102,6 @@ impl WorkSurface {
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
-        let export = session.map(|s| self.copy_log_button(s.id, cx));
-        let remove = session
-            .filter(|s| !self.has_running(s.id))
-            .map(|s| self.remove_button(s, cx));
         let new = session.map(|_| {
             Button::new("work-new-session")
                 .variant(ButtonVariant::Ghost)
@@ -114,33 +110,7 @@ impl WorkSurface {
                 .on_click(cx.listener(move |this, _, _, cx| this.new_session(project, false, cx)))
                 .child(header_action("New session", keys::NEW_SESSION, theme))
         });
-        row.children(export).children(remove).children(new)
-    }
-
-    /// Saved sessions are deleted (after confirmation); temporary ones are simply closed.
-    fn remove_button(&self, session: &WorkSession, cx: &mut Context<Self>) -> gpui_kit::Div {
-        let id = session.id;
-        let saved = session.persistent && self.storage.enabled();
-        let button = Button::new("work-remove-session")
-            .variant(ButtonVariant::Ghost)
-            .size(ButtonSize::Sm)
-            .label(if saved { "Delete" } else { "Close" })
-            .aria_label(if saved {
-                "Delete this work session and its saved history"
-            } else {
-                "Close this temporary work session"
-            })
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if saved {
-                    this.confirm_delete = Some(id);
-                    cx.notify();
-                } else {
-                    this.delete_session(id, cx);
-                }
-            }));
-        div()
-            .debug_selector(|| "work-remove-session".into())
-            .child(button)
+        row.children(new).children(self.session_menu_trigger(theme))
     }
 
     fn delete_confirmation(
@@ -178,18 +148,5 @@ impl WorkSurface {
                     .on_click(cx.listener(move |this, _, _, cx| this.delete_session(id, cx))),
             ),
         )
-    }
-
-    fn copy_log_button(&self, id: SessionId, cx: &mut Context<Self>) -> Button {
-        Button::new("work-copy-log")
-            .variant(ButtonVariant::Ghost)
-            .size(ButtonSize::Sm)
-            .aria_label("Copy event log as JSON Lines")
-            .label("Copy log")
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(text) = this.export(id) {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
-                }
-            }))
     }
 }

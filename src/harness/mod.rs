@@ -1,0 +1,26 @@
+//! The agent harness (milestone 003): providers, context, tools, policy and the turn loop.
+//! Nothing here depends on GPUI; the workspace drives it from a background thread and the
+//! evaluation runner drives it directly.
+
+pub mod anthropic;
+pub mod calls;
+pub mod context;
+pub mod eval;
+pub mod execute;
+pub mod fixture_repo;
+pub mod journal;
+pub mod policy;
+pub mod provider;
+pub mod remote;
+mod response;
+pub mod scripted;
+pub mod testkit;
+pub mod tools;
+pub mod turn_loop;
+
+#[cfg(test)]
+mod loop_bounds_tests;
+#[cfg(test)]
+mod loop_tests;
+#[cfg(test)]
+mod recovery_tests;

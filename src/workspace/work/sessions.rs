@@ -175,5 +175,6 @@ impl WorkSurface {
             self.cancel(session, step, cx);
         }
         self.terminal_view.remove(&project);
+        self.forget_draft(project);
     }
 }

@@ -1,6 +1,6 @@
 # Foyer as an Agentic Development Environment: design direction
 
-Status: milestone 002 (persistent work), on the milestone 001 foundation. This document
+Status: milestone 003 (native agent runtime), on milestones 001 and 002. This document
 describes what is built and the rules it follows. Planned work is labeled as planned.
 
 ## Product position
@@ -12,7 +12,8 @@ what ran, what came out and how it ended. The terminal remains fully available. 
 capability inside the environment, not the frame around it.
 
 Foyer is not a terminal emulator with an AI sidebar, a wrapper around Claude Code or Codex, an
-editor clone or a chat application. It does not pretend that a model provider is connected.
+editor clone or a chat application. It does not pretend that a model provider is connected, and
+it never shows invented model activity: a fixture is labeled as one wherever it appears.
 
 ## Principles
 
@@ -45,11 +46,12 @@ editor clone or a chat application. It does not pretend that a model provider is
 | Navigation | Projects; under the selected project, its six most recently active sessions with a running (filled), failed (red), interrupted (amber ring) or finished (hollow) mark, and no mark when only instructions were recorded. **All n sessions…** opens the palette. | Sidebar |
 | History | Every session of the selected project, with its state, under **Work history** in the command palette; **New temporary work session** is there too. | Palette |
 | View switch | `Work` / `Terminals n` segmented control beside the project name. Shortcut: ⌘J on macOS, Ctrl+Shift+J elsewhere. | Main header |
-| Work surface | Session header (title, an exception note when there is one, Copy log, Delete or Close, New session), the step log and the composer. | Main pane (default) |
+| Work surface | Session header (title, an exception note when there is one, New session, and a **More** menu with Copy log and Delete or Close), the step log and the composer. | Main pane (default) |
 | Step | `$` command or `›` instruction, the real state on the right, an output tail, then actions: Cancel, Inspect output, Run in terminal, Run as command. Interrupted steps and truncated output each get one explanatory line. | Step log |
-| Composer | Shell / Instruct mode, a single input, Run or Record, and a line stating execution authority or the missing provider. ↑ and ↓ recall earlier commands (or instructions) of the project. | Bottom of the work surface |
-| Inspector | Process facts (command, folder, environment, origin, PID, exit, forced kill, interruption, duration, line counts, kept versus omitted history) and the complete kept output, virtualized. Esc closes it. | Right of the work surface, on request |
-| Settings | **Save work sessions** switch with its privacy statement, and **Delete all…** (two clicks). | Settings › General |
+| Composer | Shell / Agent mode, a multi-line input (Enter sends, Shift+Enter starts a line, up to six lines), the model in Agent mode, Run / Send / Record or Stop, and a line stating the authority or what is missing. ↑ and ↓ recall earlier commands (or instructions) of the project. | Bottom of the work surface |
+| Agent turn | The request, then the model's text and one line per tool call (what, where, state) in the order produced; an approval opens inline under its call; failures and the end reason in place; a quiet usage footer when the provider reports usage. | Step log |
+| Inspector | For a tool call: what it is, who authorized it (or why it did not run), its input, what was shown for approval, and the result sent to the model. For a command: process facts (command, folder, environment, origin, PID, exit, forced kill, interruption, duration, line counts, kept versus omitted history) and the complete kept output, virtualized. Esc closes it. | Right of the work surface, on request |
+| Settings | **Save work sessions** switch with its privacy statement, and **Delete all…** (two clicks). **Model provider**: the API key (saved only in the system credential store), what is sent and who pays, and the reasoning effort. | Settings › General, Settings › Agents |
 | Terminals | The existing tabs, splits, launcher, agents and inspector. | Main pane, `Terminals` view |
 
 ### Typography and color
@@ -74,19 +76,44 @@ No new motion. Running a command happens tens of times a day, and the state chan
 text and a static mark. Animation there would be decoration, so the existing reduced-motion
 behavior is unaffected.
 
-## The composer and providers
+## The composer and the agent
 
-The composer has two explicit modes: **Shell** (the default) and **Instruct** (⌘/ on macOS,
+The composer has two explicit modes: **Shell** (the default) and **Agent** (⌘/ on macOS,
 Ctrl+/ elsewhere).
 
 - Shell: the text is a command line for the user's login shell, run in the project folder.
-- Instruct: the text is recorded as an `instruction.recorded` event with no provider and is
-  shown as **Not sent**, with the reason. `Run as command` is the explicit way to run it anyway.
-  A leading `$ ` is the visible escape that runs the rest as a command.
+- Agent, with a provider set up and a project folder: the text starts an agent turn. The note
+  under the input says who it goes to and the rule (`Anthropic API · <model> · reads run, edits
+  and commands ask first · Local · <folder>`). While the turn runs, the button is **Stop** and
+  the text typed next stays in the composer.
+- Agent without a provider, or without a folder: the text is recorded as **Not sent**, and the
+  note says which is missing. `Run as command` runs it on purpose. A leading `$ ` is the visible
+  escape that runs the rest as a command in either mode.
 
-When a provider (Génesis or another) is integrated, Instruct mode is where its requests start.
-Commands it proposes will carry their own origin and require approval (see
-[ARCHITECTURE.md](ARCHITECTURE.md)).
+## Agent turns (milestone 003)
+
+- **Observable activity only.** The log shows the model's visible text, each tool call as one
+  line (`Read lib/math.sh`, `$ sh test.sh`, `Edit lib/math.sh`) with its real state (Done,
+  Failed, Needs your approval, Declined, Not run, Outcome unknown), and the command's output
+  tail. Private reasoning is never shown as progress. The turn's status is text at the right
+  (Waiting for the model, Responding, Waiting for you, Running a tool, Finished, Stopped,
+  Stopped at a limit, Interrupted).
+- **Approvals in place.** An edit shows its exact diff and "Writes this change once, only if
+  the file is still exactly as shown". A command shows itself, the folder and the timeout, and
+  "Runs once with your permissions on this machine. It is not sandboxed." There are two
+  buttons, **Allow once** and **Decline**. Enter in the composer never answers an approval, so
+  a habit cannot approve anything.
+- **Stop** ends the model request at once and stops the turn's running commands (their whole
+  process group). Text already received stays.
+- **Failures in place.** A failed request says so in red, a limit in amber, and *Outcome
+  unknown* explains that a call started but its end was not seen.
+- **Usage** is a quiet footer (`3 request(s) · 12.4k input · 9.8k from cache · 1.1k output ·
+  model`). Values the provider did not report are left out, never shown as zero.
+- **Header.** Copy log and Delete moved into a **More** menu. The header keeps the title,
+  history exceptions and New session.
+
+Decided against: chat bubbles, cards, avatars, a typing indicator, a separate "agent panel",
+showing partial tool input while it streams, and an "always allow" control.
 
 ## Persistent work (milestone 002)
 
@@ -116,6 +143,6 @@ context and is one click away from Keep).
 
 ## Out of scope for this milestone
 
-Model providers, structured agent integration, diffs, artifacts, browser previews, remote
-environments, interactive input for work-surface commands, renaming sessions, searching inside
-history, and restoring the composer's unsent draft.
+Other providers, multi-agent work, model routing, MCP, artifacts and browser previews, remote
+environments, interactive input for work-surface commands, renaming sessions, and searching
+inside history.

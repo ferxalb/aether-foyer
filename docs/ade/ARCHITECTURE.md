@@ -1,7 +1,8 @@
 # ADR 001: Work sessions as an application-owned event log
 
 Status: accepted (milestone 001), extended by milestone 002 (persistent work; storage details
-in [PERSISTENCE.md](PERSISTENCE.md)).
+in [PERSISTENCE.md](PERSISTENCE.md)) and milestone 003 (agent turns; contract in
+[RUNTIME.md](RUNTIME.md)).
 
 ## Context
 
@@ -31,8 +32,11 @@ Introduce **work sessions** in a GPUI-free module, `src/work/`, and a presentati
 | Runtime | `work/runtime.rs`, `work/process_group.rs` | Starts a command, streams stdout and stderr, reports the OS exit, and cancels the whole process group. |
 | Output | `work/output.rs` | Bounded, line-oriented projection: ANSI stripped, `\r` rewinds, stream-tagged. |
 | Composer rules | `work/composer.rs` | Explicit Shell / Instruct classification. Prose is never a command. |
-| Presentation | `workspace/work/*`, `workspace/work_*.rs` | `WorkSurface` entity (sessions, persistence glue, recall, header, composer, inspector), project page, view switch, sidebar rows, palette history, settings. |
-| Provider | none yet | The seam is the `instruction.recorded` event (with `"provider": null`) and `Origin`. |
+| Turns | `work/turn.rs`, `work/turn_event.rs`, `work/reduce_turn.rs`, `work/codec_turn.rs` | Agent turns as steps: requests, items, tool calls and their states, validated like commands (milestone 003). |
+| Agent harness | `harness/` (no GPUI) | Turn loop, response handling, call validation, fixed authority policy, native tools confined to the project, context projection, journal, limits. |
+| Provider | `harness/provider.rs`, `harness/anthropic/` | Provider interface (streamed events, cancel, classified errors) and the Anthropic Messages API adapter (HTTP, SSE, assembly, retries). |
+| Evaluation | `harness/eval/` | `--agent-eval`: scripted scenarios, crash simulation, measurements, optional live run. |
+| Presentation | `workspace/work/*`, `workspace/work_*.rs` | `WorkSurface` entity (sessions, persistence glue, recall, header and its menu, composer, turns, approvals, inspector, provider settings), project page, view switch, sidebar rows, palette history, settings. |
 
 ### Event contract v1
 
@@ -88,17 +92,18 @@ never touches a PTY. **Run in terminal** starts a new terminal session through t
 
 ## Consequences
 
-- Providers plug in at the session layer. A provider will append events: instructions sent,
-  responses, and proposed commands with a new `Origin` that requires approval. The workspace
-  renders events and does not need redesigning.
+- Providers plug in at the session layer (done in milestone 003). A turn appends events,
+  and the commands it runs are ordinary command steps with `Origin` `agent` linked to their
+  call. The workspace renders events and was not redesigned.
 - A new environment (remote machine, container, VM) is a new `Environment` variant. The runtime
   and UI only use its interface.
 - Inspectable things are an `Inspect` enum. Diffs, artifacts and previews will be new variants
   rendered by the same contextual panel.
 - Work sessions are saved by appending their JSON Lines and restored by replaying them through
   the same validated reducer (milestone 002). Replay has no side effects.
-- A provider will append its events through `WorkSession::apply` like the runtime does, and
-  gets the same validation, storage and replay.
+- The agent appends its events through `WorkSession::apply` like the runtime does, and gets
+  the same validation, storage and replay. Its loop runs off the UI thread with a mirror of
+  the session, and only a durability barrier and approvals make it wait for the UI.
 - Commands in the work surface cannot read stdin and are not interactive. Interactive programs
   and coding agents belong in terminals, and the UI says so.
 - They run in a non-interactive login shell, so aliases and functions defined only in

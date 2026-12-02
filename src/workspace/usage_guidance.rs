@@ -31,8 +31,7 @@ fn classify(found: Option<(Origin, serde_json::Value)>, consent: bool) -> Setup 
     }
 }
 
-const NEW_SESSION: &str =
-    "Start a new Claude Code session from Foyer and send a message; limits appear after its first reply. Sessions that were already open never report. Only subscription plans (Pro, Max) report limits.";
+const NEW_SESSION: &str = "Start a new Claude Code session from Foyer and send a message; limits appear after its first reply. Sessions that were already open never report. Only subscription plans (Pro, Max) report limits.";
 
 impl Workspace {
     pub(super) fn claude_empty(&self, theme: &UiTheme, cx: &mut Context<Self>) -> gpui_kit::Div {
@@ -79,7 +78,12 @@ impl Workspace {
     }
 
     /// Explains the trade-off and offers the single switch that fixes it.
-    fn consent_card(&self, origin: Origin, theme: &UiTheme, cx: &mut Context<Self>) -> gpui_kit::Div {
+    fn consent_card(
+        &self,
+        origin: Origin,
+        theme: &UiTheme,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Div {
         note_card(
             format!(
                 "You have your own status line in {}, so Foyer keeps it and collects nothing. To see limits here, allow Foyer to forward it: for new Claude Code sessions, a small bridge records the usage data and passes Claude Code’s input to your command unchanged. Your command, its output and your settings files are not modified.",
@@ -115,9 +119,21 @@ mod tests {
     fn each_setup_gets_its_own_guidance() {
         let cmd = json!({"type": "command", "command": "x.sh"});
         assert_eq!(classify(None, false), Setup::Plain);
-        assert_eq!(classify(Some((Origin::User, cmd.clone())), false), Setup::NeedsConsent(Origin::User));
-        assert_eq!(classify(Some((Origin::User, cmd.clone())), true), Setup::Forwarding(Origin::User));
-        assert_eq!(classify(Some((Origin::Managed, cmd.clone())), true), Setup::Managed);
-        assert_eq!(classify(Some((Origin::Project, json!({"type": "static"}))), true), Setup::Unsupported(Origin::Project));
+        assert_eq!(
+            classify(Some((Origin::User, cmd.clone())), false),
+            Setup::NeedsConsent(Origin::User)
+        );
+        assert_eq!(
+            classify(Some((Origin::User, cmd.clone())), true),
+            Setup::Forwarding(Origin::User)
+        );
+        assert_eq!(
+            classify(Some((Origin::Managed, cmd.clone())), true),
+            Setup::Managed
+        );
+        assert_eq!(
+            classify(Some((Origin::Project, json!({"type": "static"}))), true),
+            Setup::Unsupported(Origin::Project)
+        );
     }
 }

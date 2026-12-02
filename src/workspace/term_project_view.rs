@@ -155,7 +155,13 @@ impl Workspace {
                     ),
             )
             .trigger_style_with(move |button| {
-                style_button(button, false, ButtonVariant::Ghost, ButtonSize::Sm, &style_theme)
+                style_button(
+                    button,
+                    false,
+                    ButtonVariant::Ghost,
+                    ButtonSize::Sm,
+                    &style_theme,
+                )
             })
     }
 
@@ -199,7 +205,8 @@ impl Workspace {
             .map_or_else(|| "—".to_string(), |pid| pid.to_string());
         let title = session.view.read(cx).title().map(str::to_string);
         let exited = session.view.read(cx).exited().is_some();
-        let facts = self.inspector_process_facts(session, state, pid, cols, rows, title, &theme, cx);
+        let facts =
+            self.inspector_process_facts(session, state, pid, cols, rows, title, &theme, cx);
         let reports = self.inspector_provider_facts(session, exited, &theme);
         div()
             .id("session-inspector")
@@ -337,7 +344,11 @@ pub(super) fn claude_report_facts(
     let activity = if exited { "Last activity" } else { "Activity" };
     div()
         .child(inspector_section("Reported by Claude Code", theme))
-        .child(inspector_row(activity, report.activity.label().to_string(), theme))
+        .child(inspector_row(
+            activity,
+            report.activity.label().to_string(),
+            theme,
+        ))
         .when_some(report.detail.clone(), |element, detail| {
             element.child(inspector_row("Detail", detail, theme))
         })
@@ -345,7 +356,11 @@ pub(super) fn claude_report_facts(
             element.child(inspector_row("Model", model, theme))
         })
         .when_some(report.session_id.clone(), |element, id| {
-            element.child(inspector_row("Agent session", id.chars().take(8).collect(), theme))
+            element.child(inspector_row(
+                "Agent session",
+                id.chars().take(8).collect(),
+                theme,
+            ))
         })
         .when_some(report.last_ms, |element, ms| {
             element.child(inspector_row("Last report", ago(ms), theme))

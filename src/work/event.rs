@@ -11,16 +11,23 @@
 //! Changing the meaning of a field or removing one requires a new version; adding an event
 //! type or an optional field does not.
 
+pub use super::turn_event::{CallId, TurnEvent};
+
 pub const EVENT_VERSION: u32 = 1;
 
 /// A step's id, unique within its session.
 pub type StepId = u32;
 
-/// Who authorized an action. Only the user can start commands in this version; a future
-/// provider-proposed command will carry its own origin and require explicit approval.
+/// Who started a command: the user, or an agent turn's tool call (which only runs with an
+/// authority recorded in that turn: see `tool.started`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
     User,
+    /// Tool call `call` of turn `turn` (milestone 003).
+    Agent {
+        turn: StepId,
+        call: CallId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +46,10 @@ pub struct ExitFacts {
     /// Foyer sent SIGKILL to the process group because SIGTERM had not ended it. Optional in
     /// JSON (absent means false).
     pub forced: bool,
+    /// After a cancel, members of the process group were still alive when Foyer stopped waiting
+    /// for them (they could not be stopped within the deadline). Optional in JSON (absent means
+    /// false). Added in milestone 003.
+    pub lingering: bool,
 }
 
 /// Why Foyer stopped observing a command before seeing it end.
@@ -114,6 +125,8 @@ pub enum Event {
         step: StepId,
         reason: Interruption,
     },
+    /// An agent turn's events (milestone 003); see [`TurnEvent`].
+    Turn(TurnEvent),
 }
 
 impl Event {
@@ -127,6 +140,7 @@ impl Event {
             | Self::CancelRequested { step }
             | Self::CommandExited { step, .. }
             | Self::CommandInterrupted { step, .. } => *step,
+            Self::Turn(event) => event.step(),
         }
     }
 
@@ -140,6 +154,7 @@ impl Event {
             Self::CancelRequested { .. } => "cancel.requested",
             Self::CommandExited { .. } => "command.exited",
             Self::CommandInterrupted { .. } => "command.interrupted",
+            Self::Turn(event) => event.kind(),
         }
     }
 
@@ -150,6 +165,7 @@ impl Event {
             Self::InstructionRecorded { .. }
                 | Self::CommandStarted { .. }
                 | Self::CommandSpawnFailed { .. }
+                | Self::Turn(TurnEvent::Submitted { .. })
         )
     }
 }

@@ -73,10 +73,13 @@ pub fn encode(event: &Event, at_ms: u64) -> Value {
             origin,
             pid,
             ..
-        } => json!({
-            "line": line, "cwd": cwd, "environment": environment,
-            "origin": origin_name(*origin), "pid": pid,
-        }),
+        } => {
+            let mut fields = json!({
+                "line": line, "cwd": cwd, "environment": environment, "pid": pid,
+            });
+            super::codec_turn::encode_origin(*origin, &mut fields);
+            fields
+        }
         Event::CommandSpawnFailed {
             line,
             cwd,
@@ -84,10 +87,13 @@ pub fn encode(event: &Event, at_ms: u64) -> Value {
             origin,
             error,
             ..
-        } => json!({
-            "line": line, "cwd": cwd, "environment": environment,
-            "origin": origin_name(*origin), "error": error,
-        }),
+        } => {
+            let mut fields = json!({
+                "line": line, "cwd": cwd, "environment": environment, "error": error,
+            });
+            super::codec_turn::encode_origin(*origin, &mut fields);
+            fields
+        }
         Event::Output { stream, text, .. } => json!({
             "stream": match stream { Stream::Stdout => "stdout", Stream::Stderr => "stderr" },
             "text": text,
@@ -99,20 +105,18 @@ pub fn encode(event: &Event, at_ms: u64) -> Value {
             if exit.forced {
                 fields["forced"] = true.into();
             }
+            if exit.lingering {
+                fields["lingering"] = true.into();
+            }
             fields
         }
         Event::CommandInterrupted { reason, .. } => json!({ "reason": reason.name() }),
+        Event::Turn(turn) => super::codec_turn::encode_turn(turn),
     };
     if let (Value::Object(target), Value::Object(extra)) = (&mut value, fields) {
         target.extend(extra);
     }
     value
-}
-
-fn origin_name(origin: Origin) -> &'static str {
-    match origin {
-        Origin::User => "user",
-    }
 }
 
 pub fn decode(line: &str) -> Decoded {
@@ -223,7 +227,13 @@ fn decode_event(kind: &str, map: &Map<String, Value>) -> Result<Decoded, Unsuppo
                 .and_then(Interruption::from_name)
                 .ok_or(bad("reason"))?,
         },
-        other => return Err(Unsupported::UnknownType(other.to_string())),
+        other => {
+            return match super::codec_turn::decode_turn(other, step, map) {
+                Some(Ok(event)) => Ok(Decoded::Event { at, event }),
+                Some(Err(e)) => Err(e),
+                None => Err(Unsupported::UnknownType(other.to_string())),
+            };
+        }
     };
     Ok(Decoded::Event { at, event })
 }
@@ -241,14 +251,15 @@ fn exit_facts(map: &Map<String, Value>) -> Result<ExitFacts, Unsupported> {
         code: int("code")?,
         signal: int("signal")?,
         forced: map.get("forced").and_then(Value::as_bool).unwrap_or(false),
+        lingering: map
+            .get("lingering")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     })
 }
 
 fn origin(map: &Map<String, Value>) -> Result<Origin, Unsupported> {
-    match str_field(map, "origin") {
-        Some("user") => Ok(Origin::User),
-        _ => Err(Unsupported::InvalidFields("origin")),
-    }
+    super::codec_turn::decode_origin(map)
 }
 
 fn str_field<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a str> {

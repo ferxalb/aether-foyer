@@ -87,6 +87,22 @@ pub(super) fn click(cx: &mut VisualTestContext, selector: &str) {
     draw(cx);
 }
 
+/// Opens the session header's overflow menu by clicking it, then clicks its row `index`.
+pub(super) fn click_session_menu(
+    view: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    index: usize,
+) {
+    click(cx, "work-session-menu");
+    draw(cx);
+    let menu = work(view, cx).read_with(cx, |w, _| w.session_menu.state.clone());
+    let row = menu.read_with(cx, |m, _| m.row_bounds(0, index));
+    cx.simulate_mouse_move(row.center(), None, Default::default());
+    draw(cx);
+    cx.simulate_click(row.center(), Default::default());
+    draw(cx);
+}
+
 pub(super) fn composer_focused(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> bool {
     let work = work(view, cx);
     cx.update(|window, cx| {

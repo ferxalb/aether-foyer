@@ -48,7 +48,12 @@ fn echo_latency() {
         v.push(t.elapsed());
         core.take_dirty();
     }
-    println!("keystroke -> parsed + wakeup   p50 {}   p99 {}   max {}", us(pct(&mut v, 0.5)), us(pct(&mut v, 0.99)), us(pct(&mut v, 1.0)));
+    println!(
+        "keystroke -> parsed + wakeup   p50 {}   p99 {}   max {}",
+        us(pct(&mut v, 0.5)),
+        us(pct(&mut v, 0.99)),
+        us(pct(&mut v, 1.0))
+    );
     core.kill();
 }
 
@@ -61,7 +66,12 @@ fn write_cost() {
         core.write(b"x");
         v.push(t.elapsed());
     }
-    println!("Core::write (UI thread)        p50 {}   p99 {}   max {}", us(pct(&mut v, 0.5)), us(pct(&mut v, 0.99)), us(pct(&mut v, 1.0)));
+    println!(
+        "Core::write (UI thread)        p50 {}   p99 {}   max {}",
+        us(pct(&mut v, 0.5)),
+        us(pct(&mut v, 0.99)),
+        us(pct(&mut v, 1.0))
+    );
     // A 4 MiB paste into a child that never reads must not block the caller.
     let (stuck, _r) = Core::spawn(&spec("/bin/sleep", &["5"], 120, 40)).unwrap();
     let big = vec![b'a'; 4 << 20];
@@ -75,7 +85,10 @@ fn write_cost() {
 fn throughput() {
     // Pre-generate the text so only the PTY + VT path is timed (no `tr | fold` in the loop).
     let path = std::env::temp_dir().join("foyer-bench-vt.txt");
-    let line = format!("{}\n", "the quick brown fox \x1b[32mjumps\x1b[0m over the lazy dog ".repeat(2));
+    let line = format!(
+        "{}\n",
+        "the quick brown fox \x1b[32mjumps\x1b[0m over the lazy dog ".repeat(2)
+    );
     let n = 32usize << 20;
     std::fs::write(&path, line.repeat(n / line.len())).unwrap();
     let n = n / line.len() * line.len();
@@ -90,7 +103,12 @@ fn throughput() {
     }
     let s = t.elapsed().as_secs_f64();
     std::fs::remove_file(&path).ok();
-    println!("PTY+VT throughput (cat file)   {:.0} MB/s ({} MiB in {:.2}s)", n as f64 / s / 1e6, n >> 20, s);
+    println!(
+        "PTY+VT throughput (cat file)   {:.0} MB/s ({} MiB in {:.2}s)",
+        n as f64 / s / 1e6,
+        n >> 20,
+        s
+    );
 }
 
 /// What a frame costs under the term lock: walking every visible cell.
@@ -112,18 +130,33 @@ fn grid_walk() {
         std::hint::black_box(n);
         v.push(t.elapsed());
     }
-    println!("grid walk 200x50 (lock held)   p50 {}   p99 {}", us(pct(&mut v, 0.5)), us(pct(&mut v, 0.99)));
+    println!(
+        "grid walk 200x50 (lock held)   p50 {}   p99 {}",
+        us(pct(&mut v, 0.5)),
+        us(pct(&mut v, 0.99))
+    );
     let mut v = Vec::new();
     for _ in 0..20 {
         let t = Instant::now();
         std::hint::black_box(core.search("99"));
         v.push(t.elapsed());
     }
-    println!("search 10k-line scrollback     p50 {}   p99 {}", us(pct(&mut v, 0.5)), us(pct(&mut v, 0.99)));
+    println!(
+        "search 10k-line scrollback     p50 {}   p99 {}",
+        us(pct(&mut v, 0.5)),
+        us(pct(&mut v, 0.99))
+    );
 }
 
 fn main() {
-    println!("AETHER Foyer core benchmarks ({} build)", if cfg!(debug_assertions) { "DEBUG" } else { "release" });
+    println!(
+        "AETHER Foyer core benchmarks ({} build)",
+        if cfg!(debug_assertions) {
+            "DEBUG"
+        } else {
+            "release"
+        }
+    );
     echo_latency();
     write_cost();
     grid_walk();

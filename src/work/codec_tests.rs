@@ -11,6 +11,7 @@ fn every_event_round_trips() {
         code,
         signal,
         forced,
+        lingering: false,
     };
     for event in [
         Event::InstructionRecorded {
@@ -134,8 +135,13 @@ fn unreadable_lines_are_classified_not_guessed() {
         NewerVersion(2)
     );
     assert_eq!(
+        unsupported(r#"{"v":1,"at":1,"type":"artifact.created","step":1}"#),
+        UnknownType("artifact.created".into())
+    );
+    // Known since milestone 003: an incomplete record is invalid, not unknown.
+    assert_eq!(
         unsupported(r#"{"v":1,"at":1,"type":"tool.proposed","step":1}"#),
-        UnknownType("tool.proposed".into())
+        InvalidFields("call")
     );
     assert_eq!(
         unsupported(r#"{"v":1,"at":1,"type":"output","step":1,"stream":"tty","text":""}"#),
@@ -157,4 +163,26 @@ fn unknown_optional_fields_are_ignored() {
             event: Event::CancelRequested { step: 4 }
         }
     );
+}
+
+#[test]
+fn lingering_is_optional_and_round_trips() {
+    let exit = ExitFacts {
+        code: None,
+        signal: Some(9),
+        forced: true,
+        lingering: true,
+    };
+    let event = Event::CommandExited { step: 3, exit };
+    let line = encode(&event, 9).to_string();
+    assert!(line.contains("\"lingering\":true"), "{line}");
+    assert_eq!(decode(&line), Decoded::Event { at: 9, event });
+    let old = r#"{"v":1,"at":1,"type":"command.exited","step":1,"code":0,"signal":null}"#;
+    match decode(old) {
+        Decoded::Event {
+            event: Event::CommandExited { exit, .. },
+            ..
+        } => assert!(!exit.lingering && !exit.forced),
+        other => panic!("{other:?}"),
+    }
 }

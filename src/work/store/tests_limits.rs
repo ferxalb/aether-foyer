@@ -134,3 +134,36 @@ fn a_colliding_id_never_appends_to_another_sessions_file() {
     assert_eq!(fs::read(paths.session_file(first.id)).unwrap(), before);
     assert_eq!(other_failures.try_recv().unwrap().session, Some(other.id));
 }
+
+/// The barrier answers only after the session's records are on disk and synchronized, and
+/// refuses for a session that has no file or can no longer be written.
+#[test]
+fn the_durability_barrier_confirms_written_records_or_says_why_not() {
+    let paths = temp_store("barrier");
+    let (writer, _failures) = Writer::spawn(paths.clone());
+    let mut session = WorkSession::new(SessionId(0xb1), project("p"), 1);
+    session.apply(2, started(1, "true")).unwrap();
+    save(&writer, &mut session);
+    let (tx, rx) = async_channel::bounded(1);
+    writer.send(Op::Barrier {
+        session: session.id,
+        done: tx,
+    });
+    assert_eq!(rx.recv_blocking().unwrap(), Ok(()));
+    let text = fs::read_to_string(paths.session_file(session.id)).unwrap();
+    assert!(
+        text.contains("command.started"),
+        "written before the answer"
+    );
+
+    let (tx, rx) = async_channel::bounded(1);
+    writer.send(Op::Barrier {
+        session: SessionId(0xdead),
+        done: tx,
+    });
+    assert!(
+        rx.recv_blocking().unwrap().is_err(),
+        "no file, no durability"
+    );
+    fs::remove_dir_all(paths.root.parent().unwrap()).ok();
+}

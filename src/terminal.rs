@@ -191,8 +191,7 @@ impl Core {
         }
     }
 
-    /// Everything on the grid and in scrollback as plain text.
-    #[cfg(test)]
+    /// Everything on the grid and in scrollback as plain text (tests and the evaluation).
     pub fn text(&self) -> String {
         use alacritty_terminal::index::{Column, Point};
         self.with_term(|t| {

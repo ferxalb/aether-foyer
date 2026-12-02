@@ -150,7 +150,9 @@ impl Workspace {
                 None => "Not found. Install it, then re-detect.".into(),
             }
         };
+        let provider = self.work.clone();
         div()
+            .child(provider.update(cx, |w, cx| w.render_provider_settings(row, cx)))
             .child(row(
                 "Terminal".into(),
                 format!(

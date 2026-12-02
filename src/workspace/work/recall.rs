@@ -30,11 +30,15 @@ impl WorkSurface {
             .iter()
             .filter(|s| self.owner(s) == Some(project))
             .flat_map(|s| s.steps())
+            .filter(|step| step.agent_origin().is_none())
             .filter(|step| {
                 matches!(
                     (&step.kind, self.mode),
                     (StepKind::Command { .. }, Mode::Shell)
-                        | (StepKind::Instruction { .. }, Mode::Instruct)
+                        | (
+                            StepKind::Instruction { .. } | StepKind::Turn(_),
+                            Mode::Instruct
+                        )
                 )
             })
             .map(|step| (step.started_ms, step.text()))

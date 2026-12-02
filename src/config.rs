@@ -146,9 +146,8 @@ impl Config {
                 "remember_commands" => config.remember_commands = flag(),
                 "save_work_history" => config.save_work_history = flag(),
                 "project_uid" => {
-                    if let Some((Ok(index), uid)) = value
-                        .split_once('\t')
-                        .map(|(i, u)| (i.parse::<usize>(), u))
+                    if let Some((Ok(index), uid)) =
+                        value.split_once('\t').map(|(i, u)| (i.parse::<usize>(), u))
                     {
                         uids.push((index, uid.to_string()));
                     }

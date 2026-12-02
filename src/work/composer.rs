@@ -24,7 +24,7 @@ impl Mode {
     pub fn label(self) -> &'static str {
         match self {
             Self::Shell => "Shell",
-            Self::Instruct => "Instruct",
+            Self::Instruct => "Agent",
         }
     }
 }

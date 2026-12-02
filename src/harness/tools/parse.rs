@@ -1,0 +1,125 @@
+//! Tool input validation against each tool's schema. Strict: an unknown tool, an unknown field,
+//! a missing required field, a wrong type or a value out of range is an error the model reads,
+//! and nothing runs.
+
+use serde_json::{Map, Value};
+
+use super::Invocation;
+
+struct Input<'a> {
+    tool: &'a str,
+    map: &'a Map<String, Value>,
+}
+
+impl Input<'_> {
+    fn only(&self, allowed: &[&str]) -> Result<(), String> {
+        match self.map.keys().find(|k| !allowed.contains(&k.as_str())) {
+            Some(k) => Err(format!("{}: unknown field `{k}`", self.tool)),
+            None => Ok(()),
+        }
+    }
+
+    fn string(&self, key: &str) -> Result<Option<String>, String> {
+        match self.map.get(key) {
+            None => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s.clone())),
+            Some(_) => Err(format!("{}: `{key}` must be a string", self.tool)),
+        }
+    }
+
+    fn required(&self, key: &str) -> Result<String, String> {
+        self.string(key)?
+            .ok_or_else(|| format!("{}: `{key}` is required", self.tool))
+    }
+
+    fn int(&self, key: &str, default: u32, range: (u32, u32)) -> Result<u32, String> {
+        let value = match self.map.get(key) {
+            None => return Ok(default),
+            Some(v) => v.as_u64().and_then(|n| u32::try_from(n).ok()),
+        };
+        value
+            .filter(|n| (range.0..=range.1).contains(n))
+            .ok_or_else(|| {
+                format!(
+                    "{}: `{key}` must be an integer from {} to {}",
+                    self.tool, range.0, range.1
+                )
+            })
+    }
+
+    fn bool(&self, key: &str) -> Result<bool, String> {
+        match self.map.get(key) {
+            None => Ok(false),
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(_) => Err(format!("{}: `{key}` must be true or false", self.tool)),
+        }
+    }
+}
+
+/// Validates a proposed call. `Err` is what the model is told.
+pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
+    let Value::Object(map) = input else {
+        return Err(format!("{tool}: the input must be a JSON object"));
+    };
+    let i = Input { tool, map };
+    let path = || Ok::<_, String>(i.string("path")?.unwrap_or_else(|| ".".into()));
+    Ok(match tool {
+        "list_files" => {
+            i.only(&["path", "depth"])?;
+            Invocation::ListFiles {
+                path: path()?,
+                depth: i.int("depth", 2, (1, 4))?,
+            }
+        }
+        "read_file" => {
+            i.only(&["path", "start", "lines"])?;
+            Invocation::ReadFile {
+                path: i.required("path")?,
+                start: i.int("start", 1, (1, u32::MAX))?,
+                lines: i.int("lines", 400, (1, 2000))?,
+            }
+        }
+        "search_text" => {
+            i.only(&["query", "path"])?;
+            let query = i.required("query")?;
+            if query.is_empty() || query.contains('\n') {
+                return Err("search_text: `query` must be one non-empty line".into());
+            }
+            Invocation::SearchText {
+                query,
+                path: path()?,
+            }
+        }
+        "edit_file" => {
+            i.only(&["path", "old_text", "new_text"])?;
+            Invocation::EditFile {
+                path: i.required("path")?,
+                old_text: i.required("old_text")?,
+                new_text: i.required("new_text")?,
+            }
+        }
+        "run_command" => {
+            i.only(&["command", "timeout_secs"])?;
+            let command = i.required("command")?;
+            if command.trim().is_empty() || command.contains('\0') {
+                return Err("run_command: `command` must not be empty".into());
+            }
+            Invocation::RunCommand {
+                command,
+                timeout_secs: i.int("timeout_secs", 120, (1, 600))?,
+            }
+        }
+        "git_status" => {
+            i.only(&[])?;
+            Invocation::GitStatus
+        }
+        "git_diff" => {
+            i.only(&["path", "staged"])?;
+            Invocation::GitDiff {
+                path: i.string("path")?,
+                staged: i.bool("staged")?,
+            }
+        }
+        other => return Err(format!("There is no tool named `{other}`.")),
+    })
+}

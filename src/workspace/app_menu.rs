@@ -21,21 +21,26 @@ pub(super) fn install_menus(cx: &mut App) {
     use gpui_kit::base::input::{Copy, Cut, Paste, SelectAll};
     use gpui_kit::{Menu, MenuItem, OsAction, SystemMenuType};
     cx.on_action(|_: &Quit, cx| {
-        // Quit goes through the workspace so running sessions can be confirmed first.
-        let mut asked = false;
-        for handle in cx.windows() {
-            handle
-                .update(cx, |_, window, cx| {
-                    if let Some(entity) = window.root::<Workspace>().flatten() {
-                        entity.update(cx, |t, cx| t.request_quit(window, cx));
-                        asked = true;
-                    }
-                })
-                .ok();
-        }
-        if !asked {
-            cx.quit();
-        }
+        // Quit goes through the workspace so running sessions can be confirmed first. A key
+        // binding delivers this action while its window is still dispatching the keystroke, and
+        // updating that window from here would fail (silently quitting without asking), so the
+        // request runs once the dispatch is over. The menu path is deferred the same way.
+        cx.defer(|cx| {
+            let mut asked = false;
+            for handle in cx.windows() {
+                handle
+                    .update(cx, |_, window, cx| {
+                        if let Some(entity) = window.root::<Workspace>().flatten() {
+                            entity.update(cx, |t, cx| t.request_quit(window, cx));
+                            asked = true;
+                        }
+                    })
+                    .ok();
+            }
+            if !asked {
+                cx.quit();
+            }
+        });
     });
     cx.set_menus([
         Menu::new("AETHER Foyer").items([
