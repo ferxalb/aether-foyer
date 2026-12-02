@@ -143,6 +143,9 @@ pub enum StreamEvent {
     },
     Completed(Completion),
     Failed(ProviderError),
+    /// Nothing arrived for a moment (sent periodically while waiting), so buffered text can be
+    /// shown without waiting for the next chunk.
+    Idle,
 }
 
 /// A shared cancel request for one turn.

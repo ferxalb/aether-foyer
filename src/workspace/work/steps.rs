@@ -30,6 +30,9 @@ impl WorkSurface {
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(turn) = step.turn() {
+            return self.render_turn(session, step, turn, theme, cx);
+        }
         let command = matches!(step.kind, StepKind::Command { .. });
         let glyph = if command { "$" } else { "›" };
         let text = div()

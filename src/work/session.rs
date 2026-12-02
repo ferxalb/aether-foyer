@@ -208,6 +208,24 @@ impl WorkSession {
     }
 
     fn interrupt_turn(&mut self, at_ms: u64, step: StepId, reason: Interruption) {
+        let why = match reason {
+            Interruption::Quit => "Foyer quit while this turn was running.",
+            Interruption::Unobserved => "Foyer stopped unexpectedly while this turn was running.",
+        };
+        self.close_turn(at_ms, step, Outcome::Interrupted, why, reason);
+    }
+
+    /// Ends an open turn that its loop can no longer end: its running commands are recorded
+    /// as interrupted, its running calls as unknown (they may have partly run), and the rest
+    /// as not run. Nothing is signalled or repeated.
+    pub fn close_turn(
+        &mut self,
+        at_ms: u64,
+        step: StepId,
+        outcome: Outcome,
+        why: &str,
+        reason: Interruption,
+    ) {
         let Some(turn) = self
             .step(step)
             .and_then(|s| s.turn())
@@ -221,6 +239,21 @@ impl WorkSession {
             .filter(|c| matches!(c.state, CallState::Running { .. }))
             .map(|c| c.call)
             .collect();
+        let commands: Vec<StepId> = self
+            .steps
+            .iter()
+            .filter(|s| s.state.is_running() && s.agent_origin().is_some_and(|(t, _)| t == step))
+            .map(|s| s.id)
+            .collect();
+        for command in commands {
+            let _ = self.apply(
+                at_ms,
+                Event::CommandInterrupted {
+                    step: command,
+                    reason,
+                },
+            );
+        }
         for call in running {
             let event = TurnEvent::ToolUnknown {
                 step,
@@ -229,13 +262,9 @@ impl WorkSession {
             };
             let _ = self.apply(at_ms, Event::Turn(event));
         }
-        let why = match reason {
-            Interruption::Quit => "Foyer quit while this turn was running.",
-            Interruption::Unobserved => "Foyer stopped unexpectedly while this turn was running.",
-        };
         let ended = TurnEvent::Ended {
             step,
-            outcome: Outcome::Interrupted,
+            outcome,
             reason: why.into(),
         };
         let _ = self.apply(at_ms, Event::Turn(ended));

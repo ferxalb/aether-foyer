@@ -34,6 +34,11 @@ impl ApiKey {
     pub(super) fn expose(&self) -> &str {
         &self.0
     }
+
+    /// The bytes handed to the system credential store (the only place a key is kept).
+    pub fn expose_for_storage(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
 }
 
 impl fmt::Debug for ApiKey {

@@ -134,7 +134,10 @@ fn pump(
         }
         let msg = match rx.recv_timeout(POLL) {
             Ok(msg) => msg,
-            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Timeout) => {
+                out(StreamEvent::Idle);
+                continue;
+            }
             Err(RecvTimeoutError::Disconnected) => Msg::End,
         };
         match msg {

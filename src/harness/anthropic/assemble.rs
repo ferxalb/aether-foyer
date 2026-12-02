@@ -40,10 +40,6 @@ fn protocol(message: impl Into<String>) -> ProviderError {
 }
 
 impl Assembler {
-    pub fn finished(&self) -> bool {
-        self.done
-    }
-
     /// Takes one event; returns what it reports. An `Err` ends the response.
     pub fn take(&mut self, event: &SseEvent) -> Result<Vec<StreamEvent>, ProviderError> {
         if self.done {

@@ -117,6 +117,18 @@ impl<'a> Recorder<'a> {
         Ok(())
     }
 
+    /// Writes buffered text that has waited [`TEXT_WAIT`] (the stream went quiet).
+    pub fn flush_if_due(&mut self) -> Result<(), String> {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.since.elapsed() >= TEXT_WAIT)
+        {
+            return self.flush();
+        }
+        Ok(())
+    }
+
     pub fn flush(&mut self) -> Result<(), String> {
         match self.pending.take() {
             Some(p) if !p.text.is_empty() => self.write(Event::Turn(TurnEvent::ModelText {

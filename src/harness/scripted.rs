@@ -69,7 +69,9 @@ impl Provider for Scripted {
             Some(Reply::Hang(events)) => {
                 let partial = !events.is_empty();
                 events.into_iter().for_each(&mut *out);
-                while !cancel.sleep(Duration::from_millis(20)) {}
+                while !cancel.sleep(Duration::from_millis(20)) {
+                    out(StreamEvent::Idle);
+                }
                 out(StreamEvent::Failed(cancelled(partial)));
             }
         }

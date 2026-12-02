@@ -18,7 +18,7 @@ use crate::ui::{
 use crate::work::Interruption;
 use crate::work::session::{Step, StepKind, StepState};
 
-const WIDTH: f32 = 440.;
+pub(super) const WIDTH: f32 = 440.;
 
 impl WorkSurface {
     pub(super) fn render_inspector(
@@ -27,7 +27,12 @@ impl WorkSurface {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui_kit::AnyElement> {
-        let Inspect::Output(session, step_id) = self.inspecting?;
+        let (session, step_id) = match self.inspecting? {
+            Inspect::Output(session, step) => (session, step),
+            Inspect::Call(session, step, call) => {
+                return self.render_call_inspector(session, step, call, theme, cx);
+            }
+        };
         let session = self.sessions.iter().find(|s| s.id == session)?;
         let step = session.step(step_id)?;
         let lines: Rc<Vec<_>> = Rc::new(step.output.lines().collect());

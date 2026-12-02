@@ -52,6 +52,7 @@ pub(super) fn stream_event(
         StreamEvent::Text { index, text } => rec.text(n, index, &text),
         StreamEvent::ToolCall(proposed) => calls::propose(rec, n, proposed),
         StreamEvent::Retrying { .. } => Ok(()),
+        StreamEvent::Idle => rec.flush_if_due(),
         StreamEvent::Completed(done) => {
             *outcome = Some(Ok(done.stop.clone()));
             rec.turn_event(T::ModelCompleted {
