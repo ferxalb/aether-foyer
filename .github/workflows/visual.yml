@@ -44,6 +44,10 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends ffmpeg
           sh scripts/visual/capture_persistence.sh target/debug/aether-foyer visual-review/persistence
+      - name: Capture agent turns with the scripted fixture provider
+        run: sh scripts/visual/capture_agent.sh target/debug/aether-foyer visual-review/agent
+      - name: Record an agent interaction end to end (approval, result, follow-up, compact)
+        run: sh scripts/visual/capture_agent_flow.sh target/debug/aether-foyer visual-review/agent-flow
       - uses: actions/upload-artifact@v4
         if: always()
         with:

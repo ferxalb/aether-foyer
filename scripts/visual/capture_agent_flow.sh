@@ -6,7 +6,8 @@
 # window is narrowed to a compact width. Screenshots at each stage plus flow.mp4 (with ffmpeg).
 #
 # Graded objectively: the fixture file must be unchanged before the click and fixed after it.
-# Pointer positions are for the 1280x800 window this script sets; ALLOW_X/ALLOW_Y override them.
+# Pointer positions are for the 1280x800 window this script sets at the screen's origin (Allow
+# once, then the composer); ALLOW_X/ALLOW_Y and COMPOSER_X/COMPOSER_Y override them.
 # Needs what capture.sh needs. Usage: scripts/visual/capture_agent_flow.sh <binary> <out-dir>
 set -eu
 
@@ -56,12 +57,14 @@ file=$(find "$home" -path '*foyer-fixture-demo-*/project/lib/math.sh' | head -1)
 grep -q '\$1 - \$2' "$file" || { echo "FAIL: the file changed before approval" >&2; exit 1; }
 import -window "$win" "$out/04-flow-awaiting-approval.png"
 
-xdotool mousemove "${ALLOW_X:-0}" "${ALLOW_Y:-0}" click 1
+xdotool mousemove "${ALLOW_X:-401}" "${ALLOW_Y:-649}" click 1
 sleep 3
 grep -q '\$1 + \$2' "$file" || { echo "FAIL: Allow once did not apply the edit" >&2; exit 1; }
 echo "PASS: edit applied only after Allow once"
 import -window "$win" "$out/05-flow-applied.png"
 
+xdotool mousemove "${COMPOSER_X:-800}" "${COMPOSER_Y:-715}" click 1
+sleep 0.5
 xdotool type --delay 30 'What did you change in the previous turn?'
 sleep 0.5
 import -window "$win" "$out/06-flow-composer-typed.png"
