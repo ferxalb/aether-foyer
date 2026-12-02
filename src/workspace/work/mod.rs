@@ -34,6 +34,7 @@ mod header_menu;
 #[cfg(test)]
 mod header_tests;
 mod inspector;
+mod output_view;
 mod persist;
 mod provider;
 mod provider_settings;

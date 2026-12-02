@@ -8,7 +8,7 @@ use gpui_kit::{
     Styled as _, Window, div, px, uniform_list,
 };
 
-use super::steps::{format_bytes, format_duration, output_line};
+use super::output_view::{format_bytes, format_duration, output_line};
 use super::{Inspect, WorkSurface};
 use crate::icons::HugeIcon;
 use crate::ui::{

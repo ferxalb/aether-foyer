@@ -36,6 +36,8 @@ pub mod session;
 pub mod step;
 pub mod store;
 pub mod turn;
+#[cfg(test)]
+mod turn_codec_tests;
 pub mod turn_event;
 #[cfg(test)]
 mod turn_tests;

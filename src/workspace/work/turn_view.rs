@@ -8,7 +8,8 @@ use gpui_kit::{
 };
 
 use super::approval::render_approval;
-use super::steps::{PREVIEW_LINES, output_block};
+use super::output_view::output_block;
+use super::steps::PREVIEW_LINES;
 use super::view::mono;
 use super::{Inspect, WorkSurface};
 use crate::ui::{
