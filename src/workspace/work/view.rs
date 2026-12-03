@@ -1,11 +1,14 @@
 //! Layout of the work surface: session header, step log, composer, contextual inspector.
 
 use gpui_kit::base::input::{Enter, MoveDown, MoveUp};
+use std::rc::Rc;
+
 use gpui_kit::{
-    AnyElement, Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Styled as _, Window, div, px,
 };
 
+use super::frame_stats;
 use super::{
     CancelRun, CloseInspector, ProjectContext, ToggleComposerMode, WorkEvent, WorkSurface, keys,
 };
@@ -21,7 +24,8 @@ pub(super) const LOG_MAX_WIDTH: f32 = 960.;
 
 impl Render for WorkSurface {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = UiTheme::read(cx).clone();
+        frame_stats::frame_started();
+        let theme = Rc::new(UiTheme::read(cx).clone());
         if std::mem::take(&mut self.update_placeholder_later) {
             self.update_placeholder(window, cx);
         }
@@ -94,70 +98,37 @@ impl Render for WorkSurface {
 
 impl WorkSurface {
     fn render_log(
-        &self,
+        &mut self,
         context: &ProjectContext,
-        theme: &UiTheme,
+        theme: &Rc<UiTheme>,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
-        let column = div()
-            .w_full()
-            .max_w(px(LOG_MAX_WIDTH))
-            .mx_auto()
-            .px(theme.space(6.))
-            .py(theme.space(5.))
-            .flex()
-            .flex_col()
-            .gap(theme.space(5.));
-        // Following the newest output, and clamping after a resize (inspector closed,
-        // window widened) left the offset past the shorter content.
-        if self.log_at_bottom() {
-            self.log_scroll.scroll_to_bottom();
-        }
         let notice = self.storage.notice.clone().map(|text| {
             div()
+                .w_full()
+                .max_w(px(LOG_MAX_WIDTH))
+                .mx_auto()
+                .px(theme.space(6.))
+                .pt(theme.space(3.))
                 .text_size(theme.text(12.))
                 .text_color(theme.colors.muted_foreground)
                 .child(text)
         });
-        let column = column.children(notice);
-        let column = match self.current(context.id).filter(|s| !s.steps().is_empty()) {
-            Some(session) => {
-                let id = session.id;
-                let steps: Vec<AnyElement> = session
-                    .steps()
-                    .iter()
-                    .filter(|step| step.agent_origin().is_none())
-                    .map(|step| self.render_step(id, step, theme, cx))
-                    .collect();
-                column.children(steps)
-            }
-            None => column.child(self.render_empty(context, theme, cx)),
-        };
-        div()
-            .id("work-log")
-            .debug_selector(|| "work-log".into())
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.log_scroll)
-            // Clicking the log keeps typing in the composer (the root would take focus).
-            .on_mouse_down(
-                gpui_kit::MouseButton::Left,
-                cx.listener(|this, _, window, cx| {
-                    this.composer.read(cx).focus_handle(cx).focus(window, cx);
-                    cx.stop_propagation();
-                }),
-            )
-            // Short logs sit next to the composer; long ones scroll. The bottom alignment lives
-            // on an inner wrapper: on the scroll container itself it misplaces overflowing content.
-            .child(
+        let session = self.current(context.id).filter(|s| !s.steps().is_empty()).map(|s| s.id);
+        let log = match session {
+            Some(id) => self.render_timeline(id, theme, cx),
+            // Short content sits next to the composer.
+            None => div().id("work-log").debug_selector(|| "work-log".into()).flex_1().min_h_0().flex().flex_col().justify_end().child(
                 div()
-                    .min_h_full()
-                    .flex()
-                    .flex_col()
-                    .justify_end()
-                    .child(column),
-            )
+                    .w_full()
+                    .max_w(px(LOG_MAX_WIDTH))
+                    .mx_auto()
+                    .px(theme.space(6.))
+                    .py(theme.space(5.))
+                    .child(self.render_empty(context, theme, cx)),
+            ),
+        };
+        div().id("work-log-area").flex_1().min_h_0().flex().flex_col().children(notice).child(log)
     }
 
     /// A new session: where commands run and how to reach a terminal. No headline.

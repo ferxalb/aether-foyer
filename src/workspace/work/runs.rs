@@ -96,7 +96,6 @@ impl WorkSurface {
         batch: Vec<RunMsg>,
         cx: &mut Context<Self>,
     ) {
-        let at_bottom = self.log_at_bottom();
         let mut ended = false;
         if let Some(s) = self.session_mut(session) {
             for msg in batch {
@@ -115,9 +114,6 @@ impl WorkSurface {
         if ended {
             self.runs.remove(&(session, step));
             cx.emit(WorkEvent::StatusChanged);
-        }
-        if at_bottom {
-            self.log_scroll.scroll_to_bottom();
         }
         cx.notify();
     }
@@ -151,12 +147,6 @@ impl WorkSurface {
         if let Some(step) = session.running_steps().last() {
             self.cancel(id, step, cx);
         }
-    }
-
-    pub(super) fn log_at_bottom(&self) -> bool {
-        let offset = self.log_scroll.offset().y;
-        let max = self.log_scroll.max_offset().y;
-        -offset >= max - gpui_kit::px(8.)
     }
 
     pub(super) fn ensure_ticker(&mut self, cx: &mut Context<Self>) {

@@ -6,6 +6,12 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Added
 
+- **Faster work timeline.** Long work sessions stay responsive: only what is on screen is drawn,
+  and new output updates only the step it belongs to. While you read earlier work, new output
+  no longer moves the view; **Latest ↓** returns to the end. Each recent session reopens where
+  you left it. Model answers are shown as formatted text with code blocks (with Copy), and edits
+  waiting for approval as a numbered diff. Code, commands, paths and the terminal use the
+  OpenMono typeface, with ligatures off.
 - **Work sessions.** Projects open on a native work surface. Run shell commands from a
   keyboard-first composer and see each one as a step with its real result: exit code, signal,
   cancellation or a failed start, plus duration and a tail of its output. Standard error is

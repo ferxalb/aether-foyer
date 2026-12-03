@@ -41,6 +41,22 @@ Latest stable release: **v0.0.1**. Release candidate: **v0.0.2-rc.1**. The limit
   Linux under a virtual display with software rendering. Its look and behavior on macOS have
   not been visually verified.
 
+## Work timeline and typography
+
+- Text in the work timeline cannot be selected with the pointer. Code blocks have a Copy
+  button, the session's More menu copies the log, and the inspector copies a command's output.
+- Markdown in model responses covers headings, paragraphs, lists, quotes, rules, inline code,
+  emphasis and fenced code. Tables, images and nested block quotes are shown as plain text.
+  Code is not syntax-highlighted. An unclosed emphasis or code marker shows as typed until it
+  closes.
+- Links in model responses are shown as text with their address and cannot be opened.
+- OpenMono has no CJK glyphs; those characters come from the system's fallback font, as with
+  Geist Mono before. Italic terminal text uses the regular face.
+- The terminal does not draw combining marks (for example the accent in "é" typed as "e" plus
+  U+0301); the base character is shown alone. This predates OpenMono, which has the glyph.
+- The timeline's frame measurements were taken with software rendering on a virtual display.
+  Display refresh rates, GPU cost and presentation latency on macOS have not been measured.
+
 Command blocks, regex scrollback search, IME composition, the kitty keyboard protocol, Sixel/image graphics, agent SDK integration and model providers other than Anthropic are not implemented. See [README.md](README.md) for current features and [CHANGELOG.md](CHANGELOG.md) for release changes.
 
 ## Intermittent session-output timeout in Linux CI

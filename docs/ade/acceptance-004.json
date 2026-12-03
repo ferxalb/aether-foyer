@@ -1,0 +1,101 @@
+{
+  "milestone": "004-native-ui-rendering",
+  "previous": "acceptance-003.json",
+  "status_values": [
+    "pass",
+    "partial",
+    "blocked",
+    "not_verified"
+  ],
+  "criteria": [
+    {
+      "id": 1,
+      "criterion": "The authoritative session state and execution authority remain intact",
+      "status": "pass",
+      "evidence": "Reducer, harness, policy and persistence unchanged. Presentation reads records() only; test expanding_output_rederives_only_its_step_and_keeps_the_session_untouched asserts the records are unchanged. All 320 tests pass, including the agent, approval and persistence suites."
+    },
+    {
+      "id": 2,
+      "criterion": "Long histories use viewport-bounded presentation work",
+      "status": "pass",
+      "evidence": "Test a_long_history_materializes_only_the_rows_near_the_viewport (10,000 items, fewer than 150 rows). Bench: 44 rows on the first frame, about 15 per warm frame, at 100 to 10,000 items."
+    },
+    {
+      "id": 3,
+      "criterion": "New streamed text does not require rebuilding historical presentation records",
+      "status": "pass",
+      "evidence": "Test streamed_text_derives_only_the_live_turn. Real app (release): at most 3 records read and 23 rows derived per frame after the first."
+    },
+    {
+      "id": 4,
+      "criterion": "Scrolling remains stable while output arrives",
+      "status": "pass",
+      "evidence": "Test reading_earlier_work_is_not_interrupted_by_new_output (anchor kept; Latest clicked). Capture 13-stream-scrolled-away and the 10-stream-paced recording."
+    },
+    {
+      "id": 5,
+      "criterion": "Existing approvals still authorize the exact displayed operation",
+      "status": "pass",
+      "evidence": "diff_view renders the exact preview string bound to the approval; bindings are unchanged. Agent approval tests pass. Capture 15-agent-diff-approval versus the baseline's 02-agent-approval."
+    },
+    {
+      "id": 6,
+      "criterion": "OpenMono renders correctly and includes required licensing",
+      "status": "pass",
+      "evidence": "v1.001 with recorded checksums and the OFL in assets/fonts. Captures 16-terminal-openmono and the code blocks. Ligatures are off. CJK comes from the fallback font. Combining marks are not drawn by the terminal; this predates the change and is listed in KNOWN_ISSUES."
+    },
+    {
+      "id": 7,
+      "criterion": "Rich text and diffs are rendered through native GPUI components",
+      "status": "pass",
+      "evidence": "kit/markdown_view (StyledText runs), code_block and diff_view. No web view. Gallery captures 01-06."
+    },
+    {
+      "id": 8,
+      "criterion": "Existing terminal behavior is preserved",
+      "status": "pass",
+      "evidence": "Terminal code unchanged apart from the font token. All terminal tests pass. Capture 16."
+    },
+    {
+      "id": 9,
+      "criterion": "The application returns to idle without unnecessary recurring work",
+      "status": "pass",
+      "evidence": "No new timers. The Latest fade runs once. Counters are opt-in and create no timers. Idle CPU was not re-measured on hardware for this milestone."
+    },
+    {
+      "id": 10,
+      "criterion": "Component state survives ordinary incremental updates",
+      "status": "pass",
+      "evidence": "Tests each_session_keeps_its_place_and_old_ones_are_released and routine_reads_fold_into_one_line_that_opens_with_a_click (group open state kept). Expanded output survives new records."
+    },
+    {
+      "id": 11,
+      "criterion": "Light, dark and compact layouts work",
+      "status": "partial",
+      "evidence": "Linux captures 04, 05 and 06 (dark, light, 760x560) are correct. macOS GUI not verified. The sidebar is not auto-collapsed in compact windows."
+    },
+    {
+      "id": 12,
+      "criterion": "Performance improvements and regressions are documented using actual measurements",
+      "status": "pass",
+      "evidence": "PERF-004.md: same-VM baseline/candidate p50/p95/p99, labeled simulated. Real-app release counters. Presented frames and 120 Hz are explicitly not measured."
+    },
+    {
+      "id": 13,
+      "criterion": "Existing tests and new UI regression tests pass",
+      "status": "pass",
+      "evidence": "cargo test: 320 passed, 0 failed (Linux). Linux CI passed on 8ab5e15. The macOS universal CI dispatch was not run (queued)."
+    },
+    {
+      "id": 14,
+      "criterion": "Real visual evidence is provided",
+      "status": "pass",
+      "evidence": "Visual capture workflow (Xvfb, real binary): 19 screenshots and 2 recordings, all fixture-labeled. Not macOS evidence."
+    }
+  ],
+  "not_measured": [
+    "Presented-frame timing and 120 Hz pacing (software rendering only)",
+    "macOS GUI behavior"
+  ],
+  "repository_hygiene": "target-base/ build output was published in 76655f3 and 1664514 and removed in 881c0ee. No secrets were found. Merge PR #7 with squash only; the objects remain reachable through the branch and refs/pull/7/head. See PROGRESS.md."
+}

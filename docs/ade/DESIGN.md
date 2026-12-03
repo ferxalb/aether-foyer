@@ -1,6 +1,6 @@
 # Foyer as an Agentic Development Environment: design direction
 
-Status: milestone 003 (native agent runtime), on milestones 001 and 002. This document
+Status: milestone 004 (native UI and rendering), on milestones 001-003. This document
 describes what is built and the rules it follows. Planned work is labeled as planned.
 
 ## Product position
@@ -49,32 +49,43 @@ it never shows invented model activity: a fixture is labeled as one wherever it 
 | Work surface | Session header (title, an exception note when there is one, New session, and a **More** menu with Copy log and Delete or Close), the step log and the composer. | Main pane (default) |
 | Step | `$` command or `›` instruction, the real state on the right, an output tail, then actions: Cancel, Inspect output, Run in terminal, Run as command. Interrupted steps and truncated output each get one explanatory line. | Step log |
 | Composer | Shell / Agent mode, a multi-line input (Enter sends, Shift+Enter starts a line, up to six lines), the model in Agent mode, Run / Send / Record or Stop, and a line stating the authority or what is missing. ↑ and ↓ recall earlier commands (or instructions) of the project. | Bottom of the work surface |
-| Agent turn | The request, then the model's text and one line per tool call (what, where, state) in the order produced; an approval opens inline under its call; failures and the end reason in place; a quiet usage footer when the provider reports usage. | Step log |
+| Agent turn | The request, then the model's text as native Markdown (headings, paragraphs, lists, quotes, inline code, code blocks with Copy) and one line per tool call (what, where, state) in the order produced; two or more successive read-only calls that Foyer ran by policy and that succeeded fold into one activity line ("4 reads", their names, Show/Hide); an approval opens inline under its call, an edit as a numbered diff; failures and the end reason in place; a quiet usage footer when the provider reports usage. | Step log |
 | Inspector | For a tool call: what it is, who authorized it (or why it did not run), its input, what was shown for approval, and the result sent to the model. For a command: process facts (command, folder, environment, origin, PID, exit, forced kill, interruption, duration, line counts, kept versus omitted history) and the complete kept output, virtualized. Esc closes it. | Right of the work surface, on request |
 | Settings | **Save work sessions** switch with its privacy statement, and **Delete all…** (two clicks). **Model provider**: the API key (saved only in the system credential store), what is sent and who pays, and the reasoning effort. | Settings › General, Settings › Agents |
 | Terminals | The existing tabs, splits, launcher, agents and inspector. | Main pane, `Terminals` view |
 
 ### Typography and color
 
-Geist is used for the interface. Geist Mono is used for commands, paths and output, with
-contextual alternates and ligatures disabled so `--`, `=>` and `!=` show exactly what was typed.
-The same setting now applies to the terminal grid, where ligatures had joined characters across
-cells. Sizes come from `theme.text(..)`, spacing from `theme.space(..)` and colors from theme
-tokens. The light, dark and system themes work without per-screen overrides.
+Geist is used for the interface. OpenMono (1.001, Regular and Bold, bundled) is used for code,
+commands, paths, output, diffs and the terminal grid, through the `--font-mono` theme token;
+Geist Mono stays bundled, and setting the token back switches every mono surface at once.
+Contextual alternates and ligatures are disabled wherever mono text is drawn, so `--`, `=>`,
+`!=` and `===` show exactly what was typed and every character keeps its cell. Both faces
+advance 600/1000 em per cell (7.8 px at 13 px). Sizes come from `theme.text(..)`, spacing from
+`theme.space(..)` and colors from theme tokens. The light, dark and system themes work without
+per-screen overrides.
+
+Model text is presentation data. Markdown is drawn as styled text only: a link shows its text
+and address, never a control. Inline code has the muted background; code blocks sit on the
+muted surface with their language and a Copy button.
 
 ### Layout
 
 The step log is capped at a readable measure (960 px) and centered, so wide windows add margin
-instead of longer lines. A short log sits next to the composer, and a long one scrolls and
-follows new output while it is at the bottom. In compact windows, the project path truncates
+instead of longer lines. It is virtualized: only what is on screen (plus a margin) is built, so
+a session with ten thousand steps costs a frame what a short one does. A short log sits next to
+the composer. A long one follows new output only while the reader is at its end; scrolling up
+to read earlier work stops following, and a **Latest ↓** control brings the reader back. Each
+recent session reopens where the reader left it. In compact windows, the project path truncates
 before the name, the view switch or the palette hint. The inspector is a fixed-width column and
 appears only while open.
 
 ### Motion
 
-No new motion. Running a command happens tens of times a day, and the state change is shown by
-text and a static mark. Animation there would be decoration, so the existing reduced-motion
-behavior is unaffected.
+One motion token: a critically damped spring (no overshoot, about 0.23 s), used only for a
+control that appears (**Latest ↓**). It runs once, stops requesting frames when settled, and is
+static under Reduced Motion. Streamed text, output, rows and history never animate: running work
+happens tens of times a day, and its state is shown by text and a static mark.
 
 ## The composer and the agent
 

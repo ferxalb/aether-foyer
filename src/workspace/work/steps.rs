@@ -2,11 +2,12 @@
 //! actions that apply to it. Output is collapsed to its last lines, where errors usually are.
 
 use gpui_kit::{
-    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 
 use super::output_view::{format_duration, interruption_text, output_block, truncation_note};
+use super::timeline::rows::{OUTPUT_CHUNK, shown_lines};
 use super::view::{icon, mono};
 use super::{Inspect, WorkEvent, WorkSurface};
 use crate::icons::HugeIcon;
@@ -21,16 +22,8 @@ pub(super) const PREVIEW_LINES: usize = 10;
 pub(super) const EXPANDED_LINES: usize = 400;
 
 impl WorkSurface {
-    pub(super) fn render_step(
-        &self,
-        session: SessionId,
-        step: &Step,
-        theme: &UiTheme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        if let Some(turn) = step.turn() {
-            return self.render_turn(session, step, turn, theme, cx);
-        }
+    /// A command or recorded instruction: its line, real state and any explanation.
+    pub(super) fn render_step_head(&self, step: &Step, theme: &UiTheme) -> gpui_kit::Stateful<gpui_kit::Div> {
         let command = matches!(step.kind, StepKind::Command { .. });
         let glyph = if command { "$" } else { "›" };
         let text = div()
@@ -62,32 +55,26 @@ impl WorkSurface {
             .child(head)
             .children(detail(step, theme))
             .children(truncation_note(step, theme))
-            .children(self.render_output(session, step, theme, cx))
-            .child(self.step_actions(session, step, theme, cx))
-            .into_any_element()
     }
 
-    fn render_output(
+    /// Lines `chunk * OUTPUT_CHUNK ..` of the output the log shows for `step`: its last lines,
+    /// or up to [`EXPANDED_LINES`] once expanded. The first chunk offers the earlier lines.
+    pub(super) fn render_output_chunk(
         &self,
         session: SessionId,
         step: &Step,
+        chunk: usize,
         theme: &UiTheme,
         cx: &mut Context<Self>,
-    ) -> Option<gpui_kit::Div> {
+    ) -> gpui_kit::Div {
         let total = step.output.len();
-        if total == 0 {
-            return None;
-        }
         let expanded = self.expanded.contains(&(session, step.id));
-        let shown = if expanded {
-            EXPANDED_LINES
-        } else {
-            PREVIEW_LINES
-        };
-        let lines = step.output.tail(shown);
-        let hidden = total - lines.len() + step.output.dropped();
+        let shown = shown_lines(step, expanded);
+        let from = total - shown + chunk * OUTPUT_CHUNK;
+        let lines = step.output.range(from, OUTPUT_CHUNK.min(total - from));
+        let hidden = total - shown + step.output.dropped();
         let id = step.id;
-        let more = (hidden > 0 && !expanded).then(|| {
+        let more = (chunk == 0 && hidden > 0 && !expanded).then(|| {
             quiet_button(
                 ("work-more", id as usize),
                 format!("{hidden} earlier lines").into(),
@@ -95,20 +82,19 @@ impl WorkSurface {
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.expanded.insert((session, id));
+                this.timelines.invalidate(session, id);
                 cx.notify();
             }))
         });
-        Some(
-            div()
-                .ml(px(24.))
-                .flex()
-                .flex_col()
-                .children(more.map(|more| div().flex().ml(px(-8.)).child(more)))
-                .child(output_block(&lines, theme)),
-        )
+        div()
+            .ml(px(24.))
+            .flex()
+            .flex_col()
+            .children(more.map(|more| div().flex().ml(px(-8.)).child(tagged("work-more", id as usize, more))))
+            .child(output_block(&lines, theme))
     }
 
-    fn step_actions(
+    pub(super) fn step_actions(
         &self,
         session: SessionId,
         step: &Step,
@@ -132,6 +118,7 @@ impl WorkSurface {
                 quiet_button(("work-less", key), "Show less".into(), theme).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.expanded.remove(&(session, id));
+                        this.timelines.invalidate(session, id);
                         cx.notify();
                     },
                 )),

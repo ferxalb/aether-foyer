@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, EventEmitter, KeyBinding, ScrollHandle, SharedString,
+    AppContext as _, Context, Entity, EventEmitter, KeyBinding, SharedString,
     Subscription, Task, Window, actions,
 };
 
@@ -29,11 +29,13 @@ mod approval;
 mod call_inspector;
 mod composer;
 mod drafts;
+mod frame_stats;
 mod header;
 mod header_menu;
 #[cfg(test)]
 mod header_tests;
 mod inspector;
+mod kit;
 mod output_view;
 mod persist;
 mod provider;
@@ -42,6 +44,7 @@ mod recall;
 mod runs;
 mod sessions;
 mod steps;
+mod timeline;
 mod turn_view;
 mod view;
 
@@ -157,7 +160,8 @@ pub(super) struct WorkSurface {
     mode: Mode,
     inspecting: Option<Inspect>,
     expanded: HashSet<(SessionId, StepId)>,
-    log_scroll: ScrollHandle,
+    /// Derived, virtualized presentation of the sessions recently on screen.
+    timelines: timeline::Timelines,
     /// Repaints elapsed times once a second, only while a command runs.
     ticker: Option<Task<()>>,
     focus_composer: bool,
@@ -219,7 +223,7 @@ impl WorkSurface {
             mode: Mode::Shell,
             inspecting: None,
             expanded: HashSet::new(),
-            log_scroll: ScrollHandle::new(),
+            timelines: timeline::Timelines::default(),
             ticker: None,
             focus_composer: false,
             storage: persist::Storage::default(),
@@ -349,7 +353,7 @@ impl WorkSurface {
         self.recall = None;
         self.composer
             .update(cx, |input, cx| input.set_value("", window, cx));
-        self.log_scroll.scroll_to_bottom();
+        self.timelines.follow(session);
         self.save_selection();
         cx.emit(WorkEvent::StatusChanged);
         cx.notify();
@@ -373,7 +377,7 @@ impl WorkSurface {
         };
         self.run_command(session, &context, text, cx);
         self.focus_composer = true;
-        self.log_scroll.scroll_to_bottom();
+        self.timelines.follow(session);
         cx.emit(WorkEvent::StatusChanged);
         cx.notify();
     }
@@ -385,6 +389,10 @@ mod agent_tests;
 mod draft_tests;
 #[cfg(test)]
 mod incremental_tests;
+#[cfg(test)]
+mod perf_probe;
+#[cfg(test)]
+mod perf_tests;
 #[cfg(test)]
 mod persist_tests;
 #[cfg(test)]

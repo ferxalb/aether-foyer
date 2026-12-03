@@ -9,6 +9,7 @@ use gpui_kit::{
 
 use super::WorkSurface;
 use super::inspector::WIDTH;
+use super::kit::diff_view::diff_view;
 use super::turn_view::describe;
 use super::view::mono;
 use crate::ui::theme::UiTheme;
@@ -16,6 +17,9 @@ use crate::work::event::StepId;
 use crate::work::session::SessionId;
 use crate::work::turn::CallState;
 use crate::work::turn_event::Authority;
+
+/// Diff lines drawn in the inspector (the edit tool's changes are far smaller).
+const MAX_DIFF_LINES: usize = 5000;
 
 impl WorkSurface {
     pub(super) fn render_call_inspector(
@@ -94,11 +98,20 @@ impl WorkSurface {
                     .child(authority),
             )
             .child(section("Input", input))
-            .children(
-                call.preview
-                    .clone()
-                    .map(|p| section("Shown for approval", p)),
-            )
+            .children(call.preview.clone().map(|p| match call.name.as_str() {
+                "edit_file" => div()
+                    .flex()
+                    .flex_col()
+                    .gap(theme.space(1.))
+                    .child(
+                        div()
+                            .text_size(theme.text(12.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child("Shown for approval"),
+                    )
+                    .child(diff_view(&p, MAX_DIFF_LINES, theme)),
+                _ => section("Shown for approval", p),
+            }))
             .children(
                 call.result
                     .clone()

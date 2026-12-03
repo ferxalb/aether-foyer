@@ -25,6 +25,8 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.875rem;
+  /* Code, commands, paths and terminal text. Revert to "Geist Mono" to switch back. */
+  --font-mono: "OpenMono", "Geist Mono", monospace;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);

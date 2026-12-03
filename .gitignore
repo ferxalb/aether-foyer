@@ -2,3 +2,8 @@
 .claude/settings.local.json
 dist/
 /vendor/vte/target
+# Extra Cargo target directories (e.g. a baseline build for same-VM benchmarks).
+/target-*/
+/target-base/
+# Benchmark output (perf_tests JSON lines) written next to the checkout.
+/perf*.jsonl

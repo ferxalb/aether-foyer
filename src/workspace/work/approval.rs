@@ -9,6 +9,7 @@ use gpui_kit::{
 };
 
 use super::WorkSurface;
+use super::kit::diff_view::diff_view;
 use super::view::mono;
 use crate::harness::turn_loop::Decision;
 use crate::ui::{
@@ -33,30 +34,13 @@ pub(super) fn render_approval(
     let id = call.call;
     let allow_binding = binding.clone();
     let preview = call.preview.clone().unwrap_or_default();
-    let total = preview.lines().count();
-    let mut lines = div().flex().flex_col();
-    for line in preview.lines().take(PREVIEW_LINES) {
-        let color = if line.starts_with('+') && !line.starts_with("+++") {
-            theme.colors.success
-        } else if line.starts_with('-') && !line.starts_with("---") {
-            theme.colors.destructive
-        } else {
-            theme.colors.foreground
-        };
-        lines = lines.child(div().text_color(color).child(if line.is_empty() {
-            " ".to_string()
-        } else {
-            line.to_string()
-        }));
-    }
-    let more = (total > PREVIEW_LINES).then(|| {
-        div()
-            .text_color(theme.colors.muted_foreground)
-            .child(format!(
-                "{} more lines: Inspect shows the whole change.",
-                total - PREVIEW_LINES
-            ))
-    });
+    // An edit's preview is the exact unified diff the binding covers; a command's is its line,
+    // folder and limits. Both are drawn as given.
+    let shown = if call.name == "edit_file" {
+        diff_view(&preview, PREVIEW_LINES, theme)
+    } else {
+        command_preview(&preview, theme)
+    };
     let what = match call.name.as_str() {
         "run_command" => "Runs once with your permissions on this machine. It is not sandboxed.",
         _ => "Writes this change once, only if the file is still exactly as shown.",
@@ -86,14 +70,7 @@ pub(super) fn render_approval(
         .pl(theme.space(3.))
         .border_l_2()
         .border_color(theme.colors.warning)
-        .child(
-            mono(div(), theme)
-                .text_size(theme.text(12.))
-                .max_h(px(360.))
-                .overflow_hidden()
-                .child(lines)
-                .children(more),
-        )
+        .child(div().max_h(px(420.)).overflow_hidden().child(shown))
         .child(
             div()
                 .text_size(theme.text(12.))
@@ -116,4 +93,19 @@ pub(super) fn render_approval(
                 ),
         )
         .into_any_element()
+}
+
+/// A command approval's text: what runs, where, and with which limits.
+fn command_preview(preview: &str, theme: &UiTheme) -> gpui_kit::Div {
+    let total = preview.lines().count();
+    let shown: Vec<&str> = preview.lines().take(PREVIEW_LINES).collect();
+    mono(div(), theme)
+        .text_size(theme.text(12.))
+        .text_color(theme.colors.foreground)
+        .child(shown.join("\n"))
+        .children((total > PREVIEW_LINES).then(|| {
+            div()
+                .text_color(theme.colors.muted_foreground)
+                .child(format!("{} more lines: Inspect shows all of it.", total - PREVIEW_LINES))
+        }))
 }

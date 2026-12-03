@@ -154,18 +154,33 @@ impl OutputBuffer {
         self.lines.iter().cloned().chain(partial)
     }
 
+    /// Unterminated lines (at most one per stream), counted without copying them.
+    fn partial_count(&self) -> usize {
+        self.partial.iter().filter(|p| !p.text.is_empty()).count()
+    }
+
     pub fn len(&self) -> usize {
-        self.lines().count()
+        self.lines.len() + self.partial_count()
     }
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
-    /// The last `n` lines, for a collapsed preview (where errors usually are).
+    /// The last `n` lines, for a collapsed preview (where errors usually are). Copies only them.
     pub fn tail(&self, n: usize) -> Vec<Line> {
-        let all: Vec<Line> = self.lines().collect();
-        all[all.len().saturating_sub(n)..].to_vec()
+        self.range(self.len().saturating_sub(n), n)
+    }
+
+    /// Up to `count` lines from position `start` of [`Self::lines`], copying only those.
+    pub fn range(&self, start: usize, count: usize) -> Vec<Line> {
+        let kept = self.lines.len();
+        let mut out: Vec<Line> = self.lines.range(start.min(kept)..(start + count).min(kept)).cloned().collect();
+        if out.len() < count {
+            let skip = start.saturating_sub(kept);
+            out.extend(self.lines().skip(kept + skip).take(count - out.len()));
+        }
+        out
     }
 
     /// Lines dropped from the front because of [`MAX_LINES`].
@@ -255,4 +270,22 @@ mod tests {
         b.push(Stream::Stdout, &"x".repeat(MAX_LINE_CHARS + 50));
         assert_eq!(b.tail(1)[0].text.len(), MAX_LINE_CHARS);
     }
+
+    #[test]
+    fn range_and_tail_match_the_full_line_list() {
+        let mut b = OutputBuffer::default();
+        b.push(Stream::Stdout, "a\nb\nc\npartial");
+        b.push(Stream::Stderr, "err-partial");
+        let all: Vec<Line> = b.lines().collect();
+        assert_eq!(b.len(), all.len());
+        for start in 0..=all.len() + 1 {
+            for count in 0..=all.len() + 1 {
+                let end = (start + count).min(all.len());
+                let want = all.get(start.min(all.len())..end).unwrap_or(&[]).to_vec();
+                assert_eq!(b.range(start, count), want, "range({start}, {count})");
+            }
+        }
+        assert_eq!(b.tail(2), all[all.len() - 2..].to_vec());
+    }
+
 }

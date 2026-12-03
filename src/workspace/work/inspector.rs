@@ -1,8 +1,6 @@
 //! The contextual inspector: opened from a step, closed with Esc. It shows the complete kept
 //! output (virtualized) and the process facts behind the step's state.
 
-use std::rc::Rc;
-
 use gpui_kit::{
     ClipboardItem, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     Styled as _, Window, div, px, uniform_list,
@@ -33,16 +31,24 @@ impl WorkSurface {
                 return self.render_call_inspector(session, step, call, theme, cx);
             }
         };
+        let session_id = session;
         let session = self.sessions.iter().find(|s| s.id == session)?;
         let step = session.step(step_id)?;
-        let lines: Rc<Vec<_>> = Rc::new(step.output.lines().collect());
-        let count = lines.len();
+        let count = step.output.len();
         let list_theme = theme.clone();
-        let list = uniform_list("work-inspector-lines", count, move |range, _, _| {
-            range
-                .map(|i| output_line(&lines[i], &list_theme))
-                .collect::<Vec<_>>()
-        })
+        // Only the visible range is copied out of the step's output, each frame.
+        let list = uniform_list(
+            "work-inspector-lines",
+            count,
+            cx.processor(move |this, range: std::ops::Range<usize>, _, _| {
+                let lines = this
+                    .session(session_id)
+                    .and_then(|s| s.step(step_id))
+                    .map(|st| st.output.range(range.start, range.len()))
+                    .unwrap_or_default();
+                lines.iter().map(|l| output_line(l, &list_theme)).collect::<Vec<_>>()
+            }),
+        )
         .flex_1()
         .min_h_0()
         .font_features(crate::terminal_view::literal_mono_features())

@@ -27,6 +27,7 @@ pub mod composer;
 pub mod environment;
 pub mod event;
 pub mod ids;
+pub mod markdown;
 pub mod output;
 pub mod process_group;
 pub mod reduce;
@@ -34,6 +35,8 @@ mod reduce_turn;
 pub mod runtime;
 pub mod session;
 pub mod step;
+pub mod synthetic;
+pub mod synthetic_gallery;
 pub mod store;
 pub mod turn;
 #[cfg(test)]

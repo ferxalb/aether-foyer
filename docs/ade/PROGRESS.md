@@ -3,9 +3,88 @@
 Read this file first when resuming the work. Design: [DESIGN.md](DESIGN.md). Session
 abstraction: [ARCHITECTURE.md](ARCHITECTURE.md). Storage contract:
 [PERSISTENCE.md](PERSISTENCE.md). Agent runtime: [RUNTIME.md](RUNTIME.md), evaluation:
-[EVALUATION.md](EVALUATION.md). Acceptance: [acceptance-003.json](acceptance-003.json)
+[EVALUATION.md](EVALUATION.md). Work surface UI: [UI-ARCHITECTURE.md](UI-ARCHITECTURE.md),
+[RESEARCH-004.md](RESEARCH-004.md), [PERF-004.md](PERF-004.md). Acceptance:
+[acceptance-004.json](acceptance-004.json) (milestone 004), [acceptance-003.json](acceptance-003.json)
 (milestone 003), [acceptance.json](acceptance.json) (002) and
 [acceptance-001.json](acceptance-001.json).
+
+## Milestone 004: native UI and rendering architecture
+
+Branch `claude/zen-turing-eami1a` from `main` at `339791c`; draft PR #7. The session reducer,
+harness, execution authority, persistence, terminal engine, GPUI and the design system are
+unchanged. Only presentation changed.
+
+| Area | State |
+| --- | --- |
+| Virtualized timeline (`gpui::list`, stable row keys, splice/remeasure, tail follow, Latest) | Implemented; GPUI tests with real clicks and wheel |
+| Incremental presentation (records read once, one turn re-derived per streamed chunk) | Implemented; counters asserted in tests |
+| Native Markdown, code blocks, diff view, activity group, motion token | Implemented in `src/workspace/work/kit` |
+| OpenMono (v1.001, checksums, OFL; reversible via `--font-mono`) | Implemented; terminal and code captured |
+| Performance before/after (simulated frames, same VM) | Measured, PERF-004.md |
+| Real-app frame counters (release, Xvfb, CPU only) | Measured, PERF-004.md |
+| Presented-frame timing, 120 Hz, macOS GPU | **Not measured** (no display hardware; GPUI exposes no presentation time) |
+| macOS GUI | Not verified (no macOS GUI session) |
+
+### Decisions
+
+- Use GPUI's own `list` (measured heights, logical anchor, `FollowMode::Tail`) rather than an
+  entity per row or a second renderer.
+- Rows are derived presentation records keyed by session ids. They never write the session.
+- No extra coalescer: GPUI already draws once per refresh. The real app shows at most 3 records
+  per frame after the first.
+- Small bounded Markdown parser: links become text, and nothing from the model is clickable.
+- The diff view draws the exact approval preview text, so approval still binds to what is shown.
+- Step actions stay visible (not on hover), for keyboard and pointer parity.
+- Activity groups fold only successful read-only calls run by policy.
+
+### Evidence
+
+- `cargo test` (debug, Linux): **320 passed**, 0 failed, 6 ignored (the perf scenarios).
+- Benchmarks (PERF-004.md): at 10,000 items, warm redraw went from 2,858 to 2.19 ms p50. A
+  streamed chunk after 1,000 items went from 297 to 1.86 ms p50. Typing went from 606 to
+  2.99 ms p50. All are simulated frames.
+- Visual capture (`scripts/visual/capture_ui.sh`, release binary, Xvfb): empty session,
+  gallery dark/light, activity group expanded/collapsed, inspector open/closed, compact
+  dark/light, a 10,000-item history with a rapid-scroll recording, the paced stream
+  (recording, typing and scrolling away while it streams), the real diff approval, and the
+  OpenMono terminal. Before/after: the baseline binary's approval capture
+  (`capture_agent.sh`).
+
+### Limitations
+
+No pointer text selection in the timeline. No syntax highlighting. No Markdown tables. The
+sidebar is not collapsed automatically in compact windows (`root.rs` is frozen). The terminal
+drops combining marks (pre-existing). The builds were not verified on macOS GUI hardware.
+
+### CI
+
+The latest results are on the pull request. Linux CI, Installer integrity and Visual capture
+passed on `8ab5e15`. A macOS universal CI dispatch stayed queued (no runner was assigned).
+
+### Repository note: build output in the branch history (merge with squash only)
+
+Two commits on this branch tracked a scratch Cargo target directory (`target-base/`, the
+baseline build used for same-VM benchmarks): `76655f3` with 5,477 files (about 2.09 GB) and
+`1664514` with 8,643 files (about 3.63 GB), 6,048 distinct objects in total. `881c0ee` removed
+it from the tree; the final tree tracks no build output.
+
+- **Review.** The files are compiler output: fingerprints, dependency info, `rlib`/`rmeta`,
+  build-script output and the baseline binary. A scan for private keys, tokens, API keys, the
+  release-key secret name, credentials and personal email found nothing. They do contain
+  paths of the disposable build container, the compiler version and host triple, and example
+  paths copied from dependency sources. No user, host or account identity was found.
+- **Squash-merge required.** A merge commit or rebase would bring these objects into `main`.
+  Squash-merging creates one new commit from the final tree, and `main` never references them.
+- **What squashing does not remove.** The objects stay published. The branch, GitHub's
+  `refs/pull/7/head` and any existing clones or forks still reach them. Deleting the branch
+  after merging does not remove the pull request ref. Removing them for good needs a history
+  rewrite (a force-push, not done here) and then GitHub Support to purge pull request refs and
+  cached views. Anyone who already fetched them keeps a copy. Ordinary clones of `main`
+  never download them.
+- **Guard.** `.gitignore` ignores `/target-*/` (including `/target-base/`) and benchmark JSON
+  lines. `scripts/check_tracked_artifacts.sh` fails if a commit tracks Cargo target
+  directories, compiled artifacts or files over 5 MB; Linux CI runs it first.
 
 ## Milestone 003: native agent runtime
 
