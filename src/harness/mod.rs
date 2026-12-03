@@ -5,6 +5,7 @@
 pub mod anthropic;
 pub mod calls;
 pub mod context;
+pub mod context_window;
 pub mod eval;
 pub mod execute;
 pub mod fixture_repo;
@@ -22,5 +23,9 @@ pub mod turn_loop;
 mod loop_bounds_tests;
 #[cfg(test)]
 mod loop_tests;
+#[cfg(test)]
+mod prefix_check;
+#[cfg(test)]
+mod prefix_tests;
 #[cfg(test)]
 mod recovery_tests;

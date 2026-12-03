@@ -75,6 +75,13 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Fixed
 
+- Long agent sessions no longer replay reasoning that the model provider would reject. When
+  a session outgrows its context budget, earlier turns are now left out several at a time
+  rather than one per turn, and reasoning recorded before the change is not sent again; the
+  rest of each response stays. This keeps the conversation valid within a turn, across
+  turns and after a restored session, and keeps the prompt cache warm between those
+  changes. Regression tests check every request against a stand-in for the provider's
+  conversation check; they have not yet run in CI.
 - Corrected the visual interaction capture script's outdated **Allow once** click position.
   The script still checks that the fixture file changes only after approval; the full capture
   rerun has not yet been verified.
