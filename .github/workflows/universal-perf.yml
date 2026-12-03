@@ -1,5 +1,9 @@
 name: Universal Render comparison
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/universal-perf.yml"
+      - "src/workspace/work/*perf_tests.rs"
   workflow_dispatch:
     inputs:
       baseline:
@@ -20,7 +24,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Compare CPU frame preparation on the same runner
         env:
-          BASELINE: ${{ inputs.baseline }}
+          BASELINE: ${{ inputs.baseline || '6e513ca' }}
         shell: bash
         run: |
           candidate=$(git rev-parse HEAD)
