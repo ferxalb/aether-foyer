@@ -1,8 +1,9 @@
 //! A bounded declarative catalog. Model data selects native components; it cannot name
-//! actions, tools, URLs, code or containers. Local edits replace one state path. Expressions
+//! actions, tools, URLs or code. Local edits replace one state path. Expressions
 //! are deliberately non-recursive and revisions depend only on a component's bindings.
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+mod binding;
 mod demo;
 mod tree;
 #[cfg(test)]
@@ -15,6 +16,7 @@ pub use demo::frame_budget;
 pub enum Binding {
     Path(String),
     Product(String, String),
+    Sum(Vec<Binding>),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
@@ -48,6 +50,7 @@ pub struct Component {
     pub id: String,
     pub label: String,
     pub unit: String,
+    pub prominent: bool,
     pub kind: Kind,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +94,10 @@ impl Surface {
         if v["version"].as_u64() == Some(2) {
             return Self::parse_tree(v);
         }
+        Self::parse_flat(v, false)
+    }
+
+    fn parse_flat(v: &Value, sums: bool) -> Result<Self, String> {
         fields(v, &["version", "state", "components"])?;
         if v["version"].as_u64() != Some(1) {
             return Err("Unsupported visualization version".into());
@@ -117,23 +124,6 @@ impl Surface {
             .filter(|a| !a.is_empty() && a.len() <= 24)
             .ok_or("Expected 1–24 components")?;
         let mut components: Vec<Component> = Vec::new();
-        let binding = |v: &Value| -> Result<Binding, String> {
-            if let Some(p) = v.as_str().filter(|p| state.contains_key(*p)) {
-                return Ok(Binding::Path(p.into()));
-            }
-            fields(v, &["multiply"])?;
-            let a = v["multiply"]
-                .as_array()
-                .filter(|a| a.len() == 2)
-                .ok_or("Expected two multiply paths")?;
-            let get = |i: usize| {
-                a[i].as_str()
-                    .filter(|p| state.contains_key(*p))
-                    .map(str::to_owned)
-                    .ok_or("Unknown binding path".to_string())
-            };
-            Ok(Binding::Product(get(0)?, get(1)?))
-        };
         for c in items {
             let id = text(c, "id")?;
             if components.iter().any(|c| c.id == id) {
@@ -177,9 +167,19 @@ impl Surface {
                     }
                 }
                 Some("Metric") => {
-                    fields(c, &["id", "type", "label", "unit", "value"])?;
+                    fields(
+                        c,
+                        if sums {
+                            &["id", "type", "label", "unit", "value", "prominent"]
+                        } else {
+                            &["id", "type", "label", "unit", "value"]
+                        },
+                    )?;
+                    if c.get("prominent").is_some_and(|v| !v.is_boolean()) {
+                        return Err("Invalid metric prominence".into());
+                    }
                     Kind::Metric {
-                        value: binding(&c["value"])?,
+                        value: binding::parse(&c["value"], &state, sums)?,
                     }
                 }
                 Some("Bar") => {
@@ -189,7 +189,7 @@ impl Surface {
                         return Err("Invalid bar maximum".into());
                     }
                     Kind::Bar {
-                        value: binding(&c["value"])?,
+                        value: binding::parse(&c["value"], &state, sums)?,
                         max,
                     }
                 }
@@ -199,6 +199,7 @@ impl Surface {
                 id,
                 label,
                 unit,
+                prominent: c["prominent"].as_bool().unwrap_or(false),
                 kind,
             });
         }
@@ -210,14 +211,10 @@ impl Surface {
         })
     }
     pub fn value(&self, c: &Component) -> f64 {
-        let get = |p: &String| self.state[p];
         match &c.kind {
             Kind::Stack { .. } | Kind::Text { .. } | Kind::Chart { .. } => 0.,
-            Kind::Number { path, .. } => get(path),
-            Kind::Metric { value } | Kind::Bar { value, .. } => match value {
-                Binding::Path(p) => get(p),
-                Binding::Product(a, b) => get(a) * get(b),
-            },
+            Kind::Number { path, .. } => self.state[path],
+            Kind::Metric { value } | Kind::Bar { value, .. } => self.binding_value(value),
         }
     }
     pub fn accepts(&self, id: &str, value: f64) -> bool {

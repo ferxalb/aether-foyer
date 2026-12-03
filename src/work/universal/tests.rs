@@ -10,8 +10,8 @@ fn universal_tree_rejects_invalid_graphs_and_bounds() {
         Box::new(|v| v["components"][1]["children"][1] = json!("title")),
         Box::new(|v| v["components"][0]["children"] = json!(["intro"])),
         Box::new(|v| v["components"][1]["children"] = json!(vec!["title"; 13])),
-        Box::new(|v| v["components"][10]["values"] = json!(vec!["/cost"; 33])),
-        Box::new(|v| v["components"][10]["values"] = json!(["/unknown"])),
+        Box::new(|v| v["components"][12]["values"] = json!(vec!["/cost"; 33])),
+        Box::new(|v| v["components"][12]["values"] = json!(["/unknown"])),
         Box::new(|v| v["components"][2]["onClick"] = json!("execute")),
     ];
     for mutation in mutations {
@@ -48,7 +48,7 @@ fn universal_tree_order_and_local_revisions_are_deterministic() {
         [false, true, true, true, false]
     );
     assert_eq!(a.roots().len(), 5);
-    assert_eq!(a.components.len(), 16);
+    assert_eq!(a.components.len(), 18);
     assert_eq!(
         Surface::parse(&spec).unwrap(),
         Surface::parse(&spec).unwrap()

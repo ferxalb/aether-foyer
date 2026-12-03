@@ -168,7 +168,7 @@ impl WorkSurface {
                     .child(button(true))
                     .into_any_element()
             }
-            Kind::Metric { .. } => div()
+            Kind::Metric { .. } if c.prominent => div()
                 .flex()
                 .flex_col()
                 .gap(theme.space(1.))
@@ -179,10 +179,13 @@ impl WorkSurface {
                 )
                 .child(
                     div()
-                        .text_size(theme.text(28.))
-                        .line_height(theme.text(36.))
+                        .text_size(theme.text(40.))
+                        .line_height(theme.text(48.))
                         .child(shown),
                 )
+                .into_any_element(),
+            Kind::Metric { .. } => line
+                .child(div().text_size(theme.text(17.)).child(shown))
                 .into_any_element(),
             Kind::Bar { max, .. } => div()
                 .flex()

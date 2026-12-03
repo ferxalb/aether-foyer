@@ -28,8 +28,10 @@ impl Surface {
         if leaves.is_empty() {
             return Err("Expected at least one numeric component".into());
         }
-        let mut surface =
-            Self::parse(&json!({"version":1,"state":v["state"],"components":leaves}))?;
+        let mut surface = Self::parse_flat(
+            &json!({"version":1,"state":v["state"],"components":leaves}),
+            true,
+        )?;
         for c in &extras {
             let label = text(c, "label")?;
             let kind = match c["type"].as_str().unwrap() {
@@ -48,16 +50,7 @@ impl Surface {
                         .ok_or("Expected 1–32 chart samples")?;
                     let mut bindings = Vec::new();
                     for value in values {
-                        // Bindings use the same non-recursive grammar as metrics.
-                        let leaf =
-                            json!({"id":"sample","type":"Metric","label":"sample","value":value});
-                        let parsed = Self::parse(
-                            &json!({"version":1,"state":v["state"],"components":[leaf]}),
-                        )?;
-                        let Kind::Metric { value } = parsed.components[0].kind.clone() else {
-                            unreachable!()
-                        };
-                        bindings.push(value);
+                        bindings.push(binding::parse(value, &surface.state, true)?);
                     }
                     let max = number(c, "max")?;
                     if max <= 0. {
@@ -84,6 +77,7 @@ impl Surface {
                 id: text(c, "id")?,
                 label,
                 unit,
+                prominent: false,
                 kind,
             });
         }
@@ -164,6 +158,7 @@ impl Surface {
         match binding {
             Binding::Path(p) => self.state[p],
             Binding::Product(a, b) => self.state[a] * self.state[b],
+            Binding::Sum(terms) => terms.iter().map(|t| self.binding_value(t)).sum(),
         }
     }
 
@@ -198,6 +193,15 @@ pub(super) fn schema() -> Value {
     s["properties"]["root"] = json!({"type":"string","minLength":1,"maxLength":120});
     s["required"] = json!(["version", "root", "state", "components"]);
     s["properties"]["components"]["maxItems"] = json!(40);
+    let base =
+        schema_v1()["properties"]["components"]["items"]["oneOf"][1]["properties"]["value"].clone();
+    let binding = json!({"oneOf":[base,{"type":"object","properties":{"sum":{"type":"array","minItems":1,"maxItems":8,"items":base}},"required":["sum"],"additionalProperties":false}]});
+    s["properties"]["components"]["items"]["oneOf"][1]["properties"]["prominent"] =
+        json!({"type":"boolean"});
+    for index in [1, 2] {
+        s["properties"]["components"]["items"]["oneOf"][index]["properties"]["value"] =
+            binding.clone();
+    }
     let variants = s["properties"]["components"]["items"]["oneOf"]
         .as_array_mut()
         .unwrap();
@@ -210,7 +214,7 @@ pub(super) fn schema() -> Value {
             required.push("children");
         }
         if kind == "Chart" {
-            props["values"] = json!({"type":"array","minItems":1,"maxItems":32,"items":schema_v1()["properties"]["components"]["items"]["oneOf"][1]["properties"]["value"]});
+            props["values"] = json!({"type":"array","minItems":1,"maxItems":32,"items":binding});
             props["max"] = json!({"type":"number","exclusiveMinimum":0});
             props["unit"] = json!({"type":"string","minLength":1,"maxLength":120});
             required.extend(["values", "max"]);
