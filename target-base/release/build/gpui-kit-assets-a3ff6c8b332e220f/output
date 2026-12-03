@@ -1,4 +1,0 @@
-cargo:icons-dir=/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-assets-0.10.0/assets/icons
-cargo:rerun-if-changed=assets/icons
-cargo:rerun-if-changed=build.rs
-cargo:rerun-if-changed=default-icons.txt
