@@ -2,6 +2,20 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Branch and pull request approval (mandatory)
+
+- Never create a branch or pull request, including a draft PR, without explicit user approval for that specific action.
+- Ask first and wait for the user's explicit approval before proceeding. Silence, a general implementation request, or a request to deliver a PR does not count as approval to create one.
+- Branch creation and PR creation require separate approval; approval for one does not authorize the other. Do not reopen a closed PR without explicit approval either.
+- Until approval is given, keep changes on the current branch. Never create a branch or PR automatically as part of a workflow.
+
+## Changelog updates (mandatory)
+
+- Before finishing every run that changes this repository, update the `[Unreleased]` section of `CHANGELOG.md` with all notable changes made during that run, including fixes, tooling and repository workflow rules.
+- Use the existing Added, Changed and Fixed groups. Extend an existing entry when appropriate instead of duplicating it, and leave released sections unchanged.
+- Record only completed changes and verified results. Do not claim pending tests, captures or performance measurements passed. Follow the public documentation rules below.
+- A run with no repository changes does not need a changelog entry. Updating the changelog does not authorize creating a branch or PR.
+
 ## What this is
 
 "AETHER Foyer" (crate `aether-foyer`): a native, project-first desktop shell in pure Rust on GPUI + gpuicn components. The current version is v0.0.1, the first release, distributed as a universal macOS binary. It includes an integrated terminal: real PTYs (`portable-pty`) feeding the `alacritty_terminal` VT engine, drawn with GPUI. Deliberately out of scope for now: a custom VT parser, agent SDK integration, command blocks, databases, daemons, web runtime, custom renderer. Keep it that way unless asked.

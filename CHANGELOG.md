@@ -6,6 +6,14 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- Universal Render now supports version 2 interfaces composed from flat, ID-referenced
+  rows and columns, headings, text, charts and bound number controls. Prominent metrics and
+  bounded sums of state values or products support a clear total and stage breakdown.
+  Version 1 visualizations remain compatible with saved sessions. Each bounded section
+  reuses timeline virtualization, and local edits update only sections with dependent values.
+- Repository guidance now requires separate, explicit user approval before creating a branch
+  or pull request, or reopening a closed pull request. Every run that changes the repository
+  must record its notable changes in this Unreleased section before finishing.
 - Refined the work layout with a narrower sidebar, a single contextual header and
   top-aligned content at a comfortable reading width.
 - Unified the multiline composer with its mode and execution controls.
@@ -14,6 +22,14 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Added
 
+- A native interactive frame-budget analyzer fixture with a dominant total frame-time metric,
+  stage breakdown, budget bar and stage chart. Draw-call and per-call cost controls update the
+  analysis locally. On macOS, real control clicks were visually verified to change the total
+  from 13.60 ms to 15.20 ms and then 18.00 ms, with matching visualization updates.
+- Regression coverage for invalid component graphs, bounded chart samples, deterministic
+  ordering, session restoration and locally reactive controls in a long virtualized history.
+  A CI comparison workflow measures baseline and candidate CPU frame preparation on the same
+  runner, including version 1 and version 2 visualization workloads; results remain pending.
 - **Universal Render.** Models can produce interactive visualizations directly in the native
   work timeline. Number controls update dependent values and bars locally, without another
   model request. Visualizations and edited values restore with the session, and controls stay
@@ -59,6 +75,11 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Fixed
 
+- Corrected the visual interaction capture script's outdated **Allow once** click position.
+  The script still checks that the fixture file changes only after approval; the full capture
+  rerun has not yet been verified.
+- Version 2 visualization validation rejects unknown references, duplicate IDs, cycles,
+  shared children, unreachable nodes and excessive tree depth or section size before rendering.
 - Cancelling a command now stops its whole process group even when the shell exits first and a
   child ignores the stop request. Previously, the step could show Cancelled, or "finished before
   the cancel took effect", while a child kept running.
