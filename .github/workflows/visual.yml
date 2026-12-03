@@ -48,6 +48,8 @@ jobs:
         run: sh scripts/visual/capture_agent.sh target/debug/aether-foyer visual-review/agent
       - name: Record an agent interaction end to end (approval, result, follow-up, compact)
         run: sh scripts/visual/capture_agent_flow.sh target/debug/aether-foyer visual-review/agent-flow
+      - name: Capture milestone 004 surfaces (gallery, long history, paced stream, OpenMono terminal)
+        run: sh scripts/visual/capture_ui.sh target/debug/aether-foyer visual-review/ui
       - uses: actions/upload-artifact@v4
         if: always()
         with:
