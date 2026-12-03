@@ -184,3 +184,5 @@ fn perf_turn_start_copies_earlier_turns(_cx: &mut TestAppContext) {
         eprintln!("{line}");
     }
 }
+
+include!("universal_perf_tests.rs");

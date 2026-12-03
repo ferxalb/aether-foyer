@@ -325,3 +325,5 @@ fn universal_controls_change_only_bound_rows_in_a_long_history(cx: &mut TestAppC
         records
     );
 }
+
+include!("tree_tests.rs");

@@ -392,3 +392,5 @@ fn universal_control_edits_survive_writer_restart_and_remain_interactive() {
     assert_eq!(surface.value(&surface.components[2]), 3000.);
     assert_eq!(restored.steps().len(), 1);
 }
+
+include!("universal_tree_tests.rs");

@@ -1,0 +1,40 @@
+name: Universal Render comparison
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/universal-perf.yml"
+      - "src/workspace/work/*perf_tests.rs"
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Baseline commit
+        required: true
+        default: 6e513ca
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Compare CPU frame preparation on the same runner
+        env:
+          BASELINE: ${{ inputs.baseline || '6e513ca' }}
+        shell: bash
+        run: |
+          candidate=$(git rev-parse HEAD)
+          mkdir -p "$RUNNER_TEMP/measurements"
+          git checkout "$BASELINE"
+          AETHER_PERF_OUT="$RUNNER_TEMP/measurements/baseline.jsonl" cargo test --release perf_ -- --ignored --nocapture --test-threads 1
+          git checkout "$candidate"
+          AETHER_PERF_OUT="$RUNNER_TEMP/measurements/candidate.jsonl" cargo test --release perf_ -- --ignored --nocapture --test-threads 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universal-performance
+          path: ${{ runner.temp }}/measurements
