@@ -125,7 +125,7 @@ impl WorkSession {
         self.steps.iter_mut().find(|s| s.id == id)
     }
 
-    #[cfg(test)]
+    /// Every record applied, in order (the presentation reads only those it has not seen).
     pub fn records(&self) -> &[Record] {
         &self.log
     }

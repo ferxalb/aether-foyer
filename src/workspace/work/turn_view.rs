@@ -3,7 +3,7 @@
 //! each (what, where, state); an approval opens inline under its call. Usage is a quiet footer.
 
 use gpui_kit::{
-    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Context, FontWeight, InteractiveElement as _, ParentElement as _,
     SharedString, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 
@@ -17,19 +17,14 @@ use crate::ui::{
     theme::UiTheme,
 };
 use crate::work::session::{SessionId, Step};
-use crate::work::turn::{CallState, Item, ToolCall, Turn, TurnState};
+use crate::work::turn::{CallState, ToolCall, Turn, TurnState};
 use crate::work::turn_event::{Authority, Outcome};
 
 impl WorkSurface {
-    pub(super) fn render_turn(
-        &self,
-        session: SessionId,
-        step: &Step,
-        turn: &Turn,
-        theme: &UiTheme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let head = div()
+    /// The user's request and the turn's live state.
+    pub(super) fn render_turn_head(&self, step: &Step, turn: &Turn, theme: &UiTheme) -> gpui_kit::Stateful<gpui_kit::Div> {
+        div()
+            .id(("work-turn", step.id as usize))
             .flex()
             .items_start()
             .gap(theme.space(3.))
@@ -49,51 +44,44 @@ impl WorkSurface {
                     .font_weight(FontWeight::MEDIUM)
                     .child(turn.text.clone()),
             )
-            .child(turn_status(turn, theme));
-        let mut body = div().ml(px(24.)).flex().flex_col().gap(theme.space(2.));
-        for request in &turn.requests {
-            for item in &request.items {
-                body = body.child(match item {
-                    Item::Text { text, .. } => prose(text, theme).into_any_element(),
-                    Item::Call(id) => match turn.call(*id) {
-                        Some(call) => self
-                            .render_call(session, step, call, theme, cx)
-                            .into_any_element(),
-                        None => div().into_any_element(),
-                    },
-                });
-            }
-            if let Some(f) = &request.failure
-                && f.kind != "cancelled"
-                && f.kind != "interrupted"
-            {
-                body = body.child(note(
-                    format!("The model request failed: {}", f.message),
-                    theme.colors.destructive,
-                    theme,
-                ));
-            }
-        }
-        if let Some((outcome, reason)) = &turn.outcome
-            && *outcome != Outcome::Completed
-            && !reason.is_empty()
-        {
+            .child(turn_status(turn, theme))
+    }
+
+    /// A failed model request (cancellations and interruptions are told by the ending).
+    pub(super) fn render_turn_failure(&self, turn: &Turn, request: u32, theme: &UiTheme) -> gpui_kit::Div {
+        let message = turn
+            .requests
+            .iter()
+            .find(|r| r.request == request)
+            .and_then(|r| r.failure.as_ref())
+            .map(|f| f.message.clone())
+            .unwrap_or_default();
+        note(format!("The model request failed: {message}"), theme.colors.destructive, theme).ml(px(24.))
+    }
+
+    /// Why the turn ended, when that needs saying, and the usage footer.
+    pub(super) fn render_turn_end(&self, turn: &Turn, theme: &UiTheme) -> gpui_kit::Div {
+        let ending = turn.outcome.as_ref().filter(|(o, r)| *o != Outcome::Completed && !r.is_empty()).map(|(outcome, reason)| {
             let color = match outcome {
                 Outcome::Failed => theme.colors.destructive,
                 Outcome::Interrupted | Outcome::BudgetExhausted => theme.colors.warning,
                 _ => theme.colors.muted_foreground,
             };
-            body = body.child(note(reason.clone(), color, theme));
-        }
-        div()
-            .id(("work-turn", step.id as usize))
-            .flex()
-            .flex_col()
-            .gap(theme.space(2.))
-            .child(head)
-            .child(body)
-            .children(usage_line(turn, theme))
-            .into_any_element()
+            note(reason.clone(), color, theme).ml(px(24.))
+        });
+        div().flex().flex_col().gap(theme.space(2.)).children(ending).children(usage_line(turn, theme))
+    }
+
+    /// A tool call, with its approval or output preview, indented under the turn.
+    pub(super) fn render_call_row(
+        &self,
+        session: SessionId,
+        step: &Step,
+        call: &ToolCall,
+        theme: &UiTheme,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Div {
+        div().ml(px(24.)).child(self.render_call(session, step, call, theme, cx))
     }
 
     fn render_call(
@@ -257,14 +245,6 @@ fn turn_status(turn: &Turn, theme: &UiTheme) -> gpui_kit::Div {
             el.child(div().size(px(6.)).rounded_full().bg(color))
         })
         .child(text)
-}
-
-fn prose(text: &str, theme: &UiTheme) -> gpui_kit::Div {
-    div()
-        .text_size(theme.text(13.))
-        .line_height(theme.text(20.))
-        .text_color(theme.colors.foreground)
-        .child(text.to_string())
 }
 
 fn note(text: String, color: gpui_kit::Rgba, theme: &UiTheme) -> gpui_kit::Div {

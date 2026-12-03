@@ -1023,6 +1023,11 @@ impl UiTheme {
                     theme.radius = UiRadius::new(css_length(value).ok_or_else(|| {
                         ThemeCssError(format!("unsupported length `--radius: {value}`"))
                     })?);
+                } else if name == "font-mono" {
+                    // The first family named; the platform supplies glyphs the face lacks.
+                    if let Some(family) = css_first_family(value) {
+                        theme.fonts.mono = family.into();
+                    }
                 } else if let Some(slot) = theme.colors.slot(name) {
                     *slot = css_color(value).ok_or_else(|| {
                         ThemeCssError(format!("unsupported color `--{name}: {value}`"))
@@ -1720,6 +1725,12 @@ fn srgb_channel(channel: f64) -> f64 {
     }
 }
 
+/// `"OpenMono", "Geist Mono", monospace` -> `OpenMono`.
+fn css_first_family(value: &str) -> Option<&str> {
+    let first = value.split(',').next()?.trim().trim_matches(|c| c == '"' || c == '\'');
+    (!first.is_empty()).then_some(first)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1816,6 +1827,7 @@ mod tests {
                 --ring: rgb(37 99 235 / 50%);
                 --sidebar-background: 0 0% 98%;
                 --font-sans: Inter, sans-serif;
+                --font-mono: "OpenMono", "Geist Mono", monospace;
               }
               .dark {
                 --background: oklch(0.145 0 0);
@@ -1829,6 +1841,7 @@ mod tests {
         assert_eq!(light.mode, ThemeMode::Light);
         assert_eq!(light.radius.lg, px(8.));
         assert_eq!(light.spacing.unit, px(6.));
+        assert_eq!(light.fonts.mono.as_ref(), "OpenMono");
         assert!(close(light.colors.background, neutral(1.0)));
         assert!(close(light.colors.foreground, neutral(0.145)));
         assert_eq!(light.colors.primary, srgb(0x25, 0x63, 0xeb));

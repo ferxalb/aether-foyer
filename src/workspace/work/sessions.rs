@@ -78,7 +78,7 @@ impl WorkSurface {
         self.inspecting = None;
         self.recall = None;
         self.confirm_delete = None;
-        self.log_scroll.scroll_to_bottom();
+        self.timelines.follow(id);
         self.save_selection();
         cx.notify();
     }
@@ -149,6 +149,7 @@ impl WorkSurface {
         self.sessions.retain(|s| s.id != id);
         self.selected.retain(|_, s| *s != id);
         self.expanded.retain(|(s, _)| *s != id);
+        self.timelines.forget(id);
         self.confirm_delete = None;
         self.recall = None;
         if matches!(self.inspecting, Some(Inspect::Output(s, _)) if s == id) {

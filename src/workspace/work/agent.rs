@@ -154,7 +154,6 @@ impl WorkSurface {
     }
 
     fn deliver_agent(&mut self, session: SessionId, batch: Vec<ToOwner>, cx: &mut Context<Self>) {
-        let at_bottom = self.log_at_bottom();
         let mut status = false;
         for msg in batch {
             match msg {
@@ -184,9 +183,6 @@ impl WorkSurface {
         self.persist(session, status);
         if status {
             cx.emit(WorkEvent::StatusChanged);
-        }
-        if at_bottom {
-            self.log_scroll.scroll_to_bottom();
         }
         cx.notify();
     }

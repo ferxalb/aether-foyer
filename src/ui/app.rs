@@ -120,13 +120,15 @@ pub fn run<V: Render>(
     application.run(launch);
 }
 
-/// The Geist families the default theme names, from the app's `assets/fonts`.
+/// The Geist and OpenMono families the default theme names, from the app's `assets/fonts`.
 pub fn bundled_fonts() -> Vec<Cow<'static, [u8]>> {
     vec![
         Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-Regular.ttf")),
         Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-Medium.ttf")),
         Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-SemiBold.ttf")),
         Cow::Borrowed(include_bytes!("../../assets/fonts/GeistMono-Regular.ttf")),
+        // OpenMono 1.001 Regular: code, commands, paths and terminal text (see assets/fonts/README.md).
+        Cow::Borrowed(include_bytes!("../../assets/fonts/OpenMono-Regular.ttf")),
     ]
 }
 
