@@ -64,6 +64,10 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
     let i = Input { tool, map };
     let path = || Ok::<_, String>(i.string("path")?.unwrap_or_else(|| ".".into()));
     Ok(match tool {
+        "render_visualization" => {
+            crate::work::universal::Surface::parse(input)?;
+            Invocation::RenderVisualization
+        }
         "list_files" => {
             i.only(&["path", "depth"])?;
             Invocation::ListFiles {

@@ -77,6 +77,9 @@ pub struct ToolCall {
     pub result: Option<String>,
     pub proposed_ms: u64,
     pub ended_ms: Option<u64>,
+    /// Validated presentation from a successful render call, plus replayed local edits.
+    /// The recorded tool input remains immutable for provider conversation continuity.
+    pub surface: Option<super::universal::Surface>,
 }
 
 /// One block of a response, in the order the model produced it.

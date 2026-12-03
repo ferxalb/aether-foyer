@@ -29,6 +29,8 @@ pub enum RowKey {
     /// Block `block` (and code chunk `part`) of text item `item` of model request `request`.
     TurnBlock { step: StepId, request: u32, item: u32, block: u32, part: u32 },
     TurnCall(StepId, u32),
+    /// Component index in an immutable published call spec; one native list row each.
+    RenderComponent(StepId, u32, u32),
     /// Routine read-only calls run in a row, folded into one line; its first call names it.
     TurnGroup(StepId, u32),
     /// A failed model request.
@@ -44,6 +46,7 @@ impl RowKey {
             | Self::StepOutput(s, _)
             | Self::StepActions(s)
             | Self::TurnHead(s)
+            | Self::RenderComponent(s, _, _)
             | Self::TurnCall(s, _)
             | Self::TurnGroup(s, _)
             | Self::TurnFailure(s, _)
@@ -170,6 +173,13 @@ pub fn turn_rows(
                 }
                 Item::Call(id) => {
                     let Some(call) = turn.call(*id) else { continue };
+                    if let Some(surface) = &call.surface {
+                        flush(&mut run, &mut rows);
+                        for (i, component) in surface.components.iter().enumerate() {
+                            rows.push(Row { key: RowKey::RenderComponent(step, *id, i as u32), rev: surface.value(component).to_bits() });
+                        }
+                        continue;
+                    }
                     let output = call.command.map(&output_of).unwrap_or(0);
                     let r = rev((format!("{:?}", call.state), call.result.as_ref().map(|r| r.len()), output));
                     let row = Row { key: RowKey::TurnCall(step, *id), rev: r };

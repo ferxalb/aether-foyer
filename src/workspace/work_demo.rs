@@ -78,3 +78,40 @@ impl Workspace {
         .detach();
     }
 }
+
+impl Workspace {
+    pub(super) fn demo_universal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(repo) = FixtureRepo::create(&std::env::temp_dir(), "universal") else {
+            return;
+        };
+        self.add_project(
+            "estimate · scripted fixture".into(),
+            Some(repo.root.clone()),
+            cx,
+        );
+        let provider = Arc::new(Scripted::new(vec![
+            tools(
+                "## Explore the weekly estimate\n\nAdjust hours or rate to see the estimate change. This is a scripted fixture.",
+                &[(
+                    "visual-1",
+                    "render_visualization",
+                    crate::work::universal::fixture(),
+                )],
+            ),
+            answer("The estimate is hours × hourly rate. Changes stay in this session."),
+        ]));
+        self.work
+            .update(cx, |w, _| w.use_fixture_provider(provider, PROVIDER));
+        let work = self.work.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(400))
+                .await;
+            work.update_in(cx, |w, window, cx| {
+                w.send_text("Help me explore a weekly project estimate", window, cx)
+            })
+            .ok();
+        })
+        .detach();
+    }
+}

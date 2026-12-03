@@ -137,6 +137,10 @@ impl WorkSurface {
                 let block = doc.blocks.get(block as usize)?;
                 div().ml(px(24.)).child(markdown_block(block, part as usize, theme)).into_any_element()
             }
+            RowKey::RenderComponent(_, call, component) => {
+                let surface = step.turn()?.call(call)?.surface.as_ref()?;
+                self.render_component(session, step.id, call, component as usize, surface, theme, cx)
+            }
             RowKey::TurnCall(_, call) => {
                 let call = step.turn()?.call(call)?;
                 self.render_call_row(session, step, call, theme, cx).into_any_element()

@@ -39,6 +39,7 @@ pub mod synthetic;
 pub mod synthetic_gallery;
 pub mod store;
 pub mod turn;
+pub mod universal;
 #[cfg(test)]
 mod turn_codec_tests;
 pub mod turn_event;
