@@ -62,10 +62,29 @@ drops combining marks (pre-existing). The builds were not verified on macOS GUI 
 The latest results are on the pull request. Linux CI, Installer integrity and Visual capture
 passed on `8ab5e15`. A macOS universal CI dispatch stayed queued (no runner was assigned).
 
-### Repository note
+### Repository note: build output in the branch history (merge with squash only)
 
-A scratch build directory (`target-base/`) was committed in `76655f3` and removed in `881c0ee`.
-It remains in the branch history; squash-merging keeps it out of `main`.
+Two commits on this branch tracked a scratch Cargo target directory (`target-base/`, the
+baseline build used for same-VM benchmarks): `76655f3` with 5,477 files (about 2.09 GB) and
+`1664514` with 8,643 files (about 3.63 GB), 6,048 distinct objects in total. `881c0ee` removed
+it from the tree; the final tree tracks no build output.
+
+- **Review.** The files are compiler output: fingerprints, dependency info, `rlib`/`rmeta`,
+  build-script output and the baseline binary. A scan for private keys, tokens, API keys, the
+  release-key secret name, credentials and personal email found nothing. They do contain
+  paths of the disposable build container, the compiler version and host triple, and example
+  paths copied from dependency sources. No user, host or account identity was found.
+- **Squash-merge required.** A merge commit or rebase would bring these objects into `main`.
+  Squash-merging creates one new commit from the final tree, and `main` never references them.
+- **What squashing does not remove.** The objects stay published. The branch, GitHub's
+  `refs/pull/7/head` and any existing clones or forks still reach them. Deleting the branch
+  after merging does not remove the pull request ref. Removing them for good needs a history
+  rewrite (a force-push, not done here) and then GitHub Support to purge pull request refs and
+  cached views. Anyone who already fetched them keeps a copy. Ordinary clones of `main`
+  never download them.
+- **Guard.** `.gitignore` ignores `/target-*/` (including `/target-base/`) and benchmark JSON
+  lines. `scripts/check_tracked_artifacts.sh` fails if a commit tracks Cargo target
+  directories, compiled artifacts or files over 5 MB; Linux CI runs it first.
 
 ## Milestone 003: native agent runtime
 

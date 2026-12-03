@@ -96,5 +96,6 @@
   "not_measured": [
     "Presented-frame timing and 120 Hz pacing (software rendering only)",
     "macOS GUI behavior"
-  ]
+  ],
+  "repository_hygiene": "target-base/ build output was published in 76655f3 and 1664514 and removed in 881c0ee. No secrets were found. Merge PR #7 with squash only; the objects remain reachable through the branch and refs/pull/7/head. See PROGRESS.md."
 }
