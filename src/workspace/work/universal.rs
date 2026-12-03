@@ -27,7 +27,97 @@ impl WorkSurface {
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let content = self.render_native(session, step, call, index, surface, theme, cx);
+        div()
+            .ml(px(24.))
+            .text_size(theme.text(13.))
+            .line_height(theme.text(20.))
+            .text_color(theme.colors.foreground)
+            .child(content)
+            .into_any_element()
+    }
+
+    fn render_native(
+        &self,
+        session: SessionId,
+        step: StepId,
+        call: u32,
+        index: usize,
+        surface: &Surface,
+        theme: &UiTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let c = &surface.components[index];
+        match &c.kind {
+            Kind::Stack {
+                children,
+                horizontal,
+            } => {
+                let mut stack = div().flex().gap(theme.space(4.)).w_full();
+                if !horizontal {
+                    stack = stack.flex_col();
+                }
+                for &child in children {
+                    stack =
+                        stack.child(div().flex_1().min_w_0().child(
+                            self.render_native(session, step, call, child, surface, theme, cx),
+                        ));
+                }
+                return stack.into_any_element();
+            }
+            Kind::Text { emphasis } => {
+                return div()
+                    .text_size(theme.text(if *emphasis { 28. } else { 13. }))
+                    .text_color(if *emphasis {
+                        theme.colors.foreground
+                    } else {
+                        theme.colors.muted_foreground
+                    })
+                    .child(c.label.clone())
+                    .into_any_element();
+            }
+            Kind::Chart { values, max } => {
+                let mut chart = div()
+                    .flex()
+                    .items_end()
+                    .gap(theme.space(2.))
+                    .h(px(96.))
+                    .w_full();
+                for v in values {
+                    let value = surface.binding_value(v);
+                    chart = chart.child(
+                        div()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .justify_end()
+                            .h_full()
+                            .child(
+                                div()
+                                    .text_size(theme.text(11.))
+                                    .child(format!("{value:.2}")),
+                            )
+                            .child(
+                                div()
+                                    .h(px(64. * (value / max).clamp(0., 1.) as f32))
+                                    .bg(theme.colors.foreground),
+                            ),
+                    );
+                }
+                return div()
+                    .flex()
+                    .flex_col()
+                    .gap(theme.space(2.))
+                    .child(
+                        div()
+                            .text_color(theme.colors.muted_foreground)
+                            .child(c.label.clone()),
+                    )
+                    .child(chart)
+                    .into_any_element();
+            }
+            _ => {}
+        }
         let value = surface.value(c);
         let shown = format!(
             "{value:.2}{}{}",
@@ -78,8 +168,21 @@ impl WorkSurface {
                     .child(button(true))
                     .into_any_element()
             }
-            Kind::Metric { .. } => line
-                .child(div().text_size(theme.text(17.)).child(shown))
+            Kind::Metric { .. } => div()
+                .flex()
+                .flex_col()
+                .gap(theme.space(1.))
+                .child(
+                    div()
+                        .text_color(theme.colors.muted_foreground)
+                        .child(c.label.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(theme.text(28.))
+                        .line_height(theme.text(36.))
+                        .child(shown),
+                )
                 .into_any_element(),
             Kind::Bar { max, .. } => div()
                 .flex()
@@ -95,14 +198,9 @@ impl WorkSurface {
                     ),
                 )
                 .into_any_element(),
+            _ => unreachable!("container handled above"),
         };
-        div()
-            .ml(px(24.))
-            .text_size(theme.text(13.))
-            .line_height(theme.text(20.))
-            .text_color(theme.colors.foreground)
-            .child(content)
-            .into_any_element()
+        content
     }
 
     fn change_render_value(

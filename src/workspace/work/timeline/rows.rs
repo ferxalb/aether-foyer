@@ -175,8 +175,8 @@ pub fn turn_rows(
                     let Some(call) = turn.call(*id) else { continue };
                     if let Some(surface) = &call.surface {
                         flush(&mut run, &mut rows);
-                        for (i, component) in surface.components.iter().enumerate() {
-                            rows.push(Row { key: RowKey::RenderComponent(step, *id, i as u32), rev: surface.value(component).to_bits() });
+                        for &i in surface.roots() {
+                            rows.push(Row { key: RowKey::RenderComponent(step, *id, i as u32), rev: surface.revision(i) });
                         }
                         continue;
                     }

@@ -57,7 +57,7 @@ file=$(find "$home" -path '*foyer-fixture-demo-*/project/lib/math.sh' | head -1)
 grep -q '\$1 - \$2' "$file" || { echo "FAIL: the file changed before approval" >&2; exit 1; }
 import -window "$win" "$out/04-flow-awaiting-approval.png"
 
-xdotool mousemove "${ALLOW_X:-401}" "${ALLOW_Y:-649}" click 1
+xdotool mousemove "${ALLOW_X:-442}" "${ALLOW_Y:-380}" click 1
 sleep 3
 grep -q '\$1 + \$2' "$file" || { echo "FAIL: Allow once did not apply the edit" >&2; exit 1; }
 echo "PASS: edit applied only after Allow once"

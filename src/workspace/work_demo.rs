@@ -85,20 +85,20 @@ impl Workspace {
             return;
         };
         self.add_project(
-            "estimate · scripted fixture".into(),
+            "frame budget · scripted fixture".into(),
             Some(repo.root.clone()),
             cx,
         );
         let provider = Arc::new(Scripted::new(vec![
             tools(
-                "## Explore the weekly estimate\n\nAdjust hours or rate to see the estimate change. This is a scripted fixture.",
+                "Adjust the assumptions to explore a frame budget.",
                 &[(
                     "visual-1",
                     "render_visualization",
-                    crate::work::universal::fixture(),
+                    crate::work::universal::frame_budget(),
                 )],
             ),
-            answer("The estimate is hours × hourly rate. Changes stay in this session."),
+            answer("Changes stay in this session and update the native visualization immediately."),
         ]));
         self.work
             .update(cx, |w, _| w.use_fixture_provider(provider, PROVIDER));
@@ -108,7 +108,7 @@ impl Workspace {
                 .timer(Duration::from_millis(400))
                 .await;
             work.update_in(cx, |w, window, cx| {
-                w.send_text("Help me explore a weekly project estimate", window, cx)
+                w.send_text("Analyze my frame budget", window, cx)
             })
             .ok();
         })

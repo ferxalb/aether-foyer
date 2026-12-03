@@ -3,6 +3,13 @@
 //! are deliberately non-recursive and revisions depend only on a component's bindings.
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+mod demo;
+mod tree;
+#[cfg(test)]
+mod tree_tests {
+    include!("universal/tests.rs");
+}
+pub use demo::frame_budget;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Binding {
@@ -11,6 +18,17 @@ pub enum Binding {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
+    Stack {
+        children: Vec<usize>,
+        horizontal: bool,
+    },
+    Text {
+        emphasis: bool,
+    },
+    Chart {
+        values: Vec<Binding>,
+        max: f64,
+    },
     Number {
         path: String,
         min: f64,
@@ -36,6 +54,7 @@ pub struct Component {
 pub struct Surface {
     pub components: Vec<Component>,
     state: BTreeMap<String, f64>,
+    roots: Vec<usize>,
 }
 
 fn fields(v: &Value, allowed: &[&str]) -> Result<(), String> {
@@ -68,6 +87,9 @@ impl Surface {
     pub fn parse(v: &Value) -> Result<Self, String> {
         if v.to_string().len() > 16 * 1024 {
             return Err("Visualization exceeds 16 KiB".into());
+        }
+        if v["version"].as_u64() == Some(2) {
+            return Self::parse_tree(v);
         }
         fields(v, &["version", "state", "components"])?;
         if v["version"].as_u64() != Some(1) {
@@ -180,11 +202,17 @@ impl Surface {
                 kind,
             });
         }
-        Ok(Self { components, state })
+        let roots = (0..components.len()).collect();
+        Ok(Self {
+            components,
+            state,
+            roots,
+        })
     }
     pub fn value(&self, c: &Component) -> f64 {
         let get = |p: &String| self.state[p];
         match &c.kind {
+            Kind::Stack { .. } | Kind::Text { .. } | Kind::Chart { .. } => 0.,
             Kind::Number { path, .. } => get(path),
             Kind::Metric { value } | Kind::Bar { value, .. } => match value {
                 Binding::Path(p) => get(p),
@@ -217,7 +245,7 @@ impl Surface {
     }
 }
 
-pub fn schema() -> Value {
+fn schema_v1() -> Value {
     let string = json!({"type":"string", "maxLength":120});
     let binding = json!({"oneOf":[{"type":"string"},{"type":"object","properties":{"multiply":{"type":"array","items":{"type":"string"},"minItems":2,"maxItems":2}},"required":["multiply"],"additionalProperties":false}]});
     let component = |kind: &str, extra: Value, required: &[&str]| {
@@ -239,6 +267,10 @@ pub fn schema() -> Value {
             component("Metric",json!({"value":binding}), &["value"]),
             component("Bar",json!({"value":binding,"max":{"type":"number"}}), &["value","max"])
         ]}}},"required":["version","state","components"],"additionalProperties":false})
+}
+
+pub fn schema() -> Value {
+    json!({"oneOf":[schema_v1(), tree::schema()]})
 }
 
 /// Deterministic transport fixture used by the actual provider loop and regression tests.
