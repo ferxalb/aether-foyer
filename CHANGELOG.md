@@ -14,6 +14,12 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Added
 
+- **Universal Render.** Models can produce interactive visualizations directly in the native
+  work timeline. Number controls update dependent values and bars locally, without another
+  model request. Visualizations and edited values restore with the session, and controls stay
+  usable after the turn ends. The bounded component catalog preserves execution approvals;
+  controls cannot invoke commands or file edits. Rendering reuses the existing virtualized
+  timeline and updates only dependent rows.
 - **Faster work timeline.** Long work sessions stay responsive: only what is on screen is drawn,
   and new output updates only the step it belongs to. While you read earlier work, new output
   no longer moves the view; **Latest ↓** returns to the end. Each recent session reopens where
