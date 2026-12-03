@@ -75,7 +75,7 @@ impl Workspace {
         let weak = cx.entity().downgrade();
         Resizable::new("sidebar-split", "Resize sidebar", self.sidebar_width)
             .size_full()
-            .first_limits(PaneLimits::new(px(200.), px(420.)))
+            .first_limits(PaneLimits::new(px(176.), px(360.)))
             .second_limits(PaneLimits::new(px(320.), px(20000.)))
             .on_resize(move |width, _, cx| {
                 let width = *width;
@@ -249,6 +249,7 @@ impl Workspace {
                 .border_color(theme.colors.sidebar_border)
                 .child(content),
         )
+        .child(gpui_kit::base::TextSelectionLayer)
         .children(overlays)
     }
 

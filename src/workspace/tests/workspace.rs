@@ -148,7 +148,7 @@ fn sidebar_resizes_by_drag_within_limits(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(point(px(2000.), y), MouseButton::Left, Default::default());
     cx.simulate_mouse_up(point(px(2000.), y), MouseButton::Left, Default::default());
     let clamped = view.read_with(cx, |t, _| f32::from(t.sidebar_width));
-    assert!(clamped <= 420.01, "max width respected, got {clamped}");
+    assert!(clamped <= 360.01, "max width respected, got {clamped}");
 }
 
 #[gpui_kit::test]

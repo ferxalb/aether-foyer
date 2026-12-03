@@ -14,16 +14,24 @@ use crate::work::session::Step;
 /// Output lines in mono. Standard error is marked in the gutter, not recolored: many tools
 /// write progress there, so red text would overstate failures.
 pub(super) fn output_block(lines: &[Line], theme: &UiTheme) -> gpui_kit::Div {
-    let mut block = mono(div(), theme)
-        .flex()
-        .flex_col()
+    let text = lines
+        .iter()
+        .map(|line| {
+            if let Some(bytes) = line.elided {
+                format!("… {} of output not kept …", format_bytes(bytes))
+            } else if line.stream == Stream::Stderr {
+                format!("│ {}", line.text)
+            } else {
+                format!("  {}", line.text)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    mono(div(), theme)
         .py(theme.space(1.))
-        .text_size(theme.text(12.))
-        .text_color(theme.colors.muted_foreground);
-    for line in lines {
-        block = block.child(output_line(line, theme));
-    }
-    block
+        .text_size(theme.text(13.))
+        .text_color(theme.colors.foreground)
+        .child(gpui_kit::base::SelectableText::new("command-output", text))
 }
 
 /// States that the saved history keeps only part of a long output (see `work::budget`).
@@ -64,7 +72,7 @@ pub(super) fn format_bytes(bytes: u64) -> String {
     }
 }
 
-pub(super) fn output_line(line: &Line, theme: &UiTheme) -> gpui_kit::Div {
+pub(super) fn output_line(line: &Line, index: usize, theme: &UiTheme) -> gpui_kit::Div {
     if let Some(bytes) = line.elided {
         // Where the saved log leaves output out (see `work::budget`).
         return div()
@@ -88,11 +96,14 @@ pub(super) fn output_line(line: &Line, theme: &UiTheme) -> gpui_kit::Div {
                 .min_w_0()
                 .whitespace_nowrap()
                 .overflow_hidden()
-                .child(if line.text.is_empty() {
-                    " ".to_string()
-                } else {
-                    line.text.clone()
-                }),
+                .child(gpui_kit::base::SelectableText::new(
+                    ("output-line", index),
+                    if line.text.is_empty() {
+                        " ".to_string()
+                    } else {
+                        line.text.clone()
+                    },
+                )),
         )
 }
 

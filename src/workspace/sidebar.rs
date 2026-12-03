@@ -43,7 +43,7 @@ impl Workspace {
     ) -> gpui_kit::AnyElement {
         sidebar = sidebar.child(
             SidebarItem::new("settings-back", "Back to projects")
-                .size(SidebarItemSize::Default)
+                .size(SidebarItemSize::Small)
                 .icon(
                     hugeicon(HugeIcon::ArrowLeft)
                         .size(px(16.))
@@ -59,7 +59,7 @@ impl Workspace {
         for section in Section::ALL {
             sidebar = sidebar.child(
                 SidebarItem::new(("section", section as usize), section.label())
-                    .size(SidebarItemSize::Default)
+                    .size(SidebarItemSize::Small)
                     .icon(hugeicon(section.icon()).size(px(16.)).text_color(muted))
                     .selected(current == section)
                     .on_activate(cx.listener(move |this, _, _, cx| {
@@ -143,7 +143,7 @@ impl Workspace {
     ) -> gpui_kit::AnyElement {
         let id = project.id;
         let row = SidebarItem::new(("project", id), project.name.clone())
-            .size(SidebarItemSize::Default)
+            .size(SidebarItemSize::Small)
             .icon(hugeicon(HugeIcon::Folder).size(px(16.)).text_color(muted))
             .selected(self.selected == Some(id))
             .when_some(self.project_badge(id, cx), |row, badge| row.trailing(badge))
@@ -194,7 +194,7 @@ impl Workspace {
                 .child(
                     div().debug_selector(|| "open-usage".into()).child(
                         SidebarItem::new("open-usage", "Usage")
-                            .size(SidebarItemSize::Default)
+                            .size(SidebarItemSize::Small)
                             .icon(hugeicon(HugeIcon::ChartBar).size(px(16.)).text_color(muted))
                             .selected(self.usage.open)
                             .trailing(Kbd::new(super::hints::USAGE))
@@ -205,7 +205,7 @@ impl Workspace {
                 )
                 .child(
                     SidebarItem::new("open-settings", "Settings")
-                        .size(SidebarItemSize::Default)
+                        .size(SidebarItemSize::Small)
                         .icon(hugeicon(HugeIcon::Settings).size(px(16.)).text_color(muted))
                         .trailing(Kbd::new(super::hints::SETTINGS))
                         .on_activate(cx.listener(|this, _, _, cx| {

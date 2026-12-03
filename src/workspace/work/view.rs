@@ -4,8 +4,8 @@ use gpui_kit::base::input::{Enter, MoveDown, MoveUp};
 use std::rc::Rc;
 
 use gpui_kit::{
-    Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Styled as _, Window, div, px,
+    Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    Styled as _, Window, div, px,
 };
 
 use super::frame_stats;
@@ -20,7 +20,7 @@ use crate::ui::{
 };
 
 /// Readable measure for the step log; wider windows add margin rather than longer lines.
-pub(super) const LOG_MAX_WIDTH: f32 = 960.;
+pub(super) const LOG_MAX_WIDTH: f32 = 820.;
 
 impl Render for WorkSurface {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -40,15 +40,16 @@ impl Render for WorkSurface {
         };
         self.sync_draft(window, cx);
         self.sync_session_menu(cx);
+        let compact_inspector =
+            self.inspecting.is_some() && window.viewport_size().width < px(1000.);
         let main = div()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
-            .child(self.render_session_header(&context, &theme, cx))
             .child(self.render_log(&context, &theme, cx))
-            .child(self.render_composer(&context, &theme, cx));
+            .child(self.render_composer(&context, &theme, window, cx));
         div()
             .id("work-surface")
             .key_context("WorkSurface")
@@ -90,7 +91,7 @@ impl Render for WorkSurface {
                     cx.propagate();
                 }
             }))
-            .child(main)
+            .children((!compact_inspector).then_some(main))
             .children(self.render_inspector(&theme, window, cx))
             .into_any_element()
     }
@@ -108,27 +109,44 @@ impl WorkSurface {
                 .w_full()
                 .max_w(px(LOG_MAX_WIDTH))
                 .mx_auto()
-                .px(theme.space(6.))
+                .px(theme.space(4.))
                 .pt(theme.space(3.))
                 .text_size(theme.text(12.))
                 .text_color(theme.colors.muted_foreground)
                 .child(text)
         });
-        let session = self.current(context.id).filter(|s| !s.steps().is_empty()).map(|s| s.id);
+        let session = self
+            .current(context.id)
+            .filter(|s| !s.steps().is_empty())
+            .map(|s| s.id);
         let log = match session {
             Some(id) => self.render_timeline(id, theme, cx),
-            // Short content sits next to the composer.
-            None => div().id("work-log").debug_selector(|| "work-log".into()).flex_1().min_h_0().flex().flex_col().justify_end().child(
-                div()
-                    .w_full()
-                    .max_w(px(LOG_MAX_WIDTH))
-                    .mx_auto()
-                    .px(theme.space(6.))
-                    .py(theme.space(5.))
-                    .child(self.render_empty(context, theme, cx)),
-            ),
+            // Empty sessions share the reading origin of short histories.
+            None => div()
+                .id("work-log")
+                .debug_selector(|| "work-log".into())
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(LOG_MAX_WIDTH))
+                        .mx_auto()
+                        .px(theme.space(4.))
+                        .py(theme.space(5.))
+                        .child(self.render_empty(context, theme, cx)),
+                ),
         };
-        div().id("work-log-area").flex_1().min_h_0().flex().flex_col().children(notice).child(log)
+        div()
+            .id("work-log-area")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .children(notice)
+            .child(log)
     }
 
     /// A new session: where commands run and how to reach a terminal. No headline.
@@ -148,6 +166,12 @@ impl WorkSurface {
             .flex()
             .flex_col()
             .gap(theme.space(3.))
+            .child(
+                div()
+                    .text_size(theme.text(20.))
+                    .text_color(theme.colors.foreground)
+                    .child("Start a session"),
+            )
             .text_size(theme.text(13.))
             .text_color(theme.colors.muted_foreground)
             .child(

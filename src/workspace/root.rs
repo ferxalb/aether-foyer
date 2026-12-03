@@ -196,7 +196,7 @@ macro_rules! arrows {
         ]
     };
 }
-const SIDEBAR_DEFAULT: f32 = 264.;
+const SIDEBAR_DEFAULT: f32 = 220.;
 
 struct Project {
     id: usize,
@@ -333,6 +333,7 @@ pub struct Workspace {
     focus_palette_field: bool,
     /// The native work surface (work sessions, composer, inspector); owns its own state.
     work: Entity<work::WorkSurface>,
+    work_header: Entity<work::WorkHeader>,
     _subs: Vec<Subscription>,
 }
 

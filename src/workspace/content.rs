@@ -7,8 +7,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let theme = UiTheme::read(cx).clone();
-        let header = self.render_main_header(window, cx, &theme);
         let body = self.render_main_body(window, cx);
+        let header = self.render_main_header(window, cx, &theme);
         div()
             .size_full()
             .flex()
@@ -67,6 +67,13 @@ impl Workspace {
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        if self.work_visible(cx) {
+            let mut header = header.child(self.work_header.clone());
+            if let Some(id) = self.selected {
+                header = header.child(self.project_view_switch(id, cx).flex_none());
+            }
+            return header.children(self.attention_trigger(theme));
+        }
         let header = if let Some(project) = self.selected.and_then(|id| self.project(id)) {
             // Name and view switch never shrink; the path truncates first in narrow windows.
             let summary = div()

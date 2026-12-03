@@ -4,11 +4,12 @@
 //! edits and commands ask first.
 
 use gpui_kit::{
-    Context, InteractiveElement as _, ParentElement as _, SharedString, Styled as _, div, px,
+    Context, Focusable as _, InteractiveElement as _, ParentElement as _, SharedString,
+    Styled as _, Window, div, px,
 };
 
 use super::view::display_path;
-use super::{ProjectContext, WorkSurface, keys};
+use super::{ProjectContext, WorkSurface};
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     input::Textarea,
@@ -24,8 +25,10 @@ impl WorkSurface {
         &self,
         context: &ProjectContext,
         theme: &UiTheme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
+        let focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let agent = self.mode == Mode::Instruct
             && self.provider.configured()
             && !self.provider.is_fixture();
@@ -35,41 +38,53 @@ impl WorkSurface {
                 .flex_none()
                 .child(Select::new(&self.model_select).aria_label("Model"))
         });
-        let row = div()
+        let controls = div()
             .flex()
-            .items_end()
+            .flex_wrap()
+            .items_center()
             .gap(theme.space(2.))
             .child(self.mode_switch(cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(Textarea::new(&self.composer).aria_label("Composer")),
-            )
             .children(model)
+            .child(div().flex_1())
             .child(
                 div()
                     .debug_selector(|| "work-submit".into())
                     .child(self.submit_button(context, cx)),
             );
-        div()
-            .flex_none()
-            .border_t_1()
-            .border_color(theme.colors.border)
-            .child(
-                div()
-                    .w_full()
-                    .max_w(px(super::view::LOG_MAX_WIDTH))
-                    .mx_auto()
-                    .px(theme.space(6.))
-                    .pt(theme.space(3.))
-                    .pb(theme.space(3.))
-                    .flex()
-                    .flex_col()
-                    .gap(theme.space(2.))
-                    .child(row)
-                    .child(self.composer_note(context, theme)),
-            )
+        div().flex_none().child(
+            div()
+                .w_full()
+                .max_w(px(super::view::LOG_MAX_WIDTH))
+                .mx_auto()
+                .px(theme.space(4.))
+                .pt(theme.space(3.))
+                .pb(theme.space(4.))
+                .flex()
+                .flex_col()
+                .gap(theme.space(2.))
+                .child(
+                    div()
+                        .rounded(px(12.))
+                        .border_1()
+                        .border_color(if focused {
+                            theme.colors.ring
+                        } else {
+                            theme.colors.border
+                        })
+                        .bg(theme.colors.muted.opacity(0.3))
+                        .p(theme.space(2.))
+                        .flex()
+                        .flex_col()
+                        .gap(theme.space(2.))
+                        .child(
+                            Textarea::new(&self.composer)
+                                .bordered(false)
+                                .aria_label("Composer"),
+                        )
+                        .child(controls),
+                )
+                .child(self.composer_note(context, theme)),
+        )
     }
 
     /// Send (or Run / Record), or Stop while the session's agent turn runs.
@@ -82,7 +97,7 @@ impl WorkSurface {
             return Button::new("work-stop")
                 .variant(ButtonVariant::Outline)
                 .size(ButtonSize::Sm)
-                .aria_label("Stop the agent")
+                .aria_label(format!("Stop the agent ({})", super::keys::CANCEL))
                 .label("Stop")
                 .on_click(cx.listener(move |this, _, _, cx| this.stop_turn(session, cx)));
         }
@@ -150,10 +165,10 @@ impl WorkSurface {
             .gap(theme.space(2.))
             .text_size(theme.text(12.))
             .text_color(theme.colors.muted_foreground)
-            .child(div().flex_1().min_w_0().truncate().child(text))
-            .child(Kbd::new(keys::MODE))
+            .child(div().flex_1().min_w_0().child(text))
+            .child(Kbd::new(super::keys::MODE))
             .child("mode")
-            .child(Kbd::new(keys::CANCEL))
-            .child("stop")
+            .child(Kbd::new("⇧↵"))
+            .child("new line")
     }
 }

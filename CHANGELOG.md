@@ -4,6 +4,14 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
+### Changed
+
+- Refined the work layout with a narrower sidebar, a single contextual header and
+  top-aligned content at a comfortable reading width.
+- Unified the multiline composer with its mode and execution controls.
+- Improved command output readability and text selection, with compact layouts for
+  smaller windows and the output inspector.
+
 ### Added
 
 - **Faster work timeline.** Long work sessions stay responsive: only what is on screen is drawn,

@@ -6,11 +6,10 @@
 
 use gpui_kit::{
     Context, FontWeight, InteractiveElement as _, ParentElement as _, SharedString, Styled as _,
-    div, prelude::FluentBuilder as _, px,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 
-use super::view::header_action;
-use super::{ProjectContext, WorkSurface, keys};
+use super::{ProjectContext, WorkSurface};
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     theme::UiTheme,
@@ -18,11 +17,60 @@ use crate::ui::{
 use crate::work::WorkSession;
 use crate::work::session::SessionId;
 
+/// A separate entity keeps header-only state reactive without redrawing the workspace
+/// for composer edits. The work surface remains the sole owner of session state.
+pub(in crate::workspace) struct WorkHeader {
+    work: gpui_kit::Entity<WorkSurface>,
+    _subscription: gpui_kit::Subscription,
+}
+
+impl WorkHeader {
+    pub(in crate::workspace) fn new(
+        work: gpui_kit::Entity<WorkSurface>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let subscription = cx.observe(&work, |_, _, cx| cx.notify());
+        Self {
+            work,
+            _subscription: subscription,
+        }
+    }
+}
+
+impl gpui_kit::Render for WorkHeader {
+    fn render(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl gpui_kit::IntoElement {
+        self.work
+            .update(cx, |work, cx| work.contextual_header(window, cx))
+    }
+}
+
 impl WorkSurface {
+    pub(in crate::workspace) fn contextual_header(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Div {
+        let theme = UiTheme::read(cx).clone();
+        match self.context.as_ref() {
+            Some(context) => self.render_session_header(
+                context,
+                &theme,
+                window.viewport_size().width < px(900.),
+                cx,
+            ),
+            None => div(),
+        }
+    }
+
     pub(super) fn render_session_header(
         &self,
         context: &ProjectContext,
         theme: &UiTheme,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
         let current = self.current(context.id);
@@ -32,13 +80,22 @@ impl WorkSurface {
             .flex()
             .items_center()
             .gap(theme.space(2.))
-            .h(px(40.))
-            .px(theme.space(4.))
-            .flex_none()
-            .border_b_1()
-            .border_color(theme.colors.border)
+            .flex_1()
+            .min_w_0()
+            .when(!compact, |row| {
+                row.child(
+                    div()
+                        .max_w(px(160.))
+                        .text_size(theme.text(12.))
+                        .text_color(theme.colors.muted_foreground)
+                        .truncate()
+                        .child(context.name.clone()),
+                )
+                .child(div().text_color(theme.colors.muted_foreground).child("/"))
+            })
             .child(
                 div()
+                    .flex_1()
                     .min_w_0()
                     .truncate()
                     .text_size(theme.text(13.))
@@ -48,8 +105,7 @@ impl WorkSurface {
                     })
                     .child(title),
             )
-            .children(current.and_then(|s| self.history_note(s, theme)))
-            .child(div().flex_1());
+            .children(current.and_then(|s| self.history_note(s, theme)));
         match session {
             Some(s) if self.confirm_delete == Some(s.id) => {
                 self.delete_confirmation(row, s.id, theme, cx)
@@ -106,9 +162,9 @@ impl WorkSurface {
             Button::new("work-new-session")
                 .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::Sm)
-                .aria_label("New work session")
+                .aria_label(format!("New work session ({})", super::keys::NEW_SESSION))
                 .on_click(cx.listener(move |this, _, _, cx| this.new_session(project, false, cx)))
-                .child(header_action("New session", keys::NEW_SESSION, theme))
+                .label("New session")
         });
         row.children(new).children(self.session_menu_trigger(theme))
     }

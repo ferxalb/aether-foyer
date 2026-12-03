@@ -31,6 +31,7 @@ mod composer;
 mod drafts;
 mod frame_stats;
 mod header;
+pub(in crate::workspace) use header::WorkHeader;
 mod header_menu;
 #[cfg(test)]
 mod header_tests;
@@ -184,7 +185,7 @@ impl WorkSurface {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let composer = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .auto_grow(1, 6)
+                .auto_grow(2, 8)
                 .submit_on_enter(true)
         });
         let provider = provider::ProviderPrefs::default();

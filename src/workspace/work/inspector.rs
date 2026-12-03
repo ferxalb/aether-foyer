@@ -3,7 +3,7 @@
 
 use gpui_kit::{
     ClipboardItem, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Styled as _, Window, div, px, uniform_list,
+    Styled as _, Window, div, prelude::FluentBuilder as _, px, uniform_list,
 };
 
 use super::output_view::{format_bytes, format_duration, output_line};
@@ -22,13 +22,20 @@ impl WorkSurface {
     pub(super) fn render_inspector(
         &self,
         theme: &UiTheme,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui_kit::AnyElement> {
         let (session, step_id) = match self.inspecting? {
             Inspect::Output(session, step) => (session, step),
             Inspect::Call(session, step, call) => {
-                return self.render_call_inspector(session, step, call, theme, cx);
+                return self.render_call_inspector(
+                    session,
+                    step,
+                    call,
+                    theme,
+                    window.viewport_size().width < px(1000.),
+                    cx,
+                );
             }
         };
         let session_id = session;
@@ -46,20 +53,27 @@ impl WorkSurface {
                     .and_then(|s| s.step(step_id))
                     .map(|st| st.output.range(range.start, range.len()))
                     .unwrap_or_default();
-                lines.iter().map(|l| output_line(l, &list_theme)).collect::<Vec<_>>()
+                lines
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| output_line(l, range.start + i, &list_theme))
+                    .collect::<Vec<_>>()
             }),
         )
         .flex_1()
         .min_h_0()
         .font_features(crate::terminal_view::literal_mono_features())
         .font_family(theme.fonts.mono.clone())
-        .text_size(theme.text(12.))
-        .text_color(theme.colors.muted_foreground);
+        .text_size(theme.text(13.))
+        .text_color(theme.colors.foreground);
         Some(
             div()
                 .id("work-inspector")
                 .w(px(WIDTH))
                 .flex_none()
+                .when(window.viewport_size().width < px(1000.), |el| {
+                    el.w_full().min_w_0()
+                })
                 .h_full()
                 .flex()
                 .flex_col()

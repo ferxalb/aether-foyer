@@ -68,14 +68,12 @@ impl WorkSurface {
             .relative()
             .flex_1()
             .min_h_0()
-            // Clicking the log keeps typing in the composer (the root would take focus).
-            .on_mouse_down(
-                gpui_kit::MouseButton::Left,
-                cx.listener(|this, _, window, cx| {
-                    this.composer.read(cx).focus_handle(cx).focus(window, cx);
-                    cx.stop_propagation();
-                }),
-            )
+            // Keep typing available after clicking unused log space. Selectable output
+            // participates in the window selection layer above this focus behavior.
+            .on_mouse_down(gpui_kit::MouseButton::Left, cx.listener(|this, _, window, cx| {
+                this.composer.read(cx).focus_handle(cx).focus(window, cx);
+                cx.stop_propagation();
+            }))
             .child(rows)
             .children(latest)
             .child(
@@ -110,7 +108,7 @@ impl WorkSurface {
         let column = div()
             .w_full()
             .max_w(px(LOG_MAX_WIDTH))
-            .px(theme.space(6.))
+            .px(theme.space(4.))
             .pt(lead)
             .child(content);
         let column = if ix + 1 == count { column.pb(theme.space(5.)) } else { column };

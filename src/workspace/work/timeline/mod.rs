@@ -55,7 +55,7 @@ pub(super) struct Timeline {
 
 impl Timeline {
     fn new() -> Self {
-        let list = ListState::new(0, ListAlignment::Bottom, px(OVERDRAW));
+        let list = ListState::new(0, ListAlignment::Top, px(OVERDRAW));
         list.set_follow_mode(FollowMode::Tail);
         Self {
             list,

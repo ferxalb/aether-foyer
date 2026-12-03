@@ -66,7 +66,7 @@ impl Default for Config {
             remember_commands: true,
             save_work_history: true,
             sidebar_open: true,
-            sidebar_width: 264.,
+            sidebar_width: 220.,
             window: None,
         }
     }
@@ -165,7 +165,7 @@ impl Config {
                 "sidebar_width" => {
                     if let Ok(w) = value.parse::<f32>() {
                         if w.is_finite() {
-                            config.sidebar_width = w.clamp(200., 420.);
+                            config.sidebar_width = w.clamp(176., 360.);
                         }
                     }
                 }

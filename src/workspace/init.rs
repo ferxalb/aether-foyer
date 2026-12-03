@@ -9,6 +9,7 @@ struct WorkspaceControls {
     attention_menu: Entity<MenuState>,
     new_menu: Entity<MenuState>,
     work: Entity<work::WorkSurface>,
+    work_header: Entity<work::WorkHeader>,
 }
 
 impl WorkspaceControls {
@@ -25,6 +26,7 @@ impl WorkspaceControls {
         let attention_menu = cx.new(|cx| MenuState::new([], cx).width(px(300.)));
         let new_menu = cx.new(|cx| MenuState::new([], cx).width(px(232.)));
         let work = Workspace::create_work(window, cx);
+        let work_header = cx.new(|cx| work::WorkHeader::new(work.clone(), cx));
         Self {
             focus,
             search,
@@ -34,6 +36,7 @@ impl WorkspaceControls {
             attention_menu,
             new_menu,
             work,
+            work_header,
         }
     }
 }
@@ -128,6 +131,7 @@ impl Workspace {
             focus_modal_field: false,
             focus_palette_field: false,
             work: controls.work,
+            work_header: controls.work_header,
             _subs: Vec::new(),
         }
     }

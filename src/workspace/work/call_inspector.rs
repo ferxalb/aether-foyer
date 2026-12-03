@@ -4,7 +4,7 @@
 
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 
 use super::WorkSurface;
@@ -28,6 +28,7 @@ impl WorkSurface {
         step: StepId,
         call: u32,
         theme: &UiTheme,
+        compact: bool,
         _cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let turn = self.session(session)?.step(step)?.turn()?;
@@ -77,6 +78,7 @@ impl WorkSurface {
             .id("work-call-inspector")
             .w(px(WIDTH))
             .flex_none()
+            .when(compact, |el| el.w_full().min_w_0())
             .h_full()
             .overflow_y_scroll()
             .border_l_1()
@@ -98,19 +100,21 @@ impl WorkSurface {
                     .child(authority),
             )
             .child(section("Input", input))
-            .children(call.preview.clone().map(|p| match call.name.as_str() {
-                "edit_file" => div()
-                    .flex()
-                    .flex_col()
-                    .gap(theme.space(1.))
-                    .child(
-                        div()
-                            .text_size(theme.text(12.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("Shown for approval"),
-                    )
-                    .child(diff_view(&p, MAX_DIFF_LINES, theme)),
-                _ => section("Shown for approval", p),
+            .children(call.preview.clone().map(|p| {
+                match call.name.as_str() {
+                    "edit_file" => div()
+                        .flex()
+                        .flex_col()
+                        .gap(theme.space(1.))
+                        .child(
+                            div()
+                                .text_size(theme.text(12.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child("Shown for approval"),
+                        )
+                        .child(diff_view(&p, MAX_DIFF_LINES, theme)),
+                    _ => section("Shown for approval", p),
+                }
             }))
             .children(
                 call.result
