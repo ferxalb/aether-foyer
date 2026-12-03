@@ -21,17 +21,27 @@ Latest stable release: **v0.0.1**. Release candidate: **v0.0.2-rc.1**. The limit
   processes that a command started and that outlive its normal exit are not stopped.
 - In narrow windows, the session title is shortened first and can shrink to a few characters
   beside the header actions.
-- On Linux under a virtual display, Ctrl+Q quit without showing the confirmation for running
-  sessions during visual checks. This was seen with terminal sessions too, so it is not caused by
-  work sessions. Running work commands were still recorded as interrupted.
+- On Linux under a virtual display without a window manager, Ctrl+Q was ignored during visual
+  checks after the window had been resized and its theme changed from the command palette,
+  until the window was focused again. The cause has not been established. (Ctrl+Q now asks
+  before quitting while sessions are running; earlier it could quit without asking.)
 - Commands in the work surface run without a terminal: stdin is closed, and programs that need a
   TTY behave as they would in a pipe. Aliases and functions defined only in interactive shell
   startup files are not available. Use a terminal session for these.
-- No model provider is integrated. Instructions are recorded, not sent.
-- The work surface was verified by running the app on Linux under a virtual display with
-  software rendering. Its look and behavior on macOS have not been visually verified.
+- Agent turns (Anthropic Messages API) have been verified only with a scripted provider and a
+  local test server. No request to the live API has been made from this project's test
+  environments, so live streaming, prompt caching, usage reporting and error handling against
+  the real service are unverified.
+- Commands an agent runs after approval are not sandboxed. Process groups end them on Stop and
+  quit; they do not confine them.
+- If Foyer stops while an approved edit or command is running, its outcome is recorded as
+  unknown. Foyer guarantees it is not repeated without a new approval, not that it ran exactly
+  once.
+- The work surface, including agent turns and approvals, was verified by running the app on
+  Linux under a virtual display with software rendering. Its look and behavior on macOS have
+  not been visually verified.
 
-Command blocks, regex scrollback search, IME composition, the kitty keyboard protocol, Sixel/image graphics and agent SDK integration are not implemented. See [README.md](README.md) for current features and [CHANGELOG.md](CHANGELOG.md) for release changes.
+Command blocks, regex scrollback search, IME composition, the kitty keyboard protocol, Sixel/image graphics, agent SDK integration and model providers other than Anthropic are not implemented. See [README.md](README.md) for current features and [CHANGELOG.md](CHANGELOG.md) for release changes.
 
 ## Intermittent session-output timeout in Linux CI
 

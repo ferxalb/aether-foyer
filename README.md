@@ -72,12 +72,35 @@ project folder through your login shell. Each command becomes a step that shows 
 - Press **⌘.** or click **Cancel** to stop a running command and everything it started.
 - Commands here have no terminal, so they cannot prompt for input. Use **Run in terminal**, or
   switch to **Terminals** with **⌘J**, for interactive programs and coding agents.
-- **Instruct** mode (**⌘/**) records natural-language instructions in the session. No model
-  provider is connected yet, so instructions are never sent or run as commands.
+- **Instruct** mode (**⌘/**) sends what you write to the agent once a model provider is set up
+  (below). Without one, instructions are recorded in the session and never sent.
 - Start another session with **⇧⌘N**. Recent sessions appear under the project in the sidebar,
   and every session is in the command palette under **Work history**.
 - Press **↑** in an empty composer to recall earlier commands. Nothing runs until you press
   **Enter**.
+
+### Agent turns (preview)
+
+Foyer has its own agent runtime. Save an Anthropic API key in **Settings › Agents › Model
+provider** (it is kept in your system credential store, never in Foyer's files), switch the
+composer to **Instruct**, and ask. Requests are billed to that key's account.
+
+- The answer streams into the session. The agent can list, read and search files and look at
+  `git status` and `git diff` inside the project on its own.
+- Every file edit and every command needs your approval, one call at a time. The approval shows
+  the exact diff, or the command with its folder and timeout. Click **Allow once** or
+  **Decline**; pressing Enter in the composer never approves. Nothing can turn approvals off.
+- Commands the agent runs are not sandboxed. They run in the project folder with your user's
+  permissions, like the commands you type.
+- **Stop** ends a turn at any point. Turns are limited in requests, tool calls, tokens and time,
+  and say why they ended.
+- Turns are saved with the session. If Foyer quits or stops during a turn, the turn is shown as
+  **Interrupted**, and an action that had started is marked as having an unknown outcome. Nothing
+  is run again without a new approval.
+
+This is a preview: the runtime is tested against a scripted provider and a local test server,
+and has not yet been verified against the live API. See
+[docs/ade/RUNTIME.md](docs/ade/RUNTIME.md) and [docs/ade/EVALUATION.md](docs/ade/EVALUATION.md).
 
 ### Saved history
 

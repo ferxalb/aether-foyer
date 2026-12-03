@@ -14,11 +14,13 @@ cargo run --release
 cargo test                     # use debug; see below
 cargo test config              # single module; or: cargo test workspace::tests::state_persists_and_restores
 AETHER_DEMO=1 cargo run --release   # sample projects, never touches the real config
+cargo run --release -- --agent-eval [--live] [--json f]   # agent evaluation (docs/ade/EVALUATION.md)
+sh scripts/perf/compare.sh <base-bin> <cand-bin> [runs] [agent]   # same-VM perf comparison (Xvfb)
 ```
 
 - `cargo test --release` fails 15 generated `src/ui` tests (gpui only records `debug_bounds` selectors with `debug_assertions`). Known, unverified against pinned GPUI source; see `KNOWN_ISSUES.md`. Don't "fix" by editing assertions.
 - Release builds are slow (full GPUI dependency rebuild when profile settings change); avoid needless profile experiments.
-- Inspection env vars: `AETHER_DEMO=palette|settings|appearance|new|remove|menu|folder|terminal` opens that surface at startup (`agent|agentapproval` run a scripted, fixture-labeled agent turn in a temp copy of the fixture project; `sh scripts/visual/capture_agent.sh <bin> <out>` captures them); `AETHER_TIMING=1` prints first-frame time; `AETHER_CONFIG_DIR` relocates the config.
+- Inspection env vars: `AETHER_DEMO=palette|settings|appearance|new|remove|menu|folder|terminal` opens that surface at startup (`agent|agentapproval` run a scripted, fixture-labeled agent turn in a temp copy of the fixture project; `sh scripts/visual/capture_agent.sh <bin> <out>` captures them; `capture_agent_flow.sh` records approval → result → follow-up → compact as `flow.mp4`, grading the file change); `AETHER_TIMING=1` prints first-frame time; `AETHER_CONFIG_DIR` relocates the config.
 - `AETHER_TERMINAL_TIMING=1` logs cumulative PTY-to-GPUI canvas throughput and paint CPU time per output frame. Run a finite output workload in a visible terminal; elapsed time includes UI scheduling, grid snapshot, shaping and scene construction, but excludes GPU presentation. The core benchmark remains PTY/VT only. Timing is disabled by default and creates no timers.
 - Recorded warm-start performance: 353 ms p50 to first presented frame, 0.0–0.1% idle CPU and ~32 MB footprint (see README methodology). These are development measurements, not a fresh v0.0.1 benchmark. Tracked agent sessions use polling; idle measurements exclude them.
 

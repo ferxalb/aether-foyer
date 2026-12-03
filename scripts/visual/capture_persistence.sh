@@ -54,14 +54,22 @@ launch() {
 	xdotool windowsize "$win" 1280 800
 	sleep 3
 }
-# Quit the way a user does; the app records running commands as interrupted.
+# Quit the way a user does; the app records running commands as interrupted. With a command
+# running, Foyer asks first: the dialog is captured once and confirmed by clicking Quit. The
+# dialog is centered; Quit sits 149 px right of and 52 px below the window's center.
 quit_app() {
+	xdotool windowfocus "$win" 2>/dev/null || true
 	xdotool key ctrl+q
+	sleep 1.5
+	if kill -0 "$app" 2>/dev/null; then
+		[ -f "$out/03b-quit-confirmation.png" ] || import -window "$win" "$out/03b-quit-confirmation.png"
+		eval "$(xdotool getwindowgeometry --shell "$win")"
+		xdotool mousemove --window "$win" $((WIDTH / 2 + 149)) $((HEIGHT / 2 + 52)) click 1
+	fi
 	n=0
 	while kill -0 "$app" 2>/dev/null; do
 		n=$((n + 1))
-		[ "$n" -gt 20 ] && { xdotool key Return; }
-		[ "$n" -gt 40 ] && { echo "app did not quit" >&2; exit 1; }
+		[ "$n" -gt 40 ] && { import -window root "$out/quit-failed.png"; echo "app did not quit" >&2; exit 1; }
 		sleep 0.25
 	done
 	app=
