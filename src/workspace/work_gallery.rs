@@ -1,5 +1,5 @@
-//! Fixtures for `AETHER_DEMO=gallery|history|stream` (visual checks only; demo mode never
-//! saves). `gallery` shows one of every timeline component; `history` a 10,000-item synthetic
+//! Fixtures for `AETHER_DEMO=gallery|history|stream|workempty` (visual checks only; demo mode
+//! never saves). `gallery` shows one of every timeline component; `workempty` a new session; `history` a 10,000-item synthetic
 //! session; `stream` a long, deliberately paced scripted answer after a 200-item history, so
 //! incremental streaming is visible. Everything shown is labeled as a fixture.
 

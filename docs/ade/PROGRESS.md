@@ -3,9 +3,69 @@
 Read this file first when resuming the work. Design: [DESIGN.md](DESIGN.md). Session
 abstraction: [ARCHITECTURE.md](ARCHITECTURE.md). Storage contract:
 [PERSISTENCE.md](PERSISTENCE.md). Agent runtime: [RUNTIME.md](RUNTIME.md), evaluation:
-[EVALUATION.md](EVALUATION.md). Acceptance: [acceptance-003.json](acceptance-003.json)
+[EVALUATION.md](EVALUATION.md). Work surface UI: [UI-ARCHITECTURE.md](UI-ARCHITECTURE.md),
+[RESEARCH-004.md](RESEARCH-004.md), [PERF-004.md](PERF-004.md). Acceptance:
+[acceptance-004.json](acceptance-004.json) (milestone 004), [acceptance-003.json](acceptance-003.json)
 (milestone 003), [acceptance.json](acceptance.json) (002) and
 [acceptance-001.json](acceptance-001.json).
+
+## Milestone 004: native UI and rendering architecture
+
+Branch `claude/zen-turing-eami1a` from `main` at `339791c`; draft PR #7. The session reducer,
+harness, execution authority, persistence, terminal engine, GPUI and the design system are
+unchanged. Only presentation changed.
+
+| Area | State |
+| --- | --- |
+| Virtualized timeline (`gpui::list`, stable row keys, splice/remeasure, tail follow, Latest) | Implemented; GPUI tests with real clicks and wheel |
+| Incremental presentation (records read once, one turn re-derived per streamed chunk) | Implemented; counters asserted in tests |
+| Native Markdown, code blocks, diff view, activity group, motion token | Implemented in `src/workspace/work/kit` |
+| OpenMono (v1.001, checksums, OFL; reversible via `--font-mono`) | Implemented; terminal and code captured |
+| Performance before/after (simulated frames, same VM) | Measured, PERF-004.md |
+| Real-app frame counters (release, Xvfb, CPU only) | Measured, PERF-004.md |
+| Presented-frame timing, 120 Hz, macOS GPU | **Not measured** (no display hardware; GPUI exposes no presentation time) |
+| macOS GUI | Not verified (no macOS GUI session) |
+
+### Decisions
+
+- Use GPUI's own `list` (measured heights, logical anchor, `FollowMode::Tail`) rather than an
+  entity per row or a second renderer.
+- Rows are derived presentation records keyed by session ids. They never write the session.
+- No extra coalescer: GPUI already draws once per refresh. The real app shows at most 3 records
+  per frame after the first.
+- Small bounded Markdown parser: links become text, and nothing from the model is clickable.
+- The diff view draws the exact approval preview text, so approval still binds to what is shown.
+- Step actions stay visible (not on hover), for keyboard and pointer parity.
+- Activity groups fold only successful read-only calls run by policy.
+
+### Evidence
+
+- `cargo test` (debug, Linux): **320 passed**, 0 failed, 6 ignored (the perf scenarios).
+- Benchmarks (PERF-004.md): at 10,000 items, warm redraw went from 2,858 to 2.19 ms p50. A
+  streamed chunk after 1,000 items went from 297 to 1.86 ms p50. Typing went from 606 to
+  2.99 ms p50. All are simulated frames.
+- Visual capture (`scripts/visual/capture_ui.sh`, release binary, Xvfb): empty session,
+  gallery dark/light, activity group expanded/collapsed, inspector open/closed, compact
+  dark/light, a 10,000-item history with a rapid-scroll recording, the paced stream
+  (recording, typing and scrolling away while it streams), the real diff approval, and the
+  OpenMono terminal. Before/after: the baseline binary's approval capture
+  (`capture_agent.sh`).
+
+### Limitations
+
+No pointer text selection in the timeline. No syntax highlighting. No Markdown tables. The
+sidebar is not collapsed automatically in compact windows (`root.rs` is frozen). The terminal
+drops combining marks (pre-existing). The builds were not verified on macOS GUI hardware.
+
+### CI
+
+The latest results are on the pull request. Linux CI, Installer integrity and Visual capture
+passed on `8ab5e15`. A macOS universal CI dispatch stayed queued (no runner was assigned).
+
+### Repository note
+
+A scratch build directory (`target-base/`) was committed in `76655f3` and removed in `881c0ee`.
+It remains in the branch history; squash-merging keeps it out of `main`.
 
 ## Milestone 003: native agent runtime
 

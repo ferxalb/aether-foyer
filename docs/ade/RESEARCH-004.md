@@ -35,9 +35,10 @@ are in [PERF-004.md](PERF-004.md).
    defers focus. These stay: each is a cheap equality check, and the focus deferral is required
    (dialogs grab focus while mounting; see CLAUDE.md). Row derivation runs in render too, but
    reads only records not yet seen.
-6. **Starting a turn clones earlier turns.** Confirmed by reading `agent::start_turn`; its cost
-   is measured by `perf_turn_start_copies_earlier_turns` (model only) and reported in
-   PERF-004.md. The harness was not changed.
+6. **Starting a turn clones earlier turns.** Confirmed and measured (model only, p50 on the
+   candidate): 0.13 ms for 100 earlier turns, 0.72 ms for 1,000, 8.5 ms for 10,000; the
+   baseline is the same within noise. Once per turn, not per frame, so the harness was not
+   changed.
 7. **Found while profiling, not in the list:** `OutputBuffer::len`, `is_empty` and `tail`
    cloned every kept line (up to 10,000) on each call, and several calls ran per step per frame.
    The output inspector also copied all kept lines into a new vector every frame.

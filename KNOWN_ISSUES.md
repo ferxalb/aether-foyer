@@ -52,6 +52,8 @@ Latest stable release: **v0.0.1**. Release candidate: **v0.0.2-rc.1**. The limit
 - Links in model responses are shown as text with their address and cannot be opened.
 - OpenMono has no CJK glyphs; those characters come from the system's fallback font, as with
   Geist Mono before. Italic terminal text uses the regular face.
+- The terminal does not draw combining marks (for example the accent in "é" typed as "e" plus
+  U+0301); the base character is shown alone. This predates OpenMono, which has the glyph.
 - The timeline's frame measurements were taken with software rendering on a virtual display.
   Display refresh rates, GPU cost and presentation latency on macOS have not been measured.
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Milestone 004 captures of the real app (demo mode, fixture data, software rendering): the
-# component gallery in both themes and a compact window, a 10,000-item history and rapid
+# empty session, the component gallery (with an activity group opened and closed) in both themes and a compact window, a 10,000-item history and rapid
 # scrolling through it, a paced fixture stream (recorded), typing and scrolling away while it
 # streams, a diff approval through the real harness, the inspector opening and closing, and
 # OpenMono in a terminal. Every fixture is labeled in the app. Frames are software-rendered
@@ -46,6 +46,11 @@ start() {
 	done
 	xdotool windowmove "$win" 0 0
 	xdotool windowsize "$win" "$2" "$3"
+	# GPUI can miss the first resize of a new X window; a second one is always delivered.
+	sleep 2
+	xdotool windowsize "$win" $(($2 + 1)) "$3"
+	sleep 0.5
+	xdotool windowsize "$win" "$2" "$3"
 }
 stop() {
 	kill "$app" 2>/dev/null || true
@@ -78,10 +83,26 @@ wheel() { # wheel <button 4=up 5=down> <clicks> at the log's middle
 	xdotool click --repeat "$2" --delay 8 "$1"
 }
 
+start workempty 1280 800
+sleep 5
+shot 00-empty-session-fixture
+stop
+
 start gallery 1280 900
 sleep 6
 shot 01-gallery-dark-fixture
-# The edit call's Inspect button, at its place in this fixture and window size.
+# Activate the window on an empty part of the header first, so the next clicks are handled.
+xdotool mousemove 700 59 click 1
+sleep 0.5
+# The activity group's Show, then Hide, at its place in this fixture and window size.
+xdotool mousemove 1207 334 click 1
+sleep 1.5
+shot 01b-gallery-group-expanded-fixture
+# The rows below keep their place, so the group (and its Hide) moved up as it opened.
+xdotool mousemove 1209 206 click 1
+sleep 1.5
+shot 01c-gallery-group-collapsed-fixture
+# The edit call's Inspect button.
 xdotool mousemove 1201 539 click 1
 sleep 1.5
 shot 02-gallery-inspector-open-fixture

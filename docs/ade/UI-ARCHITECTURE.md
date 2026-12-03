@@ -35,6 +35,7 @@ kit components (Markdown block, CodeBlock, DiffView) and existing step/turn/call
 | `TurnHead(step)` | the request and the turn's live state |
 | `TurnBlock { step, request, item, block, part }` | one Markdown block; `part` splits a code block every 60 lines |
 | `TurnCall(step, call)` | a tool call line, its approval, its command's output preview |
+| `TurnGroup(step, first)` | an activity line folding two or more successive routine calls (read-only, run by policy, succeeded); its calls follow only while it is open |
 | `TurnFailure(step, request)` | a failed model request |
 | `TurnEnd(step)` | ending note and usage footer |
 
@@ -101,6 +102,9 @@ from the session when shown again (opening at its end).
 - `diff_view`: the exact unified-diff preview with old/new line numbers and tinted
   added/removed lines. Used by approvals and the call inspector. It never re-derives the diff,
   so the approval still authorizes exactly the displayed text.
+- `activity_group`: the folded line ("4 reads", names, Show/Hide). Opening state lives in the
+  session's `Timeline`, keyed by the group's first call, so it survives new records. Edits,
+  commands, failures and anything awaiting approval are never folded.
 - `motion`: one critically damped spring for controls that appear.
 
 Existing pieces were split, not rewritten: `steps.rs` (head, output chunk, actions),
