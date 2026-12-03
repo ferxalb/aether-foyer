@@ -46,6 +46,8 @@ pub(super) struct Timeline {
     seen: usize,
     /// Steps to derive again although no record touched them (expanded or collapsed).
     pending: BTreeSet<StepId>,
+    /// Activity groups the reader opened: (turn step, first call).
+    open_groups: HashSet<(StepId, u32)>,
     /// Text scale and font families the rows were measured with.
     measured_with: Option<(u32, String)>,
     used: u64,
@@ -63,6 +65,7 @@ impl Timeline {
             docs: HashMap::new(),
             seen: 0,
             pending: BTreeSet::new(),
+            open_groups: HashSet::new(),
             measured_with: None,
             used: 0,
         }
@@ -124,6 +127,18 @@ impl Timeline {
         self.pending.insert(step);
     }
 
+    pub fn group_open(&self, step: StepId, first: u32) -> bool {
+        self.open_groups.contains(&(step, first))
+    }
+
+    /// Opens or folds an activity group; only its turn is derived again.
+    pub fn toggle_group(&mut self, step: StepId, first: u32) {
+        if !self.open_groups.remove(&(step, first)) {
+            self.open_groups.insert((step, first));
+        }
+        self.invalidate(step);
+    }
+
     fn locate(&self, session: &WorkSession, step: StepId) -> Option<usize> {
         self.step_ix(step).or_else(|| session.steps().iter().rposition(|s| s.id == step))
     }
@@ -133,7 +148,8 @@ impl Timeline {
         let new = match step.turn() {
             Some(turn) => {
                 let docs = self.docs.entry(id).or_default();
-                rows::turn_rows(id, turn, docs, |command| {
+                let open = self.open_groups.iter().filter(|(s, _)| *s == id).map(|(_, c)| *c).collect();
+                rows::turn_rows(id, turn, docs, &open, |command| {
                     session.step(command).map_or(0, |c| (c.output.len() + c.output.dropped()) as u64)
                 })
             }

@@ -201,3 +201,38 @@ fn each_session_keeps_its_place_and_old_ones_are_released(cx: &mut TestAppContex
     assert!(surface_read(&view, cx, |w| w.timelines.len()) <= 8, "kept presentations are bounded");
     assert!(surface_read(&view, cx, |w| w.timelines.peek(first).is_none()), "the oldest was released");
 }
+
+#[gpui_kit::test]
+fn routine_reads_fold_into_one_line_that_opens_with_a_click(cx: &mut TestAppContext) {
+    frame_stats::force_on();
+    let (view, cx, _dir) = work_project(cx, "timeline-group");
+    cx.simulate_resize(size(px(1280.), px(2400.)));
+    let id = work(&view, cx).update(cx, |w, cx| {
+        let project = w.context.as_ref().unwrap().id;
+        let id = w.ensure_session(project).unwrap();
+        crate::work::synthetic_gallery::gallery(w.session_mut(id).unwrap(), 1);
+        cx.notify();
+        id
+    });
+    draw(cx);
+    let (step, calls) = surface_read(&view, cx, |w| {
+        let s = w.session(id).unwrap();
+        let st = s.steps().iter().find(|st| st.turn().is_some_and(|t| t.calls.len() == 4)).unwrap();
+        (st.id, w.timelines.peek(id).unwrap().rows.iter().filter(|r| matches!(r.key, super::RowKey::TurnCall(s, _) if s == st.id)).count())
+    });
+    assert_eq!(calls, 0, "four routine reads are one folded line");
+    reset_counters();
+    click(cx, &format!("work-group-{step}-1"));
+    draw(cx);
+    let shown = surface_read(&view, cx, |w| {
+        w.timelines.peek(id).unwrap().rows.iter().filter(|r| matches!(r.key, super::RowKey::TurnCall(s, _) if s == step)).count()
+    });
+    assert_eq!(shown, 4, "Show lists each call");
+    assert!(frame_stats::take(Counter::RowsDerived) <= 8, "only that turn was derived again");
+    click(cx, &format!("work-group-{step}-1"));
+    draw(cx);
+    let folded = surface_read(&view, cx, |w| {
+        w.timelines.peek(id).unwrap().rows.iter().filter(|r| matches!(r.key, super::RowKey::TurnCall(s, _) if s == step)).count()
+    });
+    assert_eq!(folded, 0);
+}

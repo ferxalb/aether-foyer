@@ -4,13 +4,14 @@
 //! whenever what it draws may change height. Rows are derived per step, only for the steps that
 //! new records touched.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use crate::work::markdown::{Block, Doc};
 use crate::work::event::StepId;
 use crate::work::session::Step;
-use crate::work::turn::{Item, Turn};
+use crate::work::turn::{CallState, Item, ToolCall, Turn};
+use crate::work::turn_event::Authority;
 
 /// Output lines per row: a long expanded output is several rows, never one huge element.
 pub const OUTPUT_CHUNK: usize = 50;
@@ -28,6 +29,8 @@ pub enum RowKey {
     /// Block `block` (and code chunk `part`) of text item `item` of model request `request`.
     TurnBlock { step: StepId, request: u32, item: u32, block: u32, part: u32 },
     TurnCall(StepId, u32),
+    /// Routine read-only calls run in a row, folded into one line; its first call names it.
+    TurnGroup(StepId, u32),
     /// A failed model request.
     TurnFailure(StepId, u32),
     /// The turn's ending note and usage footer.
@@ -42,6 +45,7 @@ impl RowKey {
             | Self::StepActions(s)
             | Self::TurnHead(s)
             | Self::TurnCall(s, _)
+            | Self::TurnGroup(s, _)
             | Self::TurnFailure(s, _)
             | Self::TurnEnd(s) => s,
             Self::TurnBlock { step, .. } => step,
@@ -92,10 +96,62 @@ pub fn command_rows(step: &Step, expanded: bool) -> Vec<Row> {
     rows
 }
 
+/// Calls this short or longer of routine work are folded into one line.
+pub const GROUP_MIN: usize = 2;
+
+/// A call the user does not need to see one by one: a read-only tool Foyer ran by policy and
+/// that succeeded. Edits, commands, failures and anything waiting stay on their own line.
+pub fn routine(call: &ToolCall) -> bool {
+    matches!(call.name.as_str(), "read_file" | "list_files" | "search_text" | "git_status" | "git_diff")
+        && matches!(call.state, CallState::Done { ok: true, authority: Authority::Policy })
+}
+
+/// The run of routine calls that starts with `first` (as folded by [`turn_rows`]).
+pub fn group<'a>(turn: &'a Turn, first: u32) -> Vec<&'a ToolCall> {
+    let mut out = Vec::new();
+    for request in &turn.requests {
+        for item in &request.items {
+            match item {
+                Item::Call(id) if *id == first || !out.is_empty() => match turn.call(*id) {
+                    Some(call) if routine(call) => out.push(call),
+                    _ if out.is_empty() => {}
+                    _ => return out,
+                },
+                Item::Text { text, .. } if !out.is_empty() && !text.trim().is_empty() => return out,
+                _ => {}
+            }
+        }
+        if !out.is_empty() {
+            return out;
+        }
+    }
+    out
+}
+
 /// The rows of an agent turn. `output_of` gives a command step's shown-output fingerprint,
-/// since a call row previews the output of the command it ran.
-pub fn turn_rows(step: StepId, turn: &Turn, docs: &mut Docs, output_of: impl Fn(StepId) -> u64) -> Vec<Row> {
+/// since a call row previews the output of the command it ran. `open` holds the first call of
+/// each activity group the reader expanded.
+pub fn turn_rows(
+    step: StepId,
+    turn: &Turn,
+    docs: &mut Docs,
+    open: &HashSet<u32>,
+    output_of: impl Fn(StepId) -> u64,
+) -> Vec<Row> {
     let mut rows = vec![Row { key: RowKey::TurnHead(step), rev: rev(format!("{:?}", turn.state())) }];
+    let mut run: Vec<Row> = Vec::new();
+    let flush = |run: &mut Vec<Row>, rows: &mut Vec<Row>| {
+        if run.len() >= GROUP_MIN
+            && let RowKey::TurnCall(_, first) = run[0].key
+        {
+            let opened = open.contains(&first);
+            rows.push(Row { key: RowKey::TurnGroup(step, first), rev: rev((run.len(), opened)) });
+            if !opened {
+                run.clear();
+            }
+        }
+        rows.append(run);
+    };
     for request in &turn.requests {
         for (i, item) in request.items.iter().enumerate() {
             match item {
@@ -107,16 +163,26 @@ pub fn turn_rows(step: StepId, turn: &Turn, docs: &mut Docs, output_of: impl Fn(
                         super::super::frame_stats::Counter::MarkdownBytes,
                         (doc.parsed_bytes - before) as u64,
                     );
+                    if !doc.blocks.is_empty() {
+                        flush(&mut run, &mut rows);
+                    }
                     block_rows(step, request.request, i as u32, doc, &mut rows);
                 }
                 Item::Call(id) => {
                     let Some(call) = turn.call(*id) else { continue };
                     let output = call.command.map(&output_of).unwrap_or(0);
                     let r = rev((format!("{:?}", call.state), call.result.as_ref().map(|r| r.len()), output));
-                    rows.push(Row { key: RowKey::TurnCall(step, *id), rev: r });
+                    let row = Row { key: RowKey::TurnCall(step, *id), rev: r };
+                    if routine(call) {
+                        run.push(row);
+                    } else {
+                        flush(&mut run, &mut rows);
+                        rows.push(row);
+                    }
                 }
             }
         }
+        flush(&mut run, &mut rows);
         if let Some(f) = &request.failure
             && f.kind != "cancelled"
             && f.kind != "interrupted"

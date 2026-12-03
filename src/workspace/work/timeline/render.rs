@@ -11,6 +11,7 @@ use gpui_kit::{
 
 use super::RowKey;
 use super::super::frame_stats::{self, Counter};
+use super::super::kit::activity_group::activity_group;
 use super::super::kit::markdown_view::markdown_block;
 use super::super::kit::motion;
 use super::super::view::LOG_MAX_WIDTH;
@@ -141,6 +142,11 @@ impl WorkSurface {
             RowKey::TurnCall(_, call) => {
                 let call = step.turn()?.call(call)?;
                 self.render_call_row(session, step, call, theme, cx).into_any_element()
+            }
+            RowKey::TurnGroup(_, first) => {
+                let calls = super::rows::group(step.turn()?, first);
+                let open = timeline.group_open(step.id, first);
+                activity_group(session, step.id, &calls, open, theme, cx).into_any_element()
             }
             RowKey::TurnFailure(_, request) => {
                 self.render_turn_failure(step.turn()?, request, theme).into_any_element()
