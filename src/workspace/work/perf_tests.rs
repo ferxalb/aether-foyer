@@ -154,3 +154,33 @@ fn perf_large_output(cx: &mut TestAppContext) {
     let mut inspect: Vec<_> = (0..20).map(|_| timed_draw(cx)).collect();
     report("inspector_redraw_100k", 100_000, &mut inspect, cx);
 }
+
+/// What starting a turn copies: every earlier turn of the session (`agent::start_turn`).
+#[gpui_kit::test]
+#[ignore]
+fn perf_turn_start_copies_earlier_turns(_cx: &mut TestAppContext) {
+    use crate::work::session::{ProjectRef, SessionId};
+    for units in [400, 4000, 40_000] {
+        let project = ProjectRef { uid: crate::work::ids::ProjectUid::fresh(), name: "p".into(), path: None };
+        let mut s = crate::work::WorkSession::new(SessionId::fresh(|_| false), project, 0);
+        synthetic::fill(&mut s, units, 1);
+        let mut samples: Vec<Duration> = (0..20)
+            .map(|_| {
+                let start = Instant::now();
+                let earlier: Vec<_> = s.steps().iter().filter_map(|st| st.turn().cloned()).collect();
+                let took = start.elapsed();
+                assert_eq!(earlier.len(), units / 4);
+                took
+            })
+            .collect();
+        let line = format!(
+            "PERF {{\"scenario\":\"turn_start_clone\",\"items\":{},\"samples\":20,\"p50_ms\":{:.3},\"p95_ms\":{:.3},\"p99_ms\":{:.3},\"max_ms\":{:.3},\"rows_materialized\":null,\"frames\":\"none (model only)\"}}",
+            units / 4,
+            pct(&mut samples, 0.5),
+            pct(&mut samples, 0.95),
+            pct(&mut samples, 0.99),
+            pct(&mut samples, 1.0),
+        );
+        eprintln!("{line}");
+    }
+}

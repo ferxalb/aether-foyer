@@ -5,13 +5,14 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyElement, App, Context, InteractiveElement as _, IntoElement as _,
+    AnimationExt as _, AnyElement, App, Context, InteractiveElement as _, IntoElement as _,
     Focusable as _, ParentElement as _, Styled as _, Window, canvas, div, list, px,
 };
 
 use super::RowKey;
 use super::super::frame_stats::{self, Counter};
 use super::super::kit::markdown_view::markdown_block;
+use super::super::kit::motion;
 use super::super::view::LOG_MAX_WIDTH;
 use super::super::WorkSurface;
 use crate::ui::{
@@ -38,7 +39,8 @@ impl WorkSurface {
         ));
         timeline.sync(s, &self.expanded);
         let state = timeline.list.clone();
-        let away = !state.is_following_tail() && state.is_scrolled_to_end() == Some(false);
+        // Tail mode stops following only when the reader scrolls away, and resumes at the end.
+        let away = !state.is_following_tail();
         let row_theme = theme.clone();
         let rows = list(
             state.clone(),
@@ -46,7 +48,7 @@ impl WorkSurface {
         )
         .size_full();
         let latest = away.then(|| {
-            div().absolute().bottom(theme.space(3.)).right(theme.space(6.)).child(
+            div().absolute().bottom(theme.space(3.)).right(theme.space(6.)).debug_selector(|| "work-latest".into()).child(
                 Button::new("work-latest")
                     .variant(ButtonVariant::Outline)
                     .size(ButtonSize::Xs)
@@ -57,6 +59,7 @@ impl WorkSurface {
                         cx.notify();
                     })),
             )
+            .with_animation("work-latest-appear", motion::appear(), |el, t| el.opacity(t.clamp(0., 1.)))
         });
         div()
             .id("work-log")

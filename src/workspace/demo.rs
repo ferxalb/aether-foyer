@@ -33,6 +33,7 @@ impl Workspace {
             "usage" | "usagestale" => self.demo_usage(mode == "usagestale", window, cx),
             "tabs" | "newmenu" | "switcher" | "attention" => self.demo_sessions(mode, window, cx),
             "agent" | "agentapproval" => self.demo_agent(mode == "agentapproval", window, cx),
+            "gallery" | "history" | "stream" => self.demo_work(mode, window, cx),
             "remove" => self.open_modal(Modal::Remove(2), window, cx),
             "menu" => self.demo_project_menu(window, cx),
             _ => {}

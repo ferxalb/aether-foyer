@@ -391,6 +391,8 @@ mod usage_view;
 mod work;
 #[path = "work_demo.rs"]
 mod work_demo;
+#[path = "work_gallery.rs"]
+mod work_gallery;
 #[path = "work_history.rs"]
 mod work_history;
 #[path = "work_page.rs"]

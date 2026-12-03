@@ -20,6 +20,8 @@ pub enum Reply {
     Events(Vec<StreamEvent>),
     /// Reports these, then waits until cancelled (a stalled or very long response).
     Hang(Vec<StreamEvent>),
+    /// Reported in order, one every `every`: a deliberately paced stream for visual checks.
+    Paced(Vec<StreamEvent>, Duration),
 }
 
 #[derive(Default)]
@@ -62,6 +64,14 @@ impl Provider for Scripted {
             Some(Reply::Events(events)) => {
                 for e in events {
                     if cancel.requested() {
+                        return out(StreamEvent::Failed(cancelled(true)));
+                    }
+                    out(e);
+                }
+            }
+            Some(Reply::Paced(events, every)) => {
+                for e in events {
+                    if cancel.sleep(every) {
                         return out(StreamEvent::Failed(cancelled(true)));
                     }
                     out(e);
@@ -122,6 +132,25 @@ pub fn response(text: &str, calls: &[Call], stop: &str) -> Reply {
         message: json!({"role": "assistant", "content": content}),
     }));
     Reply::Events(events)
+}
+
+/// An answer streamed in pieces of about `chunk` characters, one piece every `every`.
+pub fn paced(text: &str, chunk: usize, every: Duration) -> Reply {
+    let Reply::Events(done) = answer(text) else { unreachable!() };
+    let completed = done.into_iter().last();
+    let mut events = Vec::new();
+    let mut piece = String::new();
+    for c in text.chars() {
+        piece.push(c);
+        if piece.chars().count() >= chunk && (c == ' ' || c == '\n') {
+            events.push(StreamEvent::Text { index: 0, text: std::mem::take(&mut piece) });
+        }
+    }
+    if !piece.is_empty() {
+        events.push(StreamEvent::Text { index: 0, text: piece });
+    }
+    events.extend(completed);
+    Reply::Paced(events, every)
 }
 
 pub fn answer(text: &str) -> Reply {

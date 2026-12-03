@@ -78,7 +78,7 @@ impl WorkSurface {
         self.inspecting = None;
         self.recall = None;
         self.confirm_delete = None;
-        self.timelines.follow(id);
+        // A session seen recently opens where the reader left it; others open at the end.
         self.save_selection();
         cx.notify();
     }
@@ -177,5 +177,19 @@ impl WorkSurface {
         }
         self.terminal_view.remove(&project);
         self.forget_draft(project);
+    }
+
+    /// Demo fixtures: fills the current session of the project on screen (demo mode never saves).
+    pub fn fill_fixture(&mut self, fill: impl FnOnce(&mut WorkSession), cx: &mut Context<Self>) {
+        let Some(project) = self.context.as_ref().map(|c| c.id) else {
+            return;
+        };
+        if let Some(id) = self.ensure_session(project)
+            && let Some(s) = self.session_mut(id)
+        {
+            fill(s);
+        }
+        cx.emit(WorkEvent::StatusChanged);
+        cx.notify();
     }
 }

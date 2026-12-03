@@ -36,6 +36,7 @@ pub mod runtime;
 pub mod session;
 pub mod step;
 pub mod synthetic;
+pub mod synthetic_gallery;
 pub mod store;
 pub mod turn;
 #[cfg(test)]

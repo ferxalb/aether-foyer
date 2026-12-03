@@ -90,7 +90,7 @@ impl WorkSurface {
             .ml(px(24.))
             .flex()
             .flex_col()
-            .children(more.map(|more| div().flex().ml(px(-8.)).child(more)))
+            .children(more.map(|more| div().flex().ml(px(-8.)).child(tagged("work-more", id as usize, more))))
             .child(output_block(&lines, theme))
     }
 

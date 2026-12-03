@@ -48,6 +48,7 @@ pub struct Doc {
 }
 
 impl Doc {
+    #[cfg(test)]
     pub fn parse(src: &str) -> Self {
         let mut doc = Self::default();
         doc.update(src);
