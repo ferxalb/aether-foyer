@@ -32,6 +32,7 @@ impl Workspace {
             "inspector" => self.demo_inspector(window, cx),
             "usage" | "usagestale" => self.demo_usage(mode == "usagestale", window, cx),
             "tabs" | "newmenu" | "switcher" | "attention" => self.demo_sessions(mode, window, cx),
+            "universal" => self.demo_universal(window, cx),
             "agent" | "agentapproval" => self.demo_agent(mode == "agentapproval", window, cx),
             "gallery" | "history" | "stream" | "workempty" => self.demo_work(mode, window, cx),
             "remove" => self.open_modal(Modal::Remove(2), window, cx),

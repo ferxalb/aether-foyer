@@ -11,6 +11,12 @@ use super::turn_event::{Authority, Outcome, TurnEvent, Usage};
 pub(super) fn encode_turn(event: &TurnEvent) -> Value {
     use TurnEvent as E;
     match event {
+        E::ValueChanged {
+            call,
+            component,
+            value,
+            ..
+        } => json!({"call":call,"component":component,"value":value}),
         E::Submitted {
             text,
             provider,
@@ -105,7 +111,8 @@ pub(super) fn decode_turn(
 ) -> Option<Result<Event, Unsupported>> {
     let known = matches!(
         kind,
-        "turn.submitted"
+        "render.value_changed"
+            | "turn.submitted"
             | "context.attached"
             | "model.requested"
             | "model.text"
@@ -177,6 +184,17 @@ impl Fields<'_> {
 fn decode_known(kind: &str, step: StepId, f: &Fields) -> Result<TurnEvent, Unsupported> {
     use TurnEvent as E;
     Ok(match kind {
+        "render.value_changed" => E::ValueChanged {
+            step,
+            call: f.u32("call")?,
+            component: f.str("component")?,
+            value: f
+                .0
+                .get("value")
+                .and_then(Value::as_f64)
+                .filter(|n| n.is_finite())
+                .ok_or(Unsupported::InvalidFields("value"))?,
+        },
         "turn.submitted" => E::Submitted {
             step,
             text: f.str("text")?,

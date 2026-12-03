@@ -300,3 +300,95 @@ fn a_write_failure_is_reported_once_and_stops_that_session() {
         "reported once; later appends are not attempted"
     );
 }
+
+#[test]
+fn universal_control_edits_survive_writer_restart_and_remain_interactive() {
+    use crate::work::{
+        synthetic,
+        turn_event::{Authority, TurnEvent as T},
+    };
+    let paths = temp_store("universal");
+    let (writer, failures) = Writer::spawn(paths.clone());
+    let mut s = WorkSession::new(SessionId(0xc), project("universal"), 100);
+    for event in synthetic::open_turn(1, "Estimate") {
+        s.apply(101, Event::Turn(event)).unwrap();
+    }
+    s.apply(
+        102,
+        Event::Turn(T::ToolProposed {
+            step: 1,
+            call: 1,
+            request: 1,
+            index: 0,
+            id: "v1".into(),
+            name: "render_visualization".into(),
+            input: crate::work::universal::fixture(),
+        }),
+    )
+    .unwrap();
+    let mut close = synthetic::close_turn(1).into_iter();
+    s.apply(103, Event::Turn(close.next().unwrap())).unwrap();
+    s.apply(
+        104,
+        Event::Turn(T::ToolStarted {
+            step: 1,
+            call: 1,
+            authority: Authority::Policy,
+            command: None,
+        }),
+    )
+    .unwrap();
+    s.apply(
+        105,
+        Event::Turn(T::ToolCompleted {
+            step: 1,
+            call: 1,
+            ok: true,
+            result: "Published".into(),
+        }),
+    )
+    .unwrap();
+    s.apply(106, Event::Turn(close.next().unwrap())).unwrap();
+    save(&writer, &mut s);
+    s.apply(
+        107,
+        Event::Turn(T::ValueChanged {
+            step: 1,
+            call: 1,
+            component: "hours".into(),
+            value: 30.,
+        }),
+    )
+    .unwrap();
+    save(&writer, &mut s);
+    flushed(&writer);
+    drop(writer);
+    assert!(failures.try_recv().is_err());
+    let mut loaded = load(&paths, 999);
+    assert!(loaded.unreadable.is_empty());
+    let restored = &mut loaded.sessions[0];
+    assert!(!restored.skipped.any());
+    assert_eq!(restored.export_jsonl(), s.export_jsonl());
+    let surface = restored.step(1).unwrap().turn().unwrap().calls[0]
+        .surface
+        .as_ref()
+        .unwrap();
+    assert_eq!(surface.value(&surface.components[2]), 2250.);
+    restored
+        .apply(
+            1000,
+            Event::Turn(T::ValueChanged {
+                step: 1,
+                call: 1,
+                component: "rate".into(),
+                value: 100.,
+            }),
+        )
+        .unwrap();
+    let surface = restored.step(1).unwrap().turn().unwrap().calls[0]
+        .surface
+        .as_ref()
+        .unwrap();
+    assert_eq!(surface.value(&surface.components[2]), 3000.);
+    assert_eq!(restored.steps().len(), 1);
+}

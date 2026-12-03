@@ -72,6 +72,13 @@ impl Outcome {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TurnEvent {
+    /// A local control edit, including after the turn ended; never sent to execution.
+    ValueChanged {
+        step: StepId,
+        call: CallId,
+        component: String,
+        value: f64,
+    },
     /// The user's instruction, to be sent to `provider` with `model`. Opens the turn.
     Submitted {
         step: StepId,
@@ -182,7 +189,8 @@ pub enum TurnEvent {
 impl TurnEvent {
     pub fn step(&self) -> StepId {
         match self {
-            Self::Submitted { step, .. }
+            Self::ValueChanged { step, .. }
+            | Self::Submitted { step, .. }
             | Self::ContextAttached { step, .. }
             | Self::ModelRequested { step, .. }
             | Self::ModelText { step, .. }
@@ -202,6 +210,7 @@ impl TurnEvent {
 
     pub fn kind(&self) -> &'static str {
         match self {
+            Self::ValueChanged { .. } => "render.value_changed",
             Self::Submitted { .. } => "turn.submitted",
             Self::ContextAttached { .. } => "context.attached",
             Self::ModelRequested { .. } => "model.requested",

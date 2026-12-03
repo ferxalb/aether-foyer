@@ -19,6 +19,7 @@ const POLL: Duration = Duration::from_millis(15);
 /// A read-only tool (no record of its own besides the call's result).
 pub fn read_only(root: &Root, invocation: &Invocation) -> Result<String, String> {
     match invocation {
+        Invocation::RenderVisualization => Ok("Visualization published. Controls update locally; no execution actions are available.".into()),
         Invocation::ListFiles { path, depth } => files::list(root, path, *depth),
         Invocation::ReadFile { path, start, lines } => files::read(root, path, *start, *lines),
         Invocation::SearchText { query, path } => files::search(root, query, path),

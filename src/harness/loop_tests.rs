@@ -302,3 +302,121 @@ fn nothing_runs_from_a_cut_off_response_or_without_a_durable_start() {
         "fail closed"
     );
 }
+
+#[test]
+fn universal_render_round_trips_local_edits_without_requests_or_execution() {
+    use crate::work::{
+        Event, WorkSession,
+        codec::{self, Decoded},
+        turn_event::TurnEvent,
+    };
+    let (mut r, provider, repo) = go(
+        "universal",
+        vec![
+            tools(
+                "Explore this estimate.",
+                &[(
+                    "v1",
+                    "render_visualization",
+                    crate::work::universal::fixture(),
+                )],
+            ),
+            answer("Adjust the controls."),
+        ],
+        ScriptedUser::default(),
+    );
+    assert_eq!(outcome(&r), Outcome::Completed);
+    assert!(r.user.asked.is_empty());
+    assert!(
+        provider.requests()[0]
+            .tools
+            .iter()
+            .any(|t| t.name == "render_visualization")
+    );
+    assert_eq!(
+        r.turn().calls[0].state,
+        CallState::Done {
+            authority: Authority::Policy,
+            ok: true
+        }
+    );
+    let surface = r.turn().calls[0].surface.as_ref().unwrap();
+    assert_eq!(surface.value(&surface.components[2]), 1500.);
+    let requests = provider.requests().len();
+    let step = r.journal.session.steps()[0].id;
+    let change = |call, component: &str, value| {
+        Event::Turn(TurnEvent::ValueChanged {
+            step,
+            call,
+            component: component.into(),
+            value,
+        })
+    };
+    r.journal
+        .session
+        .apply(10, change(1, "hours", 30.))
+        .unwrap();
+    let surface = r.turn().calls[0].surface.as_ref().unwrap();
+    assert_eq!(surface.value(&surface.components[2]), 2250.);
+    assert_eq!(surface.value(&surface.components[3]), 2250.);
+    let before = r.journal.session.export_jsonl();
+    for e in [
+        change(1, "hours", 41.),
+        change(1, "hours", f64::NAN),
+        change(1, "total", 100.),
+        change(2, "hours", 10.),
+        change(1, "run_command", 1.),
+    ] {
+        assert!(r.journal.session.apply(11, e).is_err());
+        assert_eq!(r.journal.session.export_jsonl(), before);
+    }
+    let s = &r.journal.session;
+    let mut restored = WorkSession::new(s.id, s.project.clone(), s.created_ms);
+    for line in before.lines().skip(1) {
+        let Decoded::Event { at, event } = codec::decode(line) else {
+            panic!("undecodable event")
+        };
+        restored.replay(at, event).unwrap();
+    }
+    assert_eq!(restored.export_jsonl(), before);
+    assert_eq!(restored.steps()[0].turn().unwrap(), r.turn());
+    assert_eq!(
+        provider.requests().len(),
+        requests,
+        "local changes and restoration never request a model"
+    );
+    assert_eq!(restored.steps().len(), 1, "no command steps");
+    assert_eq!(
+        repo.read("lib/math.sh"),
+        crate::harness::fixture_repo::BUGGY
+    );
+}
+
+#[test]
+fn universal_render_rejects_unknown_actions_and_malformed_bindings() {
+    let mut malicious = crate::work::universal::fixture();
+    malicious["components"][0]["on_change"] = json!({"tool":"run_command","command":"touch owned"});
+    let mut unknown = crate::work::universal::fixture();
+    unknown["components"][2]["value"] = json!("/missing");
+    let (r, _, _) = go(
+        "universal-invalid",
+        vec![
+            tools(
+                "",
+                &[
+                    ("bad1", "render_visualization", malicious),
+                    ("bad2", "render_visualization", unknown),
+                ],
+            ),
+            answer("Unsupported."),
+        ],
+        ScriptedUser::default(),
+    );
+    assert!(
+        r.turn()
+            .calls
+            .iter()
+            .all(|c| matches!(c.state, CallState::Rejected(_)) && c.surface.is_none())
+    );
+    assert!(r.user.asked.is_empty());
+}

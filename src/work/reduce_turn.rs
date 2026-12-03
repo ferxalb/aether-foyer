@@ -32,6 +32,20 @@ impl WorkSession {
             .ok_or(Rejected::UnknownStep)?
             .turn()
             .ok_or(Rejected::NotATurn)?;
+        if let E::ValueChanged {
+            call,
+            component,
+            value,
+            ..
+        } = event
+        {
+            return turn
+                .call(*call)
+                .and_then(|c| c.surface.as_ref())
+                .is_some_and(|s| s.accepts(component, *value))
+                .then_some(())
+                .ok_or(Rejected::OutOfOrder);
+        }
         if !turn.is_open() {
             return Err(Rejected::NotRunning);
         }
@@ -40,6 +54,7 @@ impl WorkSession {
         let call_state = |call| turn.call(call).map(|c| &c.state);
         let ok = match event {
             E::Submitted { .. } => true,
+            E::ValueChanged { .. } => unreachable!(),
             E::ContextAttached { .. } => turn.requests.is_empty(),
             E::ModelRequested { request, .. } => {
                 *request as usize == turn.requests.len() + 1
@@ -226,7 +241,18 @@ fn apply(turn: &mut Turn, at_ms: u64, event: &TurnEvent) {
                 result: None,
                 proposed_ms: at_ms,
                 ended_ms: None,
+                surface: None,
             });
+        }
+        E::ValueChanged {
+            call,
+            component,
+            value,
+            ..
+        } => {
+            if let Some(surface) = turn.call_mut(*call).and_then(|c| c.surface.as_mut()) {
+                surface.change(component, *value);
+            }
         }
         E::Ended {
             outcome, reason, ..
@@ -276,6 +302,9 @@ fn apply_call(turn: &mut Turn, at_ms: u64, event: &TurnEvent) {
                 CallState::Running { authority } => authority,
                 _ => Authority::User,
             };
+            if *ok && c.name == "render_visualization" {
+                c.surface = super::universal::Surface::parse(&c.input).ok();
+            }
             c.state = CallState::Done { authority, ok: *ok };
             c.result = Some(result.clone());
             c.ended_ms = Some(at_ms);

@@ -35,6 +35,7 @@ pub enum Effect {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Invocation {
+    RenderVisualization,
     ListFiles {
         path: String,
         depth: u32,
@@ -117,6 +118,11 @@ pub fn specs() -> Vec<ToolSpec> {
     };
     let path = json!({"type": "string", "description": "Relative to the project root."});
     vec![
+        ToolSpec {
+            name: "render_visualization",
+            description: "Show an interactive native visualization inline. Version 1: flat Number controls bind to state paths (/name), Metric and Bar values bind to a state path or {multiply:[path,path]}. Number controls update dependent values locally without model requests. Bar max defines its scale. Only presentation: no code, tools, URLs or execution actions. Use at most 24 components and 16 numeric state values; all paths must exist. Example: state {\"/hours\":20,\"/rate\":75}, a Number bound to /hours and a Metric with value {\"multiply\":[\"/hours\",\"/rate\"]}.",
+            schema: crate::work::universal::schema(),
+        },
         ToolSpec {
             name: "list_files",
             description: "List files and folders under a project folder (default: the project root), up to `depth` levels (1-4, default 2). Skips .git.",
