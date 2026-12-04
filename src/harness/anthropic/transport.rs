@@ -73,8 +73,8 @@ impl Anthropic {
             request = request.set(name, &value);
         }
         let payload = payload.to_string();
-        if cancel.requested() {
-            return Err(cancelled(false));
+        if cancel.stop().is_some() {
+            return Err(cancel.provider_error(false));
         }
         let readers = self.readers.clone();
         let stop = cancel.clone();
@@ -107,6 +107,9 @@ impl Provider for Anthropic {
             let Err(error) = self.attempt(&url, &payload, cancel, out) else {
                 return;
             };
+            if cancel.stop().is_some() {
+                return out(StreamEvent::Failed(cancel.provider_error(error.partial)));
+            }
             let wait = error
                 .retry_after
                 .unwrap_or(Duration::from_secs(1 << attempt.min(5)));
@@ -124,16 +127,10 @@ impl Provider for Anthropic {
                 reason: error.message.clone(),
             });
             if cancel.sleep(wait) {
-                return out(StreamEvent::Failed(cancelled(false)));
+                return out(StreamEvent::Failed(cancel.provider_error(false)));
             }
         }
     }
-}
-
-fn cancelled(partial: bool) -> ProviderError {
-    let mut e = ProviderError::new(ErrorKind::Cancelled, "Stopped.");
-    e.partial = partial;
-    e
 }
 
 /// Feeds received bytes through the parser and assembler. `Ok` once `Completed` was reported.
@@ -145,12 +142,12 @@ fn pump(
     let mut parser = SseParser::default();
     let mut assembler = Assembler::default();
     loop {
-        if cancel.requested() {
-            return fail(&assembler, cancelled(false));
+        if cancel.stop().is_some() {
+            return fail(&assembler, cancel.provider_error(false));
         }
-        let received = rx.recv_timeout(POLL);
-        if cancel.requested() {
-            return fail(&assembler, cancelled(false));
+        let received = rx.recv_timeout(cancel.wait_at_most(POLL));
+        if cancel.stop().is_some() {
+            return fail(&assembler, cancel.provider_error(false));
         }
         let msg = match received {
             Ok(msg) => msg,
@@ -166,10 +163,13 @@ fn pump(
                     .push(&bytes)
                     .map_err(|e| ProviderError::new(ErrorKind::Protocol, e));
                 for event in events.or_else(|e| fail(&assembler, e))? {
-                    if cancel.requested() {
-                        return fail(&assembler, cancelled(false));
+                    if cancel.stop().is_some() {
+                        return fail(&assembler, cancel.provider_error(false));
                     }
                     for reported in assembler.take(&event).or_else(|e| fail(&assembler, e))? {
+                        if cancel.stop().is_some() {
+                            return fail(&assembler, cancel.provider_error(false));
+                        }
                         let done = matches!(reported, StreamEvent::Completed(_));
                         out(reported);
                         if done {
@@ -197,13 +197,21 @@ fn fail<T>(assembler: &Assembler, mut e: ProviderError) -> Result<T, ProviderErr
 
 /// The reader thread: sends the request and forwards the response body.
 fn read(request: ureq::Request, payload: String, tx: SyncSender<Msg>, cancel: &Cancel) {
-    if cancel.requested() {
+    if cancel.stop().is_some() {
+        return;
+    }
+    let request = match cancel.remaining() {
+        Some(remaining) if remaining.is_zero() => return,
+        Some(remaining) => request.timeout(remaining),
+        None => request,
+    };
+    if cancel.stop().is_some() {
         return;
     }
     let response = match request.send_string(&payload) {
         Ok(response) => response,
         Err(ureq::Error::Status(status, response)) => {
-            if cancel.requested() {
+            if cancel.stop().is_some() {
                 return;
             }
             let retry = errors::retry_after(response.header("retry-after"));
@@ -222,7 +230,7 @@ fn read(request: ureq::Request, payload: String, tx: SyncSender<Msg>, cancel: &C
     };
     let mut reader = response.into_reader();
     let mut buf = vec![0; CHUNK];
-    while !cancel.requested() {
+    while !cancel.stop().is_some() {
         match reader.read(&mut buf) {
             Ok(0) => return drop(tx.send(Msg::End)),
             Ok(n) => {
@@ -249,7 +257,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn repeated_stop_does_not_deliver_a_tool_or_completion_already_buffered() {
+    fn stop_or_deadline_does_not_deliver_a_tool_or_completion_already_buffered() {
         use crate::harness::anthropic::fixture::response;
 
         let bytes = response(
@@ -258,22 +266,31 @@ mod tests {
             "tool_use",
         )
         .into_bytes();
-        for _ in 0..32 {
+        for expected in [ErrorKind::Cancelled, ErrorKind::Deadline]
+            .into_iter()
+            .cycle()
+            .take(32)
+        {
             let (tx, rx) = sync_channel(1);
             tx.send(Msg::Chunk(bytes.clone()))
                 .unwrap_or_else(|_| panic!("receiver dropped"));
-            let cancel = Cancel::default();
+            let budget = Duration::from_secs(1);
+            let cancel = Cancel::manual().with_budget(budget);
             let mut text = String::new();
             let error = pump(&rx, &cancel, &mut |event| match event {
                 StreamEvent::Text { text: delta, .. } => {
                     text.push_str(&delta);
-                    cancel.request();
+                    if expected == ErrorKind::Deadline {
+                        cancel.advance(budget);
+                    } else {
+                        cancel.request();
+                    }
                 }
                 other => panic!("unexpected event: {other:?}"),
             })
             .unwrap_err();
             assert!(!text.is_empty());
-            assert_eq!(error.kind, ErrorKind::Cancelled);
+            assert_eq!(error.kind, expected);
             assert!(error.partial);
         }
     }

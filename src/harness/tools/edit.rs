@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 use similar::TextDiff;
 
+use crate::harness::provider::Cancel;
+
 use super::files::MAX_FILE;
 use super::paths::Root;
 use super::{RESULT_LIMIT, bounded};
@@ -92,7 +94,8 @@ pub fn prepare(root: &Root, path: &str, old: &str, new: &str) -> Result<Prepared
 }
 
 /// Writes an approved edit. `Ok` is the result the model reads.
-pub fn apply(root: &Root, edit: &PreparedEdit) -> Result<String, String> {
+pub fn apply(root: &Root, edit: &PreparedEdit, cancel: &Cancel) -> Result<String, String> {
+    cancel.check()?;
     let file = root.resolve(&edit.path)?;
     if file != edit.file {
         return Err(format!(
@@ -107,7 +110,7 @@ pub fn apply(root: &Root, edit: &PreparedEdit) -> Result<String, String> {
             edit.path
         ));
     }
-    write_atomic(&file, edit.after.as_bytes())
+    write_atomic(&file, edit.after.as_bytes(), || cancel.check())
         .map_err(|e| format!("{}: {e}; nothing was written.", edit.path))?;
     let verb = if edit.before.is_some() {
         "Edited"
@@ -122,22 +125,34 @@ pub fn apply(root: &Root, edit: &PreparedEdit) -> Result<String, String> {
     })
 }
 
-fn write_atomic(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let dir = file.parent().ok_or(std::io::ErrorKind::NotFound)?;
-    fs::create_dir_all(dir)?;
+fn write_atomic(
+    file: &Path,
+    bytes: &[u8],
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    let io = |e: std::io::Error| e.to_string();
+    let dir = file
+        .parent()
+        .ok_or_else(|| "Missing parent folder.".to_string())?;
+    check()?;
+    fs::create_dir_all(dir).map_err(io)?;
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let temp = dir.join(format!(".{name}.foyer-{}.tmp", std::process::id()));
+    check()?;
+    let mut out = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(io)?;
     let result = (|| {
-        let mut out = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
         if let Ok(meta) = fs::metadata(file) {
-            out.set_permissions(meta.permissions())?;
+            out.set_permissions(meta.permissions()).map_err(io)?;
         }
-        out.write_all(bytes)?;
-        out.sync_all()?;
-        fs::rename(&temp, file)?;
+        check()?;
+        out.write_all(bytes).map_err(io)?;
+        out.sync_all().map_err(io)?;
+        check()?;
+        fs::rename(&temp, file).map_err(io)?;
         if let Ok(d) = fs::File::open(dir) {
             let _ = d.sync_all(); // Persist the rename where the platform allows it.
         }
@@ -147,4 +162,33 @@ fn write_atomic(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = fs::remove_file(&temp);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::harness::fixture_repo::{BUGGY, FixtureRepo};
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    #[test]
+    fn expiry_after_staging_prevents_rename_and_removes_temp_file() {
+        let repo = FixtureRepo::create(&std::env::temp_dir(), "edit-deadline").unwrap();
+        let file = repo.root.join("lib/math.sh");
+        let clock = Cancel::manual();
+        let budget = Duration::from_secs(1);
+        let cancel = clock.with_budget(budget);
+        let checks = Cell::new(0);
+        let result = write_atomic(&file, b"replacement", || {
+            checks.set(checks.get() + 1);
+            if checks.get() == 4 {
+                clock.advance(budget);
+            }
+            cancel.check()
+        });
+        assert_eq!(result.unwrap_err(), crate::harness::deadline::EXPIRED);
+        assert_eq!(repo.read("lib/math.sh"), BUGGY);
+        assert_eq!(fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
+        repo.remove();
+    }
 }

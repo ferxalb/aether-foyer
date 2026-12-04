@@ -84,3 +84,38 @@ Cancellation verification on this change is pending GitHub Actions. The last Lin
 CI run at `4c8be9f` predates these probes and reported 337 application tests passing,
 one context-window test failing and seven ignored.
 [Linux CI run](https://github.com/ferxalb/aether-foyer/actions/runs/47253863494)
+
+## Cut 005.3 turn deadlines
+
+Manual Linux CI runs the same release test fixture on the candidate and
+`ab3ccb03f204537b401bfc8368994d20dfb5a7ca`. Each path has an 80 ms budget and a finite
+provider response, delayed approval or sleeping command so both revisions return. Timing
+starts at kernel entry and ends after the turn records its outcome in memory. The command
+sample includes termination, exit observation and record publication. The comparison
+reports raw overshoot samples per revision, and nearest-rank p50, p95 and candidate-minus-
+baseline deltas after one warmup and 30 measured samples per path. Results are saved in the
+`deadline` subdirectory of the `release-performance` artifact. This fixture excludes
+persistent storage, UI scheduling and live inference.
+
+The candidate has not run in GitHub Actions. No baseline or candidate overshoot values
+have been collected for this fixture. The workflow requires a published ref containing
+the candidate. The existing baseline performance report does not measure deadline
+overshoot.
+
+The execution deadline stops admission of new provider attempts and tools. The journal
+can abandon a step ID request or durability acknowledgement while the session owner or
+writer finishes it. Event delivery still applies bounded-queue backpressure, including
+when recording a command's actual exit or the turn outcome. The command watcher can
+start process-group termination during that wait. Cleanup can exceed the execution
+budget while waiting for the process, draining output or escalating to SIGKILL.
+Uninterruptible processes and descendants that leave the process group remain OS-level
+limits.
+
+A blocking filesystem call can outlive the deadline. This includes instruction capture,
+path resolution, directory reads, edit staging and sync, and the final rename once issued.
+The edit checks immediately before rename and cleans up staged data on expiry. A system
+call admitted just before expiry may complete afterward. Git kills the child when a
+deadline is observed, but reaping it can still block. A pipe reader can outlive the tool
+if a descendant holds its pipe open. The HTTP loop can stop waiting independently of the
+reader. Blocking DNS, connection setup and socket operations inside the HTTP library
+can keep the reader alive after the loop returns.

@@ -99,7 +99,7 @@ pub fn handle(
     if c.state != CallState::Proposed {
         return Ok(CallOutcome::Done);
     }
-    if cancel.requested() {
+    if cancel.stop().is_some() {
         return Ok(CallOutcome::Stop);
     }
     let invocation = match tools::parse(&c.name, &c.input) {
@@ -132,7 +132,11 @@ pub fn handle(
         environment: "local",
         root: env.root,
     };
-    match policy::decide(&scope, &c.name, &c.input, &invocation, &declined) {
+    let verdict = policy::decide(&scope, &c.name, &c.input, &invocation, &declined);
+    if cancel.stop().is_some() {
+        return Ok(CallOutcome::Stop);
+    }
+    match verdict {
         Verdict::Allow => {
             let step = rec.step();
             rec.turn_event(T::ToolStarted {
@@ -141,10 +145,8 @@ pub fn handle(
                 authority: Authority::Policy,
                 command: None,
             })?;
-            let (ok, result) = match execute::read_only(env.root, &invocation) {
-                Ok(text) => (true, text),
-                Err(e) => (false, e),
-            };
+            let result = execute::read_only(env.root, &invocation, cancel);
+            let (ok, result) = tool_result(result);
             complete(rec, call, ok, &result)?;
             Ok(CallOutcome::Done)
         }
@@ -170,7 +172,14 @@ pub fn handle(
                 input: &c.input,
                 preview: &preview,
             };
-            match decider.decide(&ask, cancel) {
+            if cancel.stop().is_some() {
+                return Ok(CallOutcome::Stop);
+            }
+            let decision = decider.decide(&ask, cancel);
+            if cancel.stop().is_some() {
+                return Ok(CallOutcome::Stop);
+            }
+            match decision {
                 Decision::Allow(shown) if shown == binding => {
                     rec.turn_event(T::ToolApproved {
                         step,
@@ -209,26 +218,68 @@ fn authorized(
     cancel: &Cancel,
 ) -> Result<CallOutcome, String> {
     let step = rec.step();
-    let command =
-        matches!(invocation, Invocation::RunCommand { .. }).then(|| rec.journal().next_step());
+    let command = if matches!(invocation, Invocation::RunCommand { .. }) {
+        match rec.journal().next_step(cancel) {
+            _ if cancel.stop().is_some() => return Ok(CallOutcome::Stop),
+            Ok(id) if id != 0 => Some(id),
+            Ok(_) => {
+                return Ok(CallOutcome::Failed(
+                    "The command step could not be reserved.".into(),
+                ));
+            }
+            Err(reason) => return Ok(CallOutcome::Failed(reason)),
+        }
+    } else {
+        None
+    };
+    if cancel.stop().is_some() {
+        return Ok(CallOutcome::Stop);
+    }
     rec.turn_event(T::ToolStarted {
         step,
         call,
         authority: Authority::User,
         command,
     })?;
-    if let Err(e) = rec.journal().durable() {
+    let durable = if let Some(stop) = cancel.stop() {
+        Err(stop.reason().into())
+    } else {
+        rec.journal().durable(cancel)
+    };
+    if let Some(stop) = cancel.stop() {
+        complete(rec, call, false, &format!("Not run: {}", stop.reason()))?;
+        return Ok(CallOutcome::Stop);
+    }
+    if let Err(e) = durable {
         let reason =
             format!("Not run: Foyer could not confirm that the session record was saved ({e}).");
         complete(rec, call, false, &reason)?;
         return Ok(CallOutcome::Failed(reason));
     }
-    let (ok, result) = match (invocation, edit, command) {
+    let (ok, result) = run_authorized(rec, env, call, invocation, edit, command, cancel)?;
+    complete(rec, call, ok, &result)?;
+    Ok(CallOutcome::Done)
+}
+
+fn tool_result(result: Result<String, String>) -> (bool, String) {
+    match result {
+        Ok(text) => (true, text),
+        Err(error) => (false, error),
+    }
+}
+
+fn run_authorized(
+    rec: &mut Recorder,
+    env: &CallEnv,
+    call: u32,
+    invocation: &Invocation,
+    edit: Option<tools::edit::PreparedEdit>,
+    command: Option<StepId>,
+    cancel: &Cancel,
+) -> Result<(bool, String), String> {
+    Ok(match (invocation, edit, command) {
         (Invocation::EditFile { .. }, Some(change), _) => {
-            match execute::apply_edit(env.root, &change) {
-                Ok(text) => (true, text),
-                Err(e) => (false, e),
-            }
+            tool_result(tools::edit::apply(env.root, &change, cancel))
         }
         (
             Invocation::RunCommand {
@@ -253,9 +304,7 @@ fn authorized(
             false,
             "Not run: Foyer had nothing prepared for this call.".into(),
         ),
-    };
-    complete(rec, call, ok, &result)?;
-    Ok(CallOutcome::Done)
+    })
 }
 
 /// Whether the last two requests that proposed calls had every call refused as a repeat.

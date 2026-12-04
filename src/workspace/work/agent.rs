@@ -40,9 +40,10 @@ pub(super) struct Agents {
 }
 
 /// Reads the repository's instruction files, bounded, on the turn's thread.
-fn instructions(root: &Path) -> Vec<Instructions> {
+fn instructions(root: &Path, cancel: &Cancel) -> Vec<Instructions> {
     INSTRUCTION_FILES
         .iter()
+        .take_while(|_| cancel.stop().is_none())
         .filter_map(|name| {
             let text = std::fs::read_to_string(root.join(name)).ok()?;
             let mut end = text.len().min(INSTRUCTION_BYTES);
@@ -106,10 +107,10 @@ impl WorkSurface {
         };
         let (tx, rx) = async_channel::bounded(256);
         let (decide, decisions) = mpsc::channel();
-        let cancel = Cancel::default();
+        let cancel = Cancel::default().with_budget(setup.limits.wall_clock);
         let thread_cancel = cancel.clone();
         std::thread::spawn(move || {
-            setup.instructions = instructions(&setup.root);
+            setup.instructions = instructions(&setup.root, &thread_cancel);
             let mut journal = ChannelJournal { tx: tx.clone() };
             let mut decider = ChannelDecider { rx: decisions };
             let ended = run_turn(setup, &mut journal, &mut decider, &thread_cancel);

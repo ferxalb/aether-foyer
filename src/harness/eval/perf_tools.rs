@@ -24,7 +24,7 @@ pub(super) fn read(base: &Path) -> Value {
         lines: 100,
     };
     let start = Instant::now();
-    let result = read_only(&root, &call).expect("fixture read");
+    let result = read_only(&root, &call, &Cancel::default()).expect("fixture read");
     let elapsed = ms(start);
     assert!(result.contains(BUGGY.lines().next().unwrap()));
     json!({"read_ms": elapsed})

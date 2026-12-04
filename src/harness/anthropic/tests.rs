@@ -263,3 +263,27 @@ fn completed_messages_keep_blocks_foyer_does_not_know() {
     assert_eq!(done.usage.cache_read, None::<u64>);
     let _: &Value = &done.message;
 }
+
+#[test]
+fn expiry_during_retry_notification_prevents_another_attempt() {
+    let clock = Cancel::manual();
+    let budget = Duration::from_secs(10);
+    let cancel = clock.with_budget(budget);
+    let server = Server::start(vec![Reply::error(429, "rate_limit_error", "try again")]);
+    let mut config = AnthropicConfig::new(ApiKey::new("test-key-not-real").unwrap());
+    config.endpoint = server.endpoint.clone();
+    let mut events = Vec::new();
+    Anthropic::new(config).stream(&request(), &cancel, &mut |event| {
+        if matches!(event, StreamEvent::Retrying { .. }) {
+            clock.advance(budget);
+        }
+        events.push(event);
+    });
+    assert_eq!(server.requests().len(), 1);
+    assert_eq!(failure(&events).kind, ErrorKind::Deadline);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::Retrying { .. }))
+    );
+}

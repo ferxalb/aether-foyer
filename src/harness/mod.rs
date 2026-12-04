@@ -6,6 +6,7 @@ pub mod anthropic;
 pub mod calls;
 pub mod context;
 pub mod context_window;
+mod deadline;
 pub mod eval;
 pub mod execute;
 pub mod fixture_repo;
@@ -19,6 +20,10 @@ pub mod testkit;
 pub mod tools;
 pub mod turn_loop;
 
+#[cfg(test)]
+mod deadline_perf;
+#[cfg(test)]
+mod deadline_tests;
 #[cfg(test)]
 mod loop_bounds_tests;
 #[cfg(test)]

@@ -63,8 +63,8 @@ impl Provider for Scripted {
             ))),
             Some(Reply::Events(events)) => {
                 for e in events {
-                    if cancel.requested() {
-                        return out(StreamEvent::Failed(cancelled(true)));
+                    if cancel.stop().is_some() {
+                        return out(StreamEvent::Failed(cancel.provider_error(true)));
                     }
                     out(e);
                 }
@@ -72,27 +72,26 @@ impl Provider for Scripted {
             Some(Reply::Paced(events, every)) => {
                 for e in events {
                     if cancel.sleep(every) {
-                        return out(StreamEvent::Failed(cancelled(true)));
+                        return out(StreamEvent::Failed(cancel.provider_error(true)));
                     }
                     out(e);
                 }
             }
             Some(Reply::Hang(events)) => {
                 let partial = !events.is_empty();
-                events.into_iter().for_each(&mut *out);
+                for event in events {
+                    if cancel.stop().is_some() {
+                        return out(StreamEvent::Failed(cancel.provider_error(partial)));
+                    }
+                    out(event);
+                }
                 while !cancel.sleep(Duration::from_millis(20)) {
                     out(StreamEvent::Idle);
                 }
-                out(StreamEvent::Failed(cancelled(partial)));
+                out(StreamEvent::Failed(cancel.provider_error(partial)));
             }
         }
     }
-}
-
-fn cancelled(partial: bool) -> ProviderError {
-    let mut e = ProviderError::new(ErrorKind::Cancelled, "Stopped.");
-    e.partial = partial;
-    e
 }
 
 /// A tool call for a script: `(provider id, tool name, input)`.

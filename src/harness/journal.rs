@@ -8,6 +8,7 @@
 
 use std::time::{Duration, Instant};
 
+use super::provider::Cancel;
 use crate::work::event::{Event, StepId};
 use crate::work::ids::SessionId;
 use crate::work::now_ms;
@@ -19,13 +20,15 @@ pub const TEXT_BYTES: usize = 1024;
 pub const TEXT_WAIT: Duration = Duration::from_millis(100);
 
 pub trait Journal: Send {
-    /// Appends one event to the session. `Err` means it was not accepted; the loop stops.
+    /// Appends one event in order, including completion and recovery facts after expiry.
+    /// `Err` means it was not accepted; the loop stops.
     fn record(&mut self, event: Event) -> Result<(), String>;
     /// Returns once every recorded event is durably stored, or why that is not confirmed.
+    /// May return early on a stop. The barrier itself may still complete on the writer.
     /// A temporary session returns `Ok` (nothing is stored; the UI says so).
-    fn durable(&mut self) -> Result<(), String>;
-    /// A step id not used in the session.
-    fn next_step(&mut self) -> StepId;
+    fn durable(&mut self, cancel: &Cancel) -> Result<(), String>;
+    /// A step id not used in the session. The wait may end early on a stop.
+    fn next_step(&mut self, cancel: &Cancel) -> Result<StepId, String>;
 }
 
 struct Pending {
@@ -166,11 +169,11 @@ impl Journal for MemoryJournal {
             .map_err(|r| format!("The session refused `{kind}` ({r:?})."))
     }
 
-    fn durable(&mut self) -> Result<(), String> {
+    fn durable(&mut self, _cancel: &Cancel) -> Result<(), String> {
         self.durable_result.clone()
     }
 
-    fn next_step(&mut self) -> StepId {
-        self.session.next_step_id()
+    fn next_step(&mut self, _cancel: &Cancel) -> Result<StepId, String> {
+        Ok(self.session.next_step_id())
     }
 }

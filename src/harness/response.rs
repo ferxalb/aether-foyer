@@ -71,6 +71,7 @@ pub(super) fn stream_event(
             };
             let ended = match kind {
                 ErrorKind::Cancelled => end(Outcome::Cancelled, "Stopped."),
+                ErrorKind::Deadline => end(Outcome::BudgetExhausted, &message),
                 _ => end(
                     Outcome::Failed,
                     format!("The model request failed: {message}"),

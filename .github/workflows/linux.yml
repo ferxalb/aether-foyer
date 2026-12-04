@@ -47,6 +47,11 @@ jobs:
       - name: Measure release performance
         if: ${{ !cancelled() && steps.release.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
         run: sh scripts/perf/baseline.sh "$RUNNER_TEMP/release-performance"
+      - name: Compare deadline overshoot against ab3ccb0
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
+        run: |
+          git fetch --no-tags origin ab3ccb03f204537b401bfc8368994d20dfb5a7ca
+          sh scripts/perf/deadline.sh "$RUNNER_TEMP/release-performance/deadline"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         with:

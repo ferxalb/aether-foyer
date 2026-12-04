@@ -2,6 +2,8 @@
 //! in and out), bounds, exact-once edits, stale edits, atomic writes, schema validation, and
 //! git inspection that never runs repository-defined programs.
 
+use crate::harness::provider::Cancel;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -44,8 +46,8 @@ fn paths_never_leave_the_project() {
         "a symlink inside the project is fine"
     );
     assert!(root.resolve("new/dir/file.txt").is_ok(), "a file to create");
-    assert!(files::read(&root, "leak.md", 1, 10).is_err());
-    let listed = files::list(&root, ".", 3).unwrap();
+    assert!(files::read(&root, "leak.md", 1, 10, &Cancel::default()).is_err());
+    let listed = files::list(&root, ".", 3, &Cancel::default()).unwrap();
     assert!(
         listed.contains("\nout@") && !listed.contains("out/README.md"),
         "{listed}"
@@ -59,23 +61,23 @@ fn reads_and_searches_are_bounded_and_text_only() {
     fs::write(dir.join("long.txt"), &long).unwrap();
     fs::write(dir.join("bin.dat"), [0u8, 1, 2]).unwrap();
     let root = Root::new(&dir).unwrap();
-    let first = files::read(&root, "long.txt", 1, 400).unwrap();
+    let first = files::read(&root, "long.txt", 1, 400, &Cancel::default()).unwrap();
     assert!(first.starts_with("    1\tline 1\n"));
     assert!(first.contains("[lines 1-400 of 3000; read from line 401 for more]"));
-    let tail = files::read(&root, "long.txt", 2999, 400).unwrap();
+    let tail = files::read(&root, "long.txt", 2999, 400, &Cancel::default()).unwrap();
     assert!(tail.contains("3000\tline 3000") && !tail.contains("for more"));
-    assert!(files::read(&root, "long.txt", 5000, 1).is_err());
+    assert!(files::read(&root, "long.txt", 5000, 1, &Cancel::default()).is_err());
     assert!(
-        files::read(&root, "bin.dat", 1, 1)
+        files::read(&root, "bin.dat", 1, 1, &Cancel::default())
             .unwrap_err()
             .contains("binary")
     );
-    let found = files::search(&root, "fn b", ".").unwrap();
+    let found = files::search(&root, "fn b", ".", &Cancel::default()).unwrap();
     assert_eq!(found, "src/a.rs:2: fn b() {}");
-    let many = files::search(&root, "line", ".").unwrap();
+    let many = files::search(&root, "line", ".", &Cancel::default()).unwrap();
     assert!(many.contains("[stopped at 100 matches"), "{many}");
     assert!(
-        files::search(&root, "absent", "src")
+        files::search(&root, "absent", "src", &Cancel::default())
             .unwrap()
             .starts_with("No matches")
     );
@@ -113,7 +115,7 @@ fn edits_apply_exactly_once_and_never_over_a_changed_file() {
     let stale = change.clone();
     fs::write(dir.join("src/a.rs"), "fn a() {}\nfn b() {}\n// user edit\n").unwrap();
     assert!(
-        edit::apply(&root, &stale)
+        edit::apply(&root, &stale, &Cancel::default())
             .unwrap_err()
             .contains("changed after")
     );
@@ -125,7 +127,7 @@ fn edits_apply_exactly_once_and_never_over_a_changed_file() {
 
     let fresh = edit::prepare(&root, "src/a.rs", "fn b() {}", "fn b() {}\nfn c() {}").unwrap();
     assert!(
-        edit::apply(&root, &fresh)
+        edit::apply(&root, &fresh, &Cancel::default())
             .unwrap()
             .starts_with("Edited src/a.rs.")
     );
@@ -137,13 +139,13 @@ fn edits_apply_exactly_once_and_never_over_a_changed_file() {
 
     let create = edit::prepare(&root, "docs/new.md", "", "# New\n").unwrap();
     assert!(create.before.is_none());
-    edit::apply(&root, &create).unwrap();
+    edit::apply(&root, &create, &Cancel::default()).unwrap();
     assert_eq!(
         fs::read_to_string(dir.join("docs/new.md")).unwrap(),
         "# New\n"
     );
     assert!(
-        edit::apply(&root, &create)
+        edit::apply(&root, &create, &Cancel::default())
             .unwrap_err()
             .contains("changed after"),
         "created once"
@@ -163,7 +165,12 @@ fn edits_keep_permissions() {
     fs::write(dir.join("run.sh"), "echo a\n").unwrap();
     fs::set_permissions(dir.join("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
     let root = Root::new(&dir).unwrap();
-    edit::apply(&root, &edit::prepare(&root, "run.sh", "a", "b").unwrap()).unwrap();
+    edit::apply(
+        &root,
+        &edit::prepare(&root, "run.sh", "a", "b").unwrap(),
+        &Cancel::default(),
+    )
+    .unwrap();
     let mode = fs::metadata(dir.join("run.sh"))
         .unwrap()
         .permissions()
@@ -246,10 +253,10 @@ fn git_inspection_runs_no_repository_programs() {
     fs::write(dir.join(".gitattributes"), "*.rs filter=evil diff=evil\n").unwrap();
     fs::write(dir.join("src/a.rs"), "fn a() {}\n").unwrap();
     let root = Root::new(&dir).unwrap();
-    let status = git::status(&root).unwrap();
+    let status = git::status(&root, &Cancel::default()).unwrap();
     assert!(status.contains("src/a.rs"), "{status}");
-    let diff = git::diff(&root, Some("src/a.rs"), false).unwrap();
+    let diff = git::diff(&root, Some("src/a.rs"), false, &Cancel::default()).unwrap();
     assert!(diff.contains("-fn b() {}"), "{diff}");
-    assert!(git::diff(&root, Some("../x"), false).is_err());
+    assert!(git::diff(&root, Some("../x"), false, &Cancel::default()).is_err());
     assert!(!marker.exists(), "a repository-defined program ran");
 }

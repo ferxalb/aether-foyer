@@ -3,11 +3,11 @@
 //! and are restored exactly like the user's commands.
 
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::journal::Recorder;
-use super::provider::Cancel;
-use super::tools::edit::{self, PreparedEdit};
+use super::provider::{Cancel, Stop};
 use super::tools::paths::Root;
 use super::tools::{Invocation, RESULT_LIMIT, bounded, files, git};
 use crate::work::environment::Environment;
@@ -17,23 +17,23 @@ use crate::work::runtime::{self, RunMsg};
 const POLL: Duration = Duration::from_millis(15);
 
 /// A read-only tool (no record of its own besides the call's result).
-pub fn read_only(root: &Root, invocation: &Invocation) -> Result<String, String> {
+pub fn read_only(root: &Root, invocation: &Invocation, cancel: &Cancel) -> Result<String, String> {
+    cancel.check()?;
+
     match invocation {
         Invocation::RenderVisualization => Ok(
             "Visualization published. Controls update locally; no execution actions are available."
                 .into(),
         ),
-        Invocation::ListFiles { path, depth } => files::list(root, path, *depth),
-        Invocation::ReadFile { path, start, lines } => files::read(root, path, *start, *lines),
-        Invocation::SearchText { query, path } => files::search(root, query, path),
-        Invocation::GitStatus => git::status(root),
-        Invocation::GitDiff { path, staged } => git::diff(root, path.as_deref(), *staged),
+        Invocation::ListFiles { path, depth } => files::list(root, path, *depth, cancel),
+        Invocation::ReadFile { path, start, lines } => {
+            files::read(root, path, *start, *lines, cancel)
+        }
+        Invocation::SearchText { query, path } => files::search(root, query, path, cancel),
+        Invocation::GitStatus => git::status(root, cancel),
+        Invocation::GitDiff { path, staged } => git::diff(root, path.as_deref(), *staged, cancel),
         _ => Err("This tool needs an approval.".into()),
     }
-}
-
-pub fn apply_edit(root: &Root, change: &PreparedEdit) -> Result<String, String> {
-    edit::apply(root, change)
 }
 
 /// Keeps the head and tail of a command's output within [`RESULT_LIMIT`].
@@ -89,8 +89,15 @@ pub fn command(
         turn: c.turn,
         call: c.call,
     };
-    let (run, rx) = match runtime::start(&env, c.line) {
-        Ok(started) => started,
+    let started = Instant::now();
+    let (run, rx) = match runtime::start_if(&env, c.line, || cancel.stop().is_none()) {
+        Ok(Some(started)) => started,
+        Ok(None) => {
+            return Ok((
+                false,
+                format!("Not run: {}", cancel.stop().unwrap().reason()),
+            ));
+        }
         Err(error) => {
             rec.emit(Event::CommandSpawnFailed {
                 step: c.step,
@@ -103,6 +110,20 @@ pub fn command(
             return Ok((false, format!("The command could not start: {error}")));
         }
     };
+    let stop = CommandStop {
+        turn: cancel.clone(),
+        started,
+        timeout: c.timeout,
+        why: Arc::new(OnceLock::new()),
+    };
+    let watch = stop.clone();
+    run.watch_stop(move || {
+        if watch.observe().is_some() {
+            None
+        } else {
+            Some(watch.wait())
+        }
+    });
     rec.emit(Event::CommandStarted {
         step: c.step,
         line: c.line.into(),
@@ -111,44 +132,78 @@ pub fn command(
         origin,
         pid: run.pid(),
     })?;
-    let started = Instant::now();
+    let (exit, why_stopped, out) = drain(rec, c.step, &run, &rx, &stop)?;
+    rec.emit(Event::CommandExited { step: c.step, exit })?;
+    Ok(result(&exit, why_stopped, c.timeout, &out))
+}
+
+#[derive(Clone)]
+struct CommandStop {
+    turn: Cancel,
+    started: Instant,
+    timeout: Duration,
+    why: Arc<OnceLock<&'static str>>,
+}
+
+impl CommandStop {
+    fn observe(&self) -> Option<&'static str> {
+        if let Some(&why) = self.why.get() {
+            return Some(why);
+        }
+        let why = match self.turn.stop() {
+            Some(Stop::User) => "stopped by the user",
+            Some(Stop::Deadline) => "stopped at the turn deadline",
+            None if self.started.elapsed() >= self.timeout => "stopped at its time limit",
+            None => return None,
+        };
+        Some(*self.why.get_or_init(|| why))
+    }
+
+    fn wait(&self) -> Duration {
+        self.turn
+            .wait_at_most(POLL.min(self.timeout.saturating_sub(self.started.elapsed())))
+    }
+}
+
+fn drain(
+    rec: &mut Recorder,
+    step: StepId,
+    run: &runtime::Run,
+    rx: &async_channel::Receiver<RunMsg>,
+    stop: &CommandStop,
+) -> Result<(ExitFacts, Option<&'static str>, Collected), String> {
     let mut out = Collected::default();
     let mut why_stopped = None;
-    let exit = loop {
+    loop {
         let message = rx.try_recv();
-        if why_stopped.is_none()
-            && !run.exited()
-            && !matches!(
-                &message,
-                Ok(RunMsg::Exited(_)) | Err(async_channel::TryRecvError::Closed)
-            )
-        {
-            if cancel.requested() {
-                why_stopped = Some("stopped by the user");
-            } else if started.elapsed() > c.timeout {
-                why_stopped = Some("stopped at its time limit");
-            }
-            if why_stopped.is_some() {
-                rec.emit(Event::CancelRequested { step: c.step })?;
+        if why_stopped.is_none() {
+            if !run.exited() && stop.observe().is_some() {
                 run.cancel();
+            }
+            if run.cancellation_started() {
+                why_stopped = stop.why.get().copied();
+                rec.emit(Event::CancelRequested { step })?;
             }
         }
         match message {
             Ok(RunMsg::Output(stream, text)) => {
                 out.push(&text);
-                rec.emit(Event::Output {
-                    step: c.step,
-                    stream,
-                    text,
-                })?;
+                rec.emit(Event::Output { step, stream, text })?;
             }
-            Ok(RunMsg::Exited(exit)) => break exit,
-            Err(async_channel::TryRecvError::Closed) => break ExitFacts::default(),
-            Err(async_channel::TryRecvError::Empty) => std::thread::sleep(POLL),
+            Ok(RunMsg::Exited(exit)) => return Ok((exit, why_stopped, out)),
+            Err(async_channel::TryRecvError::Closed) => {
+                return Ok((ExitFacts::default(), why_stopped, out));
+            }
+            Err(async_channel::TryRecvError::Empty) => {
+                let wait = if why_stopped.is_some() || run.exited() {
+                    POLL
+                } else {
+                    stop.wait()
+                };
+                std::thread::sleep(wait);
+            }
         }
-    };
-    rec.emit(Event::CommandExited { step: c.step, exit })?;
-    Ok(result(&exit, why_stopped, c.timeout, &out))
+    }
 }
 
 fn result(

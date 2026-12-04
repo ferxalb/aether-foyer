@@ -11,14 +11,14 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::json;
 
 use super::calls::{self, CallOutcome};
 use super::context;
 use super::journal::{Journal, Recorder};
-use super::provider::{Cancel, ModelRequest, Provider};
+use super::provider::{Cancel, ModelRequest, Provider, Stop};
 use super::response::{guard, not_run_reason, stop_reason_end, stream_event};
 use super::tools::{self, paths::Root};
 use crate::work::event::{Event, StepId};
@@ -100,7 +100,7 @@ pub struct Ask<'a> {
 }
 
 pub trait Decider: Send {
-    /// Blocks until the user decides on `ask` (its request is already recorded).
+    /// Waits for the user or a stop. The approval request is already recorded.
     fn decide(&mut self, ask: &Ask, cancel: &Cancel) -> Decision;
 }
 
@@ -118,6 +118,7 @@ pub fn run_turn(
     decider: &mut dyn Decider,
     cancel: &Cancel,
 ) -> Result<Ended, String> {
+    let cancel = &cancel.with_budget(setup.limits.wall_clock);
     let mut rec = Recorder::new(journal, setup.session, setup.project.clone(), setup.step);
     rec.turn_event(T::Submitted {
         step: setup.step,
@@ -134,18 +135,10 @@ pub fn run_turn(
             truncated: i.truncated,
         })?;
     }
-    let ended = match Root::new(&setup.root) {
-        Ok(root) => Loop {
-            setup: &setup,
-            root,
-            started: Instant::now(),
-            declines: 0,
-        }
-        .run(&mut rec, decider, cancel)?,
-        Err(reason) => Ended {
-            outcome: Outcome::Failed,
-            reason,
-        },
+    let ended = if let Some(stop) = cancel.stop() {
+        stopped(stop)
+    } else {
+        run_in_root(&setup, &mut rec, decider, cancel)?
     };
     if cancel.requested() && ended.outcome == Outcome::Cancelled && rec.turn().is_open() {
         rec.emit(Event::CancelRequested { step: setup.step })?;
@@ -158,10 +151,30 @@ pub fn run_turn(
     Ok(ended)
 }
 
+fn run_in_root(
+    setup: &TurnSetup,
+    rec: &mut Recorder,
+    decider: &mut dyn Decider,
+    cancel: &Cancel,
+) -> Result<Ended, String> {
+    let root = Root::new(&setup.root);
+    if let Some(stop) = cancel.stop() {
+        return Ok(stopped(stop));
+    }
+    match root {
+        Ok(root) => Loop {
+            setup,
+            root,
+            declines: 0,
+        }
+        .run(rec, decider, cancel),
+        Err(reason) => Ok(end(Outcome::Failed, reason)),
+    }
+}
+
 struct Loop<'a> {
     setup: &'a TurnSetup,
     root: Root,
-    started: Instant,
     declines: u32,
 }
 
@@ -170,6 +183,14 @@ pub(super) fn end(outcome: Outcome, reason: impl Into<String>) -> Ended {
         outcome,
         reason: reason.into(),
     }
+}
+
+fn stopped(stop: Stop) -> Ended {
+    let outcome = match stop {
+        Stop::User => Outcome::Cancelled,
+        Stop::Deadline => Outcome::BudgetExhausted,
+    };
+    end(outcome, stop.reason())
 }
 
 impl Loop<'_> {
@@ -200,6 +221,9 @@ impl Loop<'_> {
                 return Ok(stop_reason_end(&completion));
             }
             for call in calls {
+                if let Some(stop) = cancel.stop() {
+                    return Ok(stopped(stop));
+                }
                 if call > limits.max_calls {
                     calls::reject(
                         rec,
@@ -211,9 +235,12 @@ impl Loop<'_> {
                 match calls::handle(rec, &self.call_env(), call, decider, cancel)? {
                     CallOutcome::Done => {}
                     CallOutcome::Declined => self.declines += 1,
-                    CallOutcome::Stop => return Ok(end(Outcome::Cancelled, "Stopped.")),
+                    CallOutcome::Stop => return Ok(stopped(cancel.stop().unwrap_or(Stop::User))),
                     CallOutcome::Failed(reason) => return Ok(end(Outcome::Failed, reason)),
                 }
+            }
+            if let Some(stop) = cancel.stop() {
+                return Ok(stopped(stop));
             }
             if rec.turn().calls.len() as u32 > limits.max_calls {
                 let reason = format!(
@@ -250,8 +277,8 @@ impl Loop<'_> {
 
     fn bounds(&self, request: u32, cancel: &Cancel) -> Option<Ended> {
         let limits = &self.setup.limits;
-        if cancel.requested() {
-            return Some(end(Outcome::Cancelled, "Stopped."));
+        if let Some(stop) = cancel.stop() {
+            return Some(stopped(stop));
         }
         if request > limits.max_requests {
             return Some(end(
@@ -259,15 +286,6 @@ impl Loop<'_> {
                 format!(
                     "The turn reached its limit of {} model requests.",
                     limits.max_requests
-                ),
-            ));
-        }
-        if self.started.elapsed() > limits.wall_clock {
-            return Some(end(
-                Outcome::BudgetExhausted,
-                format!(
-                    "The turn reached its time limit of {} minutes.",
-                    limits.wall_clock.as_secs() / 60
                 ),
             ));
         }
@@ -301,6 +319,9 @@ impl Loop<'_> {
                 Ok(m) => m,
                 Err(reason) => return Ok(Err(end(Outcome::BudgetExhausted, reason))),
             };
+        if let Some(stop) = cancel.stop() {
+            return Ok(Err(stopped(stop)));
+        }
         rec.turn_event(T::ModelRequested {
             step: setup.step,
             request: n,
@@ -314,11 +335,24 @@ impl Loop<'_> {
             messages,
             max_tokens: setup.limits.max_tokens,
         };
+        self.stream(rec, n, cancel, &request)
+    }
+
+    fn stream(
+        &self,
+        rec: &mut Recorder,
+        n: u32,
+        cancel: &Cancel,
+        request: &ModelRequest,
+    ) -> Result<Result<String, Ended>, String> {
+        if let Some(stop) = cancel.stop() {
+            return Ok(Err(stopped(stop)));
+        }
         let mut error = None;
         let mut outcome = None;
         let mut broken = None;
-        setup.provider.stream(&request, cancel, &mut |event| {
-            if error.is_some() || outcome.is_some() {
+        self.setup.provider.stream(request, cancel, &mut |event| {
+            if error.is_some() || outcome.is_some() || cancel.stop().is_some() {
                 return;
             }
             let result = guard(rec, n, event, &mut broken)
@@ -329,6 +363,9 @@ impl Loop<'_> {
         });
         if let Some(e) = error {
             return Err(e);
+        }
+        if let Some(stop) = cancel.stop() {
+            return Ok(Err(stopped(stop)));
         }
         Ok(outcome.unwrap_or_else(|| {
             Err(end(

@@ -15,7 +15,7 @@
 
 use std::io::Read;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use super::environment::Environment;
@@ -29,6 +29,10 @@ const GROUP_GRACE: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(100);
 const CHANNEL: usize = 256;
 const CHUNK: usize = 16 * 1024;
+const RUNNING: u8 = 0;
+const CANCELLING: u8 = 1;
+const EXITED: u8 = 2;
+const CANCELLED_EXIT: u8 = 3;
 
 #[derive(Debug, PartialEq)]
 pub enum RunMsg {
@@ -39,16 +43,18 @@ pub enum RunMsg {
 struct Control {
     /// The leader's pid, which is also the group id (`process_group(0)`).
     pid: u32,
-    /// The exit was reported; nothing of this run is watched any more.
-    reported: AtomicBool,
-    cancel_requested: AtomicBool,
+    phase: AtomicU8,
     /// SIGKILL was sent to the group after SIGTERM did not end it.
     forced: AtomicBool,
 }
 
 impl Control {
-    fn is(&self, flag: &AtomicBool) -> bool {
-        flag.load(Ordering::Acquire)
+    fn phase(&self) -> u8 {
+        self.phase.load(Ordering::Acquire)
+    }
+
+    fn exited(&self) -> bool {
+        matches!(self.phase(), EXITED | CANCELLED_EXIT)
     }
 }
 
@@ -64,7 +70,11 @@ impl Run {
 
     /// Whether the exit has been reported (the run is over as far as Foyer can observe).
     pub fn exited(&self) -> bool {
-        self.control.is(&self.control.reported)
+        self.control.exited()
+    }
+
+    pub(crate) fn cancellation_started(&self) -> bool {
+        matches!(self.control.phase(), CANCELLING | CANCELLED_EXIT)
     }
 
     /// Waiter and escalation workers still holding this run's control state.
@@ -75,26 +85,54 @@ impl Run {
     /// Requests termination: SIGTERM to the group, then SIGKILL after [`KILL_AFTER`] while any
     /// member is alive. Repeated requests do nothing more.
     pub fn cancel(&self) {
-        let control = &self.control;
-        if self.exited() || control.cancel_requested.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        process_group::signal(control.pid, "TERM");
-        let control = control.clone();
+        cancel_group(&self.control);
+    }
+
+    /// Watches an agent command even while its caller is blocked publishing records.
+    pub(crate) fn watch_stop(&self, mut check: impl FnMut() -> Option<Duration> + Send + 'static) {
+        let weak = Arc::downgrade(&self.control);
         std::thread::spawn(move || {
-            let start = Instant::now();
-            while start.elapsed() < KILL_AFTER {
-                if control.is(&control.reported) || !process_group::alive(control.pid) {
+            loop {
+                let Some(control) = weak.upgrade() else {
+                    return;
+                };
+                if control.phase() != RUNNING {
                     return;
                 }
-                std::thread::sleep(POLL);
-            }
-            if !control.is(&control.reported) && process_group::alive(control.pid) {
-                control.forced.store(true, Ordering::Release);
-                process_group::signal(control.pid, "KILL");
+                let Some(wait) = check() else {
+                    cancel_group(&control);
+                    return;
+                };
+                drop(control);
+                std::thread::sleep(wait);
             }
         });
     }
+}
+
+fn cancel_group(control: &Arc<Control>) {
+    if control
+        .phase
+        .compare_exchange(RUNNING, CANCELLING, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    process_group::signal(control.pid, "TERM");
+    let control = control.clone();
+    std::thread::spawn(move || {
+        let start = Instant::now();
+        while start.elapsed() < KILL_AFTER {
+            if control.exited() || !process_group::alive(control.pid) {
+                return;
+            }
+            std::thread::sleep(POLL);
+        }
+        if !control.exited() && process_group::alive(control.pid) {
+            control.forced.store(true, Ordering::Release);
+            process_group::signal(control.pid, "KILL");
+        }
+    });
 }
 
 impl Drop for Run {
@@ -110,14 +148,25 @@ pub fn start(
     env: &Environment,
     line: &str,
 ) -> Result<(Run, async_channel::Receiver<RunMsg>), String> {
+    start_if(env, line, || true).map(|run| run.expect("unconditional start"))
+}
+
+pub(crate) fn start_if(
+    env: &Environment,
+    line: &str,
+    allowed: impl FnOnce() -> bool,
+) -> Result<Option<(Run, async_channel::Receiver<RunMsg>)>, String> {
     if !env.cwd().is_dir() {
         return Err(format!("Folder not found: {}", env.cwd().display()));
     }
-    let mut child = env.command(line).spawn().map_err(|e| e.to_string())?;
+    let mut command = env.command(line);
+    if !allowed() {
+        return Ok(None);
+    }
+    let mut child = command.spawn().map_err(|e| e.to_string())?;
     let control = Arc::new(Control {
         pid: child.id(),
-        reported: AtomicBool::new(false),
-        cancel_requested: AtomicBool::new(false),
+        phase: AtomicU8::new(RUNNING),
         forced: AtomicBool::new(false),
     });
     let (tx, rx) = async_channel::bounded(CHANNEL);
@@ -131,26 +180,29 @@ pub fn start(
     let waiter = control.clone();
     std::thread::spawn(move || {
         let status = child.wait();
-        if waiter.is(&waiter.cancel_requested) {
-            // The leader is gone, but a cancel is only over when its whole group is.
-            let start = Instant::now();
-            while process_group::alive(waiter.pid) && start.elapsed() < KILL_AFTER + GROUP_GRACE {
-                std::thread::sleep(POLL);
-            }
-        }
         let start = Instant::now();
         while open.load(Ordering::Acquire) > 0 && start.elapsed() < DRAIN_GRACE {
             std::thread::sleep(Duration::from_millis(5));
         }
         let mut facts = exit_facts(status);
-        facts.forced = waiter.is(&waiter.forced);
-        // The deadline passed with members still alive (uninterruptible, or not stoppable at
-        // all): say so instead of implying the cancel ended them.
-        facts.lingering = waiter.is(&waiter.cancel_requested) && process_group::alive(waiter.pid);
-        waiter.reported.store(true, Ordering::Release);
+        // Claim the natural exit atomically against cancellation. Once cancellation wins,
+        // the waiter must observe the whole group before it reports the exit.
+        if waiter
+            .phase
+            .compare_exchange(RUNNING, EXITED, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            let start = Instant::now();
+            while process_group::alive(waiter.pid) && start.elapsed() < KILL_AFTER + GROUP_GRACE {
+                std::thread::sleep(POLL);
+            }
+            facts.forced = waiter.forced.load(Ordering::Acquire);
+            facts.lingering = process_group::alive(waiter.pid);
+            waiter.phase.store(CANCELLED_EXIT, Ordering::Release);
+        }
         tx.send_blocking(RunMsg::Exited(facts)).ok();
     });
-    Ok((Run { control }, rx))
+    Ok(Some((Run { control }, rx)))
 }
 
 fn spawn_reader(

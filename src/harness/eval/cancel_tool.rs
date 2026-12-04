@@ -48,12 +48,12 @@ impl Journal for StopOnOutput {
         self.inner.record(event)
     }
 
-    fn durable(&mut self) -> Result<(), String> {
-        self.inner.durable()
+    fn durable(&mut self, cancel: &Cancel) -> Result<(), String> {
+        self.inner.durable(cancel)
     }
 
-    fn next_step(&mut self) -> StepId {
-        self.inner.next_step()
+    fn next_step(&mut self, cancel: &Cancel) -> Result<StepId, String> {
+        self.inner.next_step(cancel)
     }
 }
 

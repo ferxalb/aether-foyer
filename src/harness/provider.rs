@@ -6,15 +6,15 @@
 //! a partial tool call is never reported, so it can never be executed.
 //!
 //! `stream` blocks the calling thread (the agent loop's, never the UI's) and returns promptly
-//! after [`Cancel::request`]. Retries are the provider's business only *before* any output
+//! when the turn deadline expires or after [`Cancel::request`]. Retries are the provider's business only *before* any output
 //! arrived ([`StreamEvent::Retrying`] says so); after output, a failure is reported with
 //! `partial: true` and nothing is repeated.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::Value;
+
+pub use super::deadline::{Cancel, Stop};
 
 use crate::work::turn_event::Usage;
 
@@ -77,6 +77,7 @@ pub enum ErrorKind {
     /// The stream did not follow the protocol.
     Protocol,
     Cancelled,
+    Deadline,
 }
 
 impl ErrorKind {
@@ -92,6 +93,7 @@ impl ErrorKind {
             Self::Stalled => "stalled",
             Self::Protocol => "protocol",
             Self::Cancelled => "cancelled",
+            Self::Deadline => "budget_exhausted",
         }
     }
 
@@ -148,35 +150,6 @@ pub enum StreamEvent {
     Idle,
 }
 
-/// A shared cancel request for one turn.
-#[derive(Clone, Debug, Default)]
-pub struct Cancel(Arc<AtomicBool>);
-
-impl Cancel {
-    pub fn request(&self) {
-        self.0.store(true, Ordering::Release);
-    }
-
-    pub fn requested(&self) -> bool {
-        self.0.load(Ordering::Acquire)
-    }
-
-    /// Sleeps up to `total`, waking early on a cancel. Returns whether it was cancelled.
-    pub fn sleep(&self, total: Duration) -> bool {
-        let step = Duration::from_millis(50);
-        let mut slept = Duration::ZERO;
-        while slept < total {
-            if self.requested() {
-                return true;
-            }
-            let now = step.min(total - slept);
-            std::thread::sleep(now);
-            slept += now;
-        }
-        self.requested()
-    }
-}
-
 pub trait Provider: Send + Sync {
     /// Stable name recorded with each turn (`anthropic`, `scripted`).
     fn name(&self) -> &'static str;
@@ -184,4 +157,17 @@ pub trait Provider: Send + Sync {
     /// Sends `request` and reports its response through `out`, ending with exactly one
     /// `Completed` or `Failed`.
     fn stream(&self, request: &ModelRequest, cancel: &Cancel, out: &mut dyn FnMut(StreamEvent));
+}
+
+impl Cancel {
+    pub(crate) fn provider_error(&self, partial: bool) -> ProviderError {
+        let stop = self.stop().expect("a stop was observed");
+        let kind = match stop {
+            Stop::User => ErrorKind::Cancelled,
+            Stop::Deadline => ErrorKind::Deadline,
+        };
+        let mut error = ProviderError::new(kind, stop.reason());
+        error.partial = partial;
+        error
+    }
 }

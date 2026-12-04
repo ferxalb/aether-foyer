@@ -6,6 +6,11 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- Agent turns share a monotonic time budget across provider streaming and retries,
+  approvals, tool execution and journal acknowledgements. A deadline reports budget
+  exhaustion separately from Stop. Late approval or durability replies cannot start an
+  action, and an expired edit cannot commit a staged file.
+
 - Universal Render now supports version 2 interfaces composed from flat, ID-referenced
   rows and columns, headings, text, charts and bound number controls. Prominent metrics and
   bounded sums of state values or products support a clear total and stage breakdown.
@@ -21,6 +26,10 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   smaller windows and the output inspector.
 
 ### Added
+
+- Deadline and race fixtures for buffered responses, retries, approvals, journal
+  acknowledgements, edits and command cleanup. The Linux performance workflow can compare
+  deadline overshoot with the prior kernel.
 
 - Release-performance measurement tooling for the scripted kernel, context projection,
   streaming, cancellation, tools and session replay. The Linux CI baseline collects
