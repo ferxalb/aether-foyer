@@ -22,6 +22,11 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Added
 
+- Release-performance measurement tooling for the scripted kernel, context projection,
+  streaming, cancellation, tools and session replay. The Linux CI baseline collects
+  p50/p95 and sample counts alongside Xvfb startup, idle CPU, RSS, GPUI frame preparation
+  and build provenance. The opt-in live evaluator reports provider request percentiles.
+
 - A native interactive frame-budget analyzer fixture with a dominant total frame-time metric,
   stage breakdown, budget bar and stage chart. Draw-call and per-call cost controls update the
   analysis locally. On macOS, real control clicks were visually verified to change the total

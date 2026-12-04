@@ -1,0 +1,57 @@
+# Cut 005.0 release-performance baseline
+
+The manual **Linux CI** workflow builds with the locked release profile, runs the regular
+debug tests and uploads a `release-performance` artifact. The collection step can run
+when a test fails if the release build succeeds. Rust builds and tests for this checkout
+run in GitHub Actions under the repository's build rules.
+
+On the Linux Actions runner, from the checkout root after the release build, the workflow runs:
+
+```sh
+sh scripts/perf/baseline.sh "$RUNNER_TEMP/release-performance"
+```
+
+Use a fresh output directory. Keep competing workloads off the runner. Compare results on
+matching hardware, toolchain, renderer and workload. The artifact's `environment.txt`
+records the source SHA, tracked working-tree status, CPU, memory, OS, Rust toolchain,
+Vulkan driver path and release executable digest.
+
+| Artifact | Workload | Sampling |
+| --- | --- | --- |
+| `eval.json` | One short scripted turn, 2,000 scripted text deltas through the loop, and stop requested after the first scripted delta through the cancelled turn's return | One warmup and 30 samples of each |
+| `eval.json` | Projection of nine earlier fixture turns plus the tenth at a 128,000-token budget. In-memory decode and replay of the same ten-turn JSONL, checked against the original | One warmup and 30 samples of each |
+| `eval.json` | Direct fixture `read_file` execution and one approved shell command in a two-request scripted turn, including command startup, runtime and journaling | One warmup and 30 samples of each |
+| `eval.json` | First text and stream return for the loopback HTTP/SSE adapter, with a roughly 256 KiB response and 1 KiB fixture writes | One warmup and 30 samples |
+| `window.json`, `window.txt` | Fresh config per launch on Xvfb with Mesa software Vulkan. Startup uses the existing first-frame timing marker. Idle process CPU is sampled from 5–15 seconds after launch and reported as a percentage of one logical CPU. RSS is the process snapshot at the end of that window | 20 launches with the OS caches left warm between launches |
+| `frames.jsonl`, `frames.txt` | Existing GPUI test-platform workloads for CPU frame preparation, including history, streaming and Universal Render. The test platform builds the scene without rasterization or GPU presentation | Sample count in each probe record |
+
+The evaluator and Xvfb reports use nearest-rank percentiles. The existing GPUI probes
+use the rounded index on the sorted sample array. Raw evaluator timings and window
+samples are retained. The scripted turn includes request construction and the in-memory
+journal. The cancellation fixture measures the loop's response to an observed stop
+signal, excluding UI input and a stalled network read. Replay excludes disk I/O and UI.
+
+Live-provider timing is a separate opt-in smoke run of
+`target/release/aether-foyer --agent-eval --perf-samples 30 --live --json /tmp/foyer-live.json`.
+It requires an authorized billing key in `ANTHROPIC_API_KEY`. The report records the
+model and effort, with one run per live task. First-text percentiles count requests that
+emitted text. Request-total percentiles count all attempted requests, so consult task
+outcomes alongside timings. The 30 repetitions apply to deterministic probes.
+
+## Verification for this cut
+
+- Starting commit `351646908e75402fc5864d46f38ff62cb48f9937` had 55 passing vendor VT
+  tests and 337 passing application tests in Linux CI. One application test failed and seven
+  were ignored. The failing test was
+  `harness::context_window::tests::the_window_of_a_past_request_is_what_it_was_when_sent`
+  (expected `Some(2)`, observed `Some(0)`). The release build was skipped in that run.
+  [Linux CI run](https://github.com/ferxalb/aether-foyer/actions/runs/47037292955)
+- Shell syntax, Rust formatting and diff checks passed. A synthetic collector run verified
+  the startup unit conversion, 20-sample p50/p95 summaries for startup, CPU and RSS,
+  and JSONL extraction from the existing frame probes.
+- This cut's release build, application tests and performance collection are pending.
+  The implementation exists in the local working tree. GitHub Actions needs a published
+  ref containing the changes, and repository rules require separate approval to create
+  a branch or pull request. Local Rust builds are prohibited on the maintainer's Mac.
+- macOS runtime timing and live inference are unmeasured. No live API credential was
+  present in the task environment.

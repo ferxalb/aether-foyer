@@ -29,7 +29,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libxcb1-dev libxcb-xkb-dev libx11-xcb-dev \
-            libfontconfig1-dev libvulkan-dev
+            libfontconfig1-dev libvulkan-dev xvfb xauth mesa-vulkan-drivers
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test bounded VT parser
@@ -37,8 +37,18 @@ jobs:
       - name: Test application
         run: cargo test --locked
       - name: Build release
+        id: release
+        if: ${{ success() || (!cancelled() && github.event_name == 'workflow_dispatch') }}
         run: cargo build --release --locked
       - name: Check executable version
         run: |
           version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
           test "$(target/release/aether-foyer --version)" = "aether-foyer $version"
+      - name: Measure release performance
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
+        run: sh scripts/perf/baseline.sh "$RUNNER_TEMP/release-performance"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+        with:
+          name: release-performance
+          path: ${{ runner.temp }}/release-performance

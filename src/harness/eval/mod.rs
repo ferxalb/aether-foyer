@@ -27,6 +27,7 @@ mod continuity;
 mod crash;
 mod live;
 mod perf;
+mod perf_tools;
 mod safety;
 mod state;
 mod tasks;
@@ -186,10 +187,20 @@ fn run_all(base: &Path) -> Vec<Outcome> {
 
 /// The CLI entry point; returns the process exit code (0 when every scripted scenario passed).
 pub fn main(args: &[String]) -> i32 {
+    let samples = match args.iter().position(|a| a == "--perf-samples") {
+        None => 1,
+        Some(i) => match args.get(i + 1).and_then(|n| n.parse::<usize>().ok()) {
+            Some(n @ 1..=1000) => n,
+            _ => {
+                eprintln!("--perf-samples requires an integer from 1 to 1000");
+                return 2;
+            }
+        },
+    };
     let base = std::env::temp_dir().join(format!("foyer-eval-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&base);
     let outcomes = run_all(&base);
-    let measurements = perf::measure(&base);
+    let measurements = perf::measure(&base, samples);
     let live = args.iter().any(|a| a == "--live").then(|| live::run(&base));
     let _ = std::fs::remove_dir_all(&base);
     print_report(&outcomes, &measurements, live.as_ref());
@@ -234,8 +245,8 @@ fn print_report(outcomes: &[Outcome], measurements: &Value, live: Option<&Value>
     let passed = outcomes.iter().filter(|o| o.pass).count();
     println!("\n{passed}/{} scenarios passed", outcomes.len());
     println!(
-        "\nMeasurements (this machine; vary with hardware):\n{}",
-        serde_json::to_string_pretty(measurements).unwrap_or_default()
+        "\nMeasurements (ms, this machine):\n{}",
+        serde_json::to_string_pretty(&measurements["summary"]).unwrap_or_default()
     );
     match live {
         Some(l) => println!(
