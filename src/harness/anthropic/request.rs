@@ -75,18 +75,31 @@ impl AnthropicConfig {
     /// The messages URL, or why the endpoint is not acceptable.
     pub fn url(&self) -> Result<String, String> {
         let endpoint = self.endpoint.trim_end_matches('/');
-        let loopback = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"]
-            .iter()
-            .any(|p| endpoint.starts_with(p));
-        if !endpoint.starts_with("https://") && !loopback {
+        if !endpoint.starts_with("https://") && !is_loopback_endpoint(endpoint) {
             return Err(format!("{endpoint} is not an https endpoint"));
         }
         Ok(format!("{endpoint}/v1/messages"))
     }
 
+    /// True only for a plain-http loopback test server (never for a remote host).
     pub fn is_loopback(&self) -> bool {
-        self.endpoint.starts_with("http://")
+        is_loopback_endpoint(self.endpoint.trim_end_matches('/'))
     }
+}
+
+/// `http://` + loopback host + numeric port, and nothing that could change the real host.
+/// A prefix check is not enough: `http://127.0.0.1:80@evil.test` has the host `evil.test`.
+fn is_loopback_endpoint(endpoint: &str) -> bool {
+    let Some(rest) = endpoint.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let Some((host, port)) = authority.rsplit_once(':') else {
+        return false;
+    };
+    matches!(host, "127.0.0.1" | "localhost" | "[::1]")
+        && !port.is_empty()
+        && port.bytes().all(|b| b.is_ascii_digit())
 }
 
 pub fn body(request: &ModelRequest, config: &AnthropicConfig) -> Value {
@@ -174,6 +187,17 @@ mod tests {
         );
         config.endpoint = "http://example.com".into();
         assert!(config.url().is_err());
+        for hostile in [
+            "http://127.0.0.1:80@evil.test",
+            "http://localhost:1@evil.test/x",
+            "http://127.0.0.1:9.evil.test",
+            "http://127.0.0.1:",
+            "http://127.0.0.1",
+        ] {
+            config.endpoint = hostile.into();
+            assert!(config.url().is_err(), "{hostile}");
+            assert!(!config.is_loopback(), "{hostile}");
+        }
         config.endpoint = "http://127.0.0.1:9/".into();
         assert_eq!(config.url().unwrap(), "http://127.0.0.1:9/v1/messages");
         assert!(ApiKey::new("  ").is_none());
