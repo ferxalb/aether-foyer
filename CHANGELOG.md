@@ -80,6 +80,9 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Fixed
 
+- The Universal Render performance fixture now completes visualization tools before
+  sampling and checks that both contract versions materialize and apply control edits.
+
 - Corrected the historical context-window regression fixture and covered the exact
   token boundaries for retaining history, omitting turns, and exceeding the budget.
 
