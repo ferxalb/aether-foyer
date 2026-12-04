@@ -50,7 +50,7 @@ The installer downloads a prebuilt release and verifies its distribution signatu
 
 ### Linux and Windows
 
-Binary installers are currently available for macOS only. Linux builds and unit tests run in CI, but full desktop behavior remains unverified. Windows also remains unverified. Check the [known issues](KNOWN_ISSUES.md) before building from source.
+Binary installers are currently available for macOS only. Linux builds and unit tests run in CI, but full desktop behavior remains unverified. Windows also remains unverified. To run on a cloud VM, container or remote machine without a display or GPU, see [Run Foyer on Linux, in the cloud or remotely](docs/remote.md). Check the [known issues](KNOWN_ISSUES.md) before building from source.
 
 ## Getting started
 

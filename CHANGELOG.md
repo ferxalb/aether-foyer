@@ -27,6 +27,11 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Added
 
+- Linux cloud and remote support: a headless launcher (virtual display, software Vulkan
+  fallback, optional loopback-only VNC), a container recipe, Linux tarball packaging with a
+  SHA-256 file (unsigned, never published), and `docs/remote.md`. Shell syntax is checked in
+  Linux CI. Not yet built or run; verification is pending the CI run.
+
 - Deadline and race fixtures for buffered responses, retries, approvals, journal
   acknowledgements, edits and command cleanup. The Linux performance workflow can compare
   deadline overshoot with the prior kernel.
