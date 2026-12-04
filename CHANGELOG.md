@@ -80,6 +80,9 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Fixed
 
+- Corrected the historical context-window regression fixture and covered the exact
+  token boundaries for retaining history, omitting turns, and exceeding the budget.
+
 - Stopping an Anthropic stream suppresses later buffered events. Command tools check
   cancellation and time limits even while output remains queued. Release measurements
   now record cancellation latency and the resources still active at return and after cleanup.

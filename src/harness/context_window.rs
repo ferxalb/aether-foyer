@@ -132,10 +132,30 @@ mod tests {
     #[test]
     fn the_window_of_a_past_request_is_what_it_was_when_sent() {
         let turns = vec![turn(10, &[90]), turn(10, &[90]), turn(10, &[200, 200])];
-        let w = Window::new(&turns, 0, 700);
+        // Request 3 costs 610 with all history, or 574 after omitting one turn
+        // and adding the omission note. Earlier requests still fit at 573.
+        let w = Window::new(&turns, 0, 573);
         assert_eq!(w.skip(2, Some(1)), Some(0), "request 1: 200 + 10");
         assert_eq!(w.skip(2, Some(2)), Some(0), "request 2: 200 + 210");
-        assert_eq!(w.skip(2, None), Some(2), "request 3 no longer fits with them");
+        assert_eq!(
+            w.skip(2, None),
+            Some(2),
+            "request 3 no longer fits with them"
+        );
+        for (budget, expected) in [
+            (473, None),
+            (474, Some(2)),
+            (574, Some(1)),
+            (609, Some(1)),
+            (610, Some(0)),
+            (700, Some(0)),
+        ] {
+            assert_eq!(
+                Window::new(&turns, 0, budget).skip(2, None),
+                expected,
+                "budget {budget}"
+            );
+        }
     }
 
     #[test]
