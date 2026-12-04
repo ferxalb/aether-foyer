@@ -80,6 +80,13 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Fixed
 
+- Stopping an Anthropic stream suppresses later buffered events. Command tools check
+  cancellation and time limits even while output remains queued. Release measurements
+  now record cancellation latency and the resources still active at return and after cleanup.
+
+- Live Anthropic evaluation now requires every fixture task to complete before reporting
+  a pass.
+
 - Long agent sessions no longer replay reasoning that the model provider would reject. When
   a session outgrows its context budget, earlier turns are now left out several at a time
   rather than one per turn, and reasoning recorded before the change is not sent again; the

@@ -1,7 +1,7 @@
 //! HTTP for the Messages API: one blocking request on a reader thread, whose bytes reach the
 //! agent loop through a bounded channel. The loop wakes every [`POLL`] to notice a cancel, so
-//! stopping never waits for the network; the abandoned reader ends on its own (end of
-//! response, error or stall timeout) and its bytes are discarded.
+//! stopping never waits for the network. A reader checks Stop between reads; an in-flight
+//! blocking operation can outlive the caller until it returns or the transport times out.
 //!
 //! Retries: only a transient failure that happened *before any output* is retried, at most
 //! `max_retries` times, after the provider's `retry-after` (when it asks for no more than
@@ -9,6 +9,7 @@
 //! never repeated.
 
 use std::io::Read;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::Duration;
 
@@ -35,6 +36,7 @@ enum Msg {
 pub struct Anthropic {
     config: AnthropicConfig,
     agent: ureq::Agent,
+    readers: Arc<()>,
 }
 
 impl Anthropic {
@@ -49,7 +51,13 @@ impl Anthropic {
         Self {
             agent: builder.build(),
             config,
+            readers: Arc::new(()),
         }
+    }
+
+    /// Reader workers that have not yet released their request and response.
+    pub(crate) fn active_readers(&self) -> usize {
+        Arc::strong_count(&self.readers) - 1
     }
 
     fn attempt(
@@ -65,7 +73,15 @@ impl Anthropic {
             request = request.set(name, &value);
         }
         let payload = payload.to_string();
-        std::thread::spawn(move || read(request, payload, tx));
+        if cancel.requested() {
+            return Err(cancelled(false));
+        }
+        let readers = self.readers.clone();
+        let stop = cancel.clone();
+        std::thread::spawn(move || {
+            read(request, payload, tx, &stop);
+            drop(readers);
+        });
         pump(&rx, cancel, out)
     }
 }
@@ -132,7 +148,11 @@ fn pump(
         if cancel.requested() {
             return fail(&assembler, cancelled(false));
         }
-        let msg = match rx.recv_timeout(POLL) {
+        let received = rx.recv_timeout(POLL);
+        if cancel.requested() {
+            return fail(&assembler, cancelled(false));
+        }
+        let msg = match received {
             Ok(msg) => msg,
             Err(RecvTimeoutError::Timeout) => {
                 out(StreamEvent::Idle);
@@ -146,6 +166,9 @@ fn pump(
                     .push(&bytes)
                     .map_err(|e| ProviderError::new(ErrorKind::Protocol, e));
                 for event in events.or_else(|e| fail(&assembler, e))? {
+                    if cancel.requested() {
+                        return fail(&assembler, cancelled(false));
+                    }
                     for reported in assembler.take(&event).or_else(|e| fail(&assembler, e))? {
                         let done = matches!(reported, StreamEvent::Completed(_));
                         out(reported);
@@ -173,10 +196,16 @@ fn fail<T>(assembler: &Assembler, mut e: ProviderError) -> Result<T, ProviderErr
 }
 
 /// The reader thread: sends the request and forwards the response body.
-fn read(request: ureq::Request, payload: String, tx: SyncSender<Msg>) {
+fn read(request: ureq::Request, payload: String, tx: SyncSender<Msg>, cancel: &Cancel) {
+    if cancel.requested() {
+        return;
+    }
     let response = match request.send_string(&payload) {
         Ok(response) => response,
         Err(ureq::Error::Status(status, response)) => {
+            if cancel.requested() {
+                return;
+            }
             let retry = errors::retry_after(response.header("retry-after"));
             let mut text = String::new();
             let _ = response
@@ -193,7 +222,7 @@ fn read(request: ureq::Request, payload: String, tx: SyncSender<Msg>) {
     };
     let mut reader = response.into_reader();
     let mut buf = vec![0; CHUNK];
-    loop {
+    while !cancel.requested() {
         match reader.read(&mut buf) {
             Ok(0) => return drop(tx.send(Msg::End)),
             Ok(n) => {
@@ -213,4 +242,39 @@ fn transport_error(message: &str) -> ProviderError {
         ErrorKind::Network
     };
     ProviderError::new(kind, format!("Could not reach the provider: {message}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_stop_does_not_deliver_a_tool_or_completion_already_buffered() {
+        use crate::harness::anthropic::fixture::response;
+
+        let bytes = response(
+            "visible",
+            &[("call", "read_file", r#"{"path":"file"}"#)],
+            "tool_use",
+        )
+        .into_bytes();
+        for _ in 0..32 {
+            let (tx, rx) = sync_channel(1);
+            tx.send(Msg::Chunk(bytes.clone()))
+                .unwrap_or_else(|_| panic!("receiver dropped"));
+            let cancel = Cancel::default();
+            let mut text = String::new();
+            let error = pump(&rx, &cancel, &mut |event| match event {
+                StreamEvent::Text { text: delta, .. } => {
+                    text.push_str(&delta);
+                    cancel.request();
+                }
+                other => panic!("unexpected event: {other:?}"),
+            })
+            .unwrap_err();
+            assert!(!text.is_empty());
+            assert_eq!(error.kind, ErrorKind::Cancelled);
+            assert!(error.partial);
+        }
+    }
 }

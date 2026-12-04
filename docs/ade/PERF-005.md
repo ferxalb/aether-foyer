@@ -55,3 +55,32 @@ outcomes alongside timings. The 30 repetitions apply to deterministic probes.
   a branch or pull request. Local Rust builds are prohibited on the maintainer's Mac.
 - macOS runtime timing and live inference are unmeasured. No live API credential was
   present in the task environment.
+
+## Repeated cancellation
+
+The release evaluator measures three local cleanup paths in addition to the scripted
+turn probe. The loopback fixture goes silent after emitting text. Stop is requested
+on an idle callback, with the socket read timeout configured to 200 ms. The report
+records Stop-to-return and Stop-to-reader-release times, plus the active provider
+reader count at each observation. An in-flight blocking read can survive the stream
+return. The fixture's timeout differs from the production default of 120 seconds.
+Connection setup and a live provider's network behavior require separate measurement.
+
+The runtime probe starts a shell and child, stops their process group, and records
+Stop-to-exit and Stop-to-cleanup times. It counts channel senders and control workers
+at exit and after cleanup, and checks the process group for live members. The approved
+tool probe stops a continuous output producer after the first output record. It checks
+that the cancellation record precedes subsequent drained output and that the process
+group has no live members when the turn returns. The existing forced-escalation tests
+cover workers that ignore SIGTERM. These checks concern processes in the original
+process group, and exclude zombies and processes that independently leave that group.
+
+The evaluator reports raw observations and nearest-rank p50/p95 for each latency
+with the same warmup and sample count as the other release probes. Debug stress tests
+repeat the three resource probes 12 times and inject 32 cancellations into an already
+buffered SSE response.
+
+Cancellation verification on this change is pending GitHub Actions. The last Linux
+CI run at `4c8be9f` predates these probes and reported 337 application tests passing,
+one context-window test failing and seven ignored.
+[Linux CI run](https://github.com/ferxalb/aether-foyer/actions/runs/47253863494)

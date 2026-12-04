@@ -19,7 +19,10 @@ const POLL: Duration = Duration::from_millis(15);
 /// A read-only tool (no record of its own besides the call's result).
 pub fn read_only(root: &Root, invocation: &Invocation) -> Result<String, String> {
     match invocation {
-        Invocation::RenderVisualization => Ok("Visualization published. Controls update locally; no execution actions are available.".into()),
+        Invocation::RenderVisualization => Ok(
+            "Visualization published. Controls update locally; no execution actions are available."
+                .into(),
+        ),
         Invocation::ListFiles { path, depth } => files::list(root, path, *depth),
         Invocation::ReadFile { path, start, lines } => files::read(root, path, *start, *lines),
         Invocation::SearchText { query, path } => files::search(root, query, path),
@@ -112,7 +115,25 @@ pub fn command(
     let mut out = Collected::default();
     let mut why_stopped = None;
     let exit = loop {
-        match rx.try_recv() {
+        let message = rx.try_recv();
+        if why_stopped.is_none()
+            && !run.exited()
+            && !matches!(
+                &message,
+                Ok(RunMsg::Exited(_)) | Err(async_channel::TryRecvError::Closed)
+            )
+        {
+            if cancel.requested() {
+                why_stopped = Some("stopped by the user");
+            } else if started.elapsed() > c.timeout {
+                why_stopped = Some("stopped at its time limit");
+            }
+            if why_stopped.is_some() {
+                rec.emit(Event::CancelRequested { step: c.step })?;
+                run.cancel();
+            }
+        }
+        match message {
             Ok(RunMsg::Output(stream, text)) => {
                 out.push(&text);
                 rec.emit(Event::Output {
@@ -123,20 +144,7 @@ pub fn command(
             }
             Ok(RunMsg::Exited(exit)) => break exit,
             Err(async_channel::TryRecvError::Closed) => break ExitFacts::default(),
-            Err(async_channel::TryRecvError::Empty) => {
-                if why_stopped.is_none() {
-                    if cancel.requested() {
-                        why_stopped = Some("stopped by the user");
-                    } else if started.elapsed() > c.timeout {
-                        why_stopped = Some("stopped at its time limit");
-                    }
-                    if why_stopped.is_some() {
-                        rec.emit(Event::CancelRequested { step: c.step })?;
-                        run.cancel();
-                    }
-                }
-                std::thread::sleep(POLL);
-            }
+            Err(async_channel::TryRecvError::Empty) => std::thread::sleep(POLL),
         }
     };
     rec.emit(Event::CommandExited { step: c.step, exit })?;

@@ -67,6 +67,11 @@ impl Run {
         self.control.is(&self.control.reported)
     }
 
+    /// Waiter and escalation workers still holding this run's control state.
+    pub(crate) fn active_control_workers(&self) -> usize {
+        Arc::strong_count(&self.control) - 1
+    }
+
     /// Requests termination: SIGTERM to the group, then SIGKILL after [`KILL_AFTER`] while any
     /// member is alive. Repeated requests do nothing more.
     pub fn cancel(&self) {

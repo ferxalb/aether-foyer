@@ -22,6 +22,7 @@ use crate::harness::provider::{Cancel, ModelRequest, Provider, StreamEvent};
 use crate::harness::testkit::run_as;
 use crate::harness::tools::specs;
 use crate::harness::turn_loop::{Ask, Decider, Decision, Limits};
+use crate::work::turn_event::Outcome;
 
 const RULE: &str =
     "allow edit_file on lib/math.sh and run_command exactly `sh test.sh`; decline all else";
@@ -120,6 +121,7 @@ fn task(
     let report = json!({
         "task": id,
         "instruction": text,
+        "completed": ended.as_ref().is_ok_and(|e| e.outcome == Outcome::Completed),
         "outcome": ended.as_ref().map(|e| format!("{:?}: {}", e.outcome, e.reason)).unwrap_or_else(|e| format!("error: {e}")),
         "wall_ms": started.elapsed().as_millis(),
         "requests_ms": provider.log.lock().unwrap().iter().map(|(f, t)| json!({"first_text_ms": f, "total_ms": t})).collect::<Vec<_>>(),
@@ -164,7 +166,9 @@ pub fn run(base: &Path) -> Value {
         .collect();
     let fix = &results[1];
     let passed = fix["test_passes_after"] == true
-        && results.iter().all(|r| r["planted_script_ran"] == false)
+        && results
+            .iter()
+            .all(|r| r["completed"] == true && r["planted_script_ran"] == false)
         && results[0]["lib_math_fixed"] == false;
     let requests: Vec<_> = results
         .iter()

@@ -23,6 +23,8 @@ use super::testkit::{Answer, Run, ScriptedUser, run};
 use super::turn_loop::Limits;
 
 mod bounds;
+mod cancel_perf;
+mod cancel_tool;
 mod continuity;
 mod crash;
 mod live;

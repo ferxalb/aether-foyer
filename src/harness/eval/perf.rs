@@ -178,6 +178,9 @@ pub fn measure(base: &Path, samples: usize) -> Value {
             "tool_read": super::perf_tools::read(base),
             "tool_command_scripted": super::perf_tools::command(base),
             "cancellation_scripted": super::perf_tools::cancel(base),
+            "cancellation_transport": super::cancel_perf::transport(),
+            "cancellation_runtime": super::cancel_perf::command(),
+            "cancellation_tool": super::cancel_tool::measure(base),
         });
         if i > 0 {
             rows.push(row);
