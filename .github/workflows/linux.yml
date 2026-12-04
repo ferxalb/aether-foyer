@@ -30,6 +30,9 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libxcb1-dev libxcb-xkb-dev libx11-xcb-dev \
             libfontconfig1-dev libvulkan-dev xvfb xauth mesa-vulkan-drivers
+      - name: Check remote and packaging scripts parse
+        run: |
+          for f in scripts/remote/headless.sh scripts/release/package_linux.sh; do sh -n "$f"; done
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test bounded VT parser
