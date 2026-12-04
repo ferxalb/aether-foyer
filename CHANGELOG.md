@@ -93,6 +93,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   macOS.
 
 ### Fixed
+- Anthropic endpoint validation no longer accepts a URL whose real host differs from a loopback-looking prefix (for example `http://127.0.0.1:80@host`), so the API key cannot be sent over plain HTTP to a remote host. The provider HTTP agent now also refuses redirects and, for non-loopback endpoints, anything but HTTPS. Covered by new unit cases in `request.rs`; not yet compiled or run (Rust builds and tests run in GitHub Actions).
 
 - The Universal Render performance fixture now completes visualization tools before
   sampling and checks that both contract versions materialize and apply control edits.

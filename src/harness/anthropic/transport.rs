@@ -44,9 +44,11 @@ impl Anthropic {
         let mut builder = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(30))
             .timeout_read(config.stall)
-            .timeout_write(Duration::from_secs(60));
+            .timeout_write(Duration::from_secs(60))
+            // The key travels in a header: never follow a redirect to another host.
+            .redirects(0);
         if !config.is_loopback() {
-            builder = builder.try_proxy_from_env(true);
+            builder = builder.https_only(true).try_proxy_from_env(true);
         }
         Self {
             agent: builder.build(),
