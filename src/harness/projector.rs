@@ -14,12 +14,15 @@ use serde_json::Value;
 
 use super::context::{Parts, notice_after, parts, push_user, text};
 use super::context_window::{Sizes, Window};
+use super::replay::Origin;
 use crate::work::turn::Turn;
 
 /// The earlier turns rendered for one window position.
 struct Rendered {
     /// What it depends on: turns left out, fixed estimate, budget.
     key: (usize, u64, u64),
+    /// Who is asking: reasoning of anyone else is left out of the rendered turns.
+    asked: Origin,
     messages: Vec<Value>,
     /// Serialized bytes of every message but the last. The next turn's opening may merge into
     /// the last one, so it is measured again with the new messages.
@@ -91,8 +94,13 @@ impl Projector {
             ));
         };
         let key = (skip, fixed, budget);
-        if self.rendered.as_ref().is_none_or(|r| r.key != key) {
-            self.rendered = Some(render(&self.parts, &window, key));
+        let asked = current.origin();
+        if self
+            .rendered
+            .as_ref()
+            .is_none_or(|r| r.key != key || r.asked != *asked)
+        {
+            self.rendered = Some(render(&self.parts, &window, key, asked));
             #[cfg(test)]
             {
                 self.renders += 1;
@@ -103,7 +111,7 @@ impl Projector {
         };
         let mut out = earlier.messages.clone();
         let reused = out.len().saturating_sub(1);
-        current.append(&mut out, |request| {
+        current.append(&mut out, asked, |request| {
             window.skip(n, Some(request)) == Some(skip)
         });
         let tail: usize = out[reused..].iter().map(json_len).sum();
@@ -117,7 +125,7 @@ fn json_len(message: &Value) -> usize {
     serde_json::to_string(message).map_or(0, |s| s.len())
 }
 
-fn render(parts: &[Parts], window: &Window, key: (usize, u64, u64)) -> Rendered {
+fn render(parts: &[Parts], window: &Window, key: (usize, u64, u64), asked: &Origin) -> Rendered {
     let skip = key.0;
     let mut messages = Vec::new();
     if skip > 0 {
@@ -129,7 +137,7 @@ fn render(parts: &[Parts], window: &Window, key: (usize, u64, u64)) -> Rendered 
         );
     }
     for (k, turn) in parts.iter().enumerate().skip(skip) {
-        turn.append(&mut messages, |request| {
+        turn.append(&mut messages, asked, |request| {
             window.skip(k, Some(request)) == Some(skip)
         });
     }
@@ -139,6 +147,7 @@ fn render(parts: &[Parts], window: &Window, key: (usize, u64, u64)) -> Rendered 
         .sum();
     Rendered {
         key,
+        asked: asked.clone(),
         messages,
         head_bytes,
     }

@@ -7,7 +7,11 @@
 //! middle of the chain, is refused like an enforced account refuses it: an invalid request
 //! before any output. Removing a leading run of blocks is accepted. This models the documented
 //! rule; it is not the provider's implementation and says nothing about live behavior.
+//!
+//! A block is also bound to the model that produced it: another model refuses it, and the chain
+//! of removed blocks is kept per model (blocks of another model are not part of it).
 
+use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Mutex;
@@ -69,6 +73,7 @@ fn digest(request: &ModelRequest, messages: &[Value], partial: &[Value]) -> Stri
         .collect();
     let mut h = DefaultHasher::new();
     request.system.hash(&mut h);
+    request.model.hash(&mut h);
     tools.hash(&mut h);
     json!([messages, visible(partial)]).to_string().hash(&mut h);
     format!("{:016x}", h.finish())
@@ -76,7 +81,7 @@ fn digest(request: &ModelRequest, messages: &[Value], partial: &[Value]) -> Stri
 
 /// The check: `Ok(blocks replayed)` or the refusal.
 pub fn check(request: &ModelRequest) -> Result<usize, String> {
-    let mut previous: Option<&str> = None;
+    let mut previous: HashMap<&str, &str> = HashMap::new();
     let mut replayed = 0;
     for (i, message) in request.messages.iter().enumerate() {
         let Some(content) = message["content"].as_array() else {
@@ -84,19 +89,20 @@ pub fn check(request: &ModelRequest) -> Result<usize, String> {
         };
         for (c, block) in content.iter().enumerate().filter(|(_, b)| is_thinking(b)) {
             let signature = block["signature"].as_str().unwrap_or_default();
-            let (bound, before) = signature.split_once('|').unwrap_or((signature, ""));
+            let (model, signed) = signature.split_once('#').unwrap_or(("", signature));
+            let (bound, before) = signed.split_once('|').unwrap_or((signed, ""));
             if bound != digest(request, &request.messages[..i], &content[..c]) {
                 return Err(format!(
                     "messages.{i}.content.{c}: Invalid `signature` in `thinking` block. \
                      The block is bound to a different conversation."
                 ));
             }
-            if previous.is_some_and(|p| p != before) {
+            if previous.get(model).is_some_and(|p| *p != before) {
                 return Err(format!(
                     "messages.{i}.content.{c}: a thinking block before it was removed."
                 ));
             }
-            previous = Some(signature);
+            previous.insert(model, signed);
             replayed += 1;
         }
     }
@@ -105,6 +111,7 @@ pub fn check(request: &ModelRequest) -> Result<usize, String> {
 
 /// The signature of a block produced for `request` (it opens the response).
 fn sign(request: &ModelRequest) -> String {
+    let own = format!("{}#", request.model);
     let last = request
         .messages
         .iter()
@@ -112,9 +119,10 @@ fn sign(request: &ModelRequest) -> String {
         .flatten()
         .filter(|b| is_thinking(b))
         .filter_map(|b| b["signature"].as_str())
+        .filter_map(|s| s.strip_prefix(own.as_str()))
         .next_back()
         .unwrap_or("-");
-    format!("{}|{last}", digest(request, &request.messages, &[]))
+    format!("{own}{}|{last}", digest(request, &request.messages, &[]))
 }
 
 impl Provider for PrefixChecked {

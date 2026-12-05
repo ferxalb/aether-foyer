@@ -10,7 +10,8 @@
 //! * after a turn that did not complete, a notice saying how it ended (nothing was repeated);
 //! * when the estimate exceeds the budget, whole earlier turns are left out (oldest first, a
 //!   block at a time, with a note), and replayed thinking blocks that the change invalidated
-//!   are stripped (see [`super::context_window`]). The log is never changed. If the current
+//!   are stripped (see [`super::context_window`]), as is any preserved reasoning the provider
+//!   or model now asked cannot read (see [`super::replay`]). The log is never changed. If the current
 //!   turn alone does not fit, the request is not sent and the reason says why.
 //!
 //! The earlier turns are complete and immutable, so a turn's requests share one
@@ -25,6 +26,7 @@ use serde_json::{Value, json};
 
 use super::context_window::Sizes;
 pub use super::projector::Projector;
+use super::replay::{Origin, replay};
 use crate::work::turn::{CallState, Turn};
 use crate::work::turn_event::Outcome;
 
@@ -93,6 +95,8 @@ pub(super) fn text(t: impl Into<String>) -> Value {
 /// One turn as the provider reads it: the opening user blocks, then each answered request
 /// with its assistant message exactly as received and the results of its calls.
 pub(super) struct Parts {
+    /// Who produced the responses: their reasoning is replayed only to the same one.
+    origin: Origin,
     opening: Vec<Value>,
     answered: Vec<(u32, Value, Vec<Value>)>,
 }
@@ -124,7 +128,11 @@ pub(super) fn parts(turn: &Turn, notice: Option<String>) -> Parts {
             (request, message, results)
         })
         .collect();
-    Parts { opening, answered }
+    Parts {
+        origin: Origin::of(turn),
+        opening,
+        answered,
+    }
 }
 
 fn tool_result(turn: &Turn, block: &Value) -> Value {
@@ -157,32 +165,27 @@ impl Parts {
         }
     }
 
-    /// Appends the turn; `keep_thinking` says which requests' thinking blocks are replayed.
-    pub(super) fn append(&self, out: &mut Vec<Value>, keep_thinking: impl Fn(u32) -> bool) {
+    /// Appends the turn as requested by `current`; `same_window` says which requests were
+    /// produced in the window being sent (see [`super::replay`] for what each block needs).
+    pub(super) fn append(
+        &self,
+        out: &mut Vec<Value>,
+        current: &Origin,
+        same_window: impl Fn(u32) -> bool,
+    ) {
         push_user(out, self.opening.clone());
+        let same_origin = self.origin == *current;
         for (request, message, results) in &self.answered {
-            out.push(if keep_thinking(*request) {
-                message.clone()
-            } else {
-                without_thinking(message)
-            });
+            out.push(replay(message, same_origin, same_window(*request)));
             if !results.is_empty() {
                 push_user(out, results.clone());
             }
         }
     }
-}
 
-/// An assistant message without its thinking blocks (its text and tool calls stay).
-fn without_thinking(message: &Value) -> Value {
-    let mut message = message.clone();
-    if let Some(content) = message["content"].as_array_mut() {
-        content.retain(|b| !matches!(b["type"].as_str(), Some("thinking" | "redacted_thinking")));
-        if content.is_empty() {
-            content.push(text("[Foyer: this response had no visible content.]"));
-        }
+    pub(super) fn origin(&self) -> &Origin {
+        &self.origin
     }
-    message
 }
 
 pub(super) fn notice_after(turn: &Turn) -> Option<String> {

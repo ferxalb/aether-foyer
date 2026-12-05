@@ -30,6 +30,22 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   there. On `09d55b6`, with that fix, the Linux application test step and macOS arm64 CI
   passed; macOS x86_64 was still running when this was recorded.
 
+- **Provider-native reasoning continuity (cut 005.3.6, not yet built or run).** Anthropic's
+  signed `thinking` / `redacted_thinking` blocks and OpenAI's encrypted reasoning items were
+  already logged exactly as received and replayed within a turn; whether a later request could
+  replay them depended only on the context window. A request now replays preserved reasoning
+  (`src/harness/replay.rs`) only to the provider and model that produced it, taken from the
+  turn's recorded `provider` and `model`, so it survives tool cycles and a restore from the log
+  but is left out when the session continues with another model or provider. Anthropic thinking
+  also stays bound to the context window as before; OpenAI reasoning is not, so a moving window
+  no longer strips it. Only the incompatible blocks are removed from the projection: visible
+  text, tool calls and results, the log, approvals and the journal format are unchanged, and a
+  restored session projects exactly like the live one. The projection cache re-renders the
+  earlier turns when the asking provider or model changes. The conversation stand-in used by
+  tests now binds signatures to the model. New tests (`reasoning_*_tests.rs`) cover tool
+  cycles, restore, model and provider switches in both directions and window moves. They have
+  not been run: per `CLAUDE.md`, builds and tests run in GitHub Actions.
+
 - **Cache-aware incremental context projection (cut 005.3.5, not yet built or run).** The
   earlier turns of a session are complete, so a turn's model requests now share one
   `Projector` (`src/harness/projector.rs`): each earlier turn's messages and sizes are derived

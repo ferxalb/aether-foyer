@@ -19,6 +19,7 @@ pub mod policy;
 mod projector;
 pub mod provider;
 pub mod remote;
+pub mod replay;
 mod response;
 pub mod scripted;
 pub mod testkit;
@@ -45,3 +46,9 @@ mod prefix_tests;
 mod projector_tests;
 #[cfg(test)]
 mod recovery_tests;
+#[cfg(test)]
+mod reasoning_lab;
+#[cfg(test)]
+mod reasoning_tests;
+#[cfg(test)]
+mod reasoning_window_tests;
