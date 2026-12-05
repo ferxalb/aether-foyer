@@ -127,3 +127,15 @@ fn stop_or_deadline_does_not_deliver_a_tool_or_completion_already_buffered() {
         assert!(e.partial);
     }
 }
+
+#[test]
+fn the_reader_worker_is_released_once_the_response_ends() {
+    let server = Server::start(vec![Reply::stream(&response("ok", &[], "stop"), 0)]);
+    let provider = OpenAi::new(config(&server));
+    provider.stream(&request(), &Cancel::default(), &mut |_| {});
+    let start = Instant::now();
+    while provider.active_readers() > 0 && start.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(provider.active_readers(), 0);
+}
