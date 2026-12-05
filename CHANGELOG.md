@@ -19,8 +19,11 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   and only the first three are named. Result paths use `/` on every platform. On Windows,
   drive-relative, rooted and UNC paths and NTFS streams (`name:stream`) are refused. A file
   replaced by a symlink after the walk is not read through it. Cancellation, tool names and
-  the event contract are unchanged. Written without a local compiler run; its tests are
-  pending the CI run.
+  the event contract are unchanged. Tests pass on macOS arm64 and Linux. Portable adapter
+  tests pass on macOS, Windows and Linux. In the benchmark against `a4a6ec9`, an absent-string
+  search fell from 214 to 6.5 ms p50 on macOS and from 449 to 9.0 ms on Windows. Bytes read
+  fell from 4.47 MB to 0.69 MB. A search whose matches lay past the old file limit went from a
+  false `No matches` to full recall. Numbers are in `docs/ade/PERF-005.md`.
 
 - `agent.conf` gains optional `provider`, `base_url`, `api`, `openai.model`, `openai.effort`
   and `key_url` lines for the OpenAI-compatible provider; existing files read as before. The

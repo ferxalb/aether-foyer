@@ -201,8 +201,38 @@ because the old code has no counters. On Linux, the process read counter is repo
 both builds as a cross-check. `.github/workflows/retrieval-perf.yml` runs the comparison
 on macOS, Windows and Linux runners and uploads the JSON reports.
 
-### Status
+### Results
 
-This change was written without a local compiler run, as the repository rules require.
-Its unit tests, the benchmark build and all macOS, Windows and Linux measurements are
-pending GitHub Actions. No latency, relevance or I/O numbers have been collected yet.
+These results come from the `Retrieval comparison` run on commit `e2c08f2`, executed as the
+pull request's merge commit, against baseline `a4a6ec9`. It ran on GitHub-hosted macOS
+(arm64), Windows (x86_64) and Linux runners, with 30 warm samples per case. Latency is
+nearest-rank in milliseconds, shown as baseline → candidate. Timings depend on the hardware
+and filesystem, so compare the two revisions within one runner.
+
+| Case | macOS p50 / p95 | Windows p50 / p95 | Recall | Files read | Bytes read | False complete claim |
+| --- | --- | --- | --- | --- | --- | --- |
+| symbol, whole repo | 4.5 / 7.6 → 6.0 / 8.2 | 11.4 / 12.6 → 9.2 / 11.6 | 0.09 → 1.00 | 125 → 356 | 787,167 → 685,250 | no → no |
+| symbol, one module | 0.47 / 0.49 → 0.37 / 0.50 | 1.33 / 1.46 → 0.86 / 0.94 | 1.00 → 1.00 | 15 → 15 | 16,807 → 16,807 | no → no |
+| common token, capped | 90.9 / 104.3 → 0.84 / 1.20 | 184.9 / 192.2 → 1.55 / 1.61 | 0.022 → 0.022 | 2,034 → 33 | 1,749,156 → 355,901 | no → no |
+| absent string | 214.2 / 320.3 → 6.5 / 13.6 | 449.2 / 478.3 → 9.0 / 9.6 | n/a | 4,996 → 356 | 4,472,892 → 685,250 | no → no |
+| tracked files after `target/` | 190.0 / 240.0 → 7.1 / 16.0 | 449.7 / 472.9 → 9.1 / 9.8 | 0.00 → 1.00 | 4,996 → 356 | 4,472,892 → 685,250 | **yes** → no |
+| `list_files`, depth 3 | 2.4 / 2.6 → 1.1 / 3.4 | 12.4 / 13.0 → 2.5 / 3.1 | n/a | n/a | n/a | n/a |
+
+File and byte counts are the same on every runner. Precision for the whole-repo symbol
+search rose from 0.01 to 1.00, because the baseline's 100 results came from the excluded
+`node_modules/`. In the tracked-files-after-`target/` case, the baseline spent its
+5,000-file budget on excluded files and returned `No matches` with no marker. The candidate
+found every match and said `[complete: …]`. The whole-repo symbol search is slower on macOS
+(and on Linux, 3.2 → 5.2 ms p50). The baseline stopped after 125 files once it had 100
+excluded matches, while the candidate searched all 356 eligible files. On Linux, the process
+read counter matched the counted bytes within 320 bytes in every case. That cross-checks
+both the baseline replay and the candidate's counters. The candidate's result is larger only
+when it reports more matches or its status line. Linux, which is secondary here, showed the
+same pattern as Windows: common 51.4 → 0.79 ms, absent and tail 124–126 → 5.2 ms p50.
+
+The same runs passed the benchmark crate's five conformance tests on macOS, Windows and
+Linux. The conformance tests skip their link checks where the platform refuses to create a
+link, and the log does not show whether the Windows junction and symlink were created. The
+application's own tests passed on macOS arm64 (445 passed, 8 ignored, including the five
+`search_tests`) and on Linux (445 passed, 8 ignored). The application does not build on
+Windows, so on Windows only the conformance tests and the benchmark cover these adapters.
