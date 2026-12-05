@@ -15,6 +15,10 @@ ureq = { version = "2.12", default-features = false, features = ["tls", "native-
 similar = "2.7"
 # Content fingerprints that approvals bind to.
 sha2 = "0.10"
+# Repository retrieval: ripgrep's walker (.gitignore, .ignore and exclude rules, globs) and matcher.
+ignore = "0.4.35"
+regex = "1.13"
+memchr = "2.8"
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit"] }
 gpui-kit = { version = "=0.10.0", default-features = false, features = ["component"] }
 

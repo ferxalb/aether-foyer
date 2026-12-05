@@ -1,0 +1,21 @@
+# Retrieval benchmark for cut 005.3.1 (see docs/ade/PERF-005.md). It compiles the harness's
+# GPUI-free file tools straight from `src/` (by `#[path]`), so it builds in minutes on macOS,
+# Windows and Linux, and `scripts/perf/retrieval.sh` can build the same benchmark against a
+# baseline tree. Not part of the application build.
+[package]
+name = "foyer-retrieval-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+# The tree under test predates `search.rs` (main before cut 005.3.1).
+baseline = []
+
+[dependencies]
+ignore = "0.4.35"
+regex = "1.13"
+memchr = "2.8"
+serde_json = "1"

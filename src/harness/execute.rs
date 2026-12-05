@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use super::journal::Recorder;
 use super::provider::{Cancel, Stop};
 use super::tools::paths::Root;
-use super::tools::{Invocation, RESULT_LIMIT, bounded, files, git};
+use super::tools::{Invocation, RESULT_LIMIT, bounded, files, git, search};
 use crate::work::environment::Environment;
 use crate::work::event::{CallId, Event, ExitFacts, Origin, StepId};
 use crate::work::runtime::{self, RunMsg};
@@ -29,7 +29,11 @@ pub fn read_only(root: &Root, invocation: &Invocation, cancel: &Cancel) -> Resul
         Invocation::ReadFile { path, start, lines } => {
             files::read(root, path, *start, *lines, cancel)
         }
-        Invocation::SearchText { query, path } => files::search(root, query, path, cancel),
+        Invocation::SearchText {
+            query,
+            path,
+            options,
+        } => search::search(root, query, path, options, cancel),
         Invocation::GitStatus => git::status(root, cancel),
         Invocation::GitDiff { path, staged } => git::diff(root, path.as_deref(), *staged, cancel),
         _ => Err("This tool needs an approval.".into()),

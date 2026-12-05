@@ -5,22 +5,25 @@
 //! Every path is confined to the project root ([`paths`]). Results are bounded text the model
 //! reads ([`RESULT_LIMIT`]); large content is cut with an explicit marker.
 
+mod bound;
 pub mod edit;
 pub mod files;
 pub mod git;
 mod parse;
 pub mod paths;
+pub mod search;
+mod walked;
 
+#[cfg(test)]
+mod search_tests;
 #[cfg(test)]
 mod tests;
 
 use serde_json::json;
 
 use super::provider::ToolSpec;
+pub use bound::{RESULT_LIMIT, bounded};
 pub use parse::parse;
-
-/// Largest tool result sent to the model, in bytes.
-pub const RESULT_LIMIT: usize = 24 * 1024;
 
 /// What running a tool can change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +51,7 @@ pub enum Invocation {
     SearchText {
         query: String,
         path: String,
+        options: search::Options,
     },
     EditFile {
         path: String,
@@ -89,28 +93,6 @@ impl Invocation {
     }
 }
 
-/// Bounds `text` to [`RESULT_LIMIT`], keeping its head and tail with a marker between.
-pub fn bounded(text: &str) -> String {
-    if text.len() <= RESULT_LIMIT {
-        return text.to_string();
-    }
-    let half = RESULT_LIMIT / 2;
-    let mut head = half;
-    while !text.is_char_boundary(head) {
-        head -= 1;
-    }
-    let mut tail = text.len() - half;
-    while !text.is_char_boundary(tail) {
-        tail += 1;
-    }
-    let cut = tail - head;
-    format!(
-        "{}\n[… {cut} bytes not shown …]\n{}",
-        &text[..head],
-        &text[tail..]
-    )
-}
-
 pub fn specs() -> Vec<ToolSpec> {
     let object = |props: serde_json::Value, required: &[&str]| {
         json!({"type": "object", "properties": props, "required": required,
@@ -125,7 +107,7 @@ pub fn specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "list_files",
-            description: "List files and folders under a project folder (default: the project root), up to `depth` levels (1-4, default 2). Skips .git.",
+            description: "List files and folders under a project folder (default: the project root), up to `depth` levels (1-4, default 2). Skips .git and paths the repository excludes (.gitignore, .ignore, .git/info/exclude).",
             schema: object(json!({"path": path, "depth": {"type": "integer"}}), &[]),
         },
         ToolSpec {
@@ -138,9 +120,11 @@ pub fn specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "search_text",
-            description: "Search project text files for a literal, case-sensitive string. Returns up to 100 matches as path:line: text. Skips .git, binary and large files.",
+            description: "Search the project's text files under `path` (default: the project root) for a literal, case-sensitive string, or a regular expression with `regex: true`. `ignore_case: true` ignores case. `glob` limits the files searched (gitignore syntax relative to `path`, e.g. `*.rs`; a leading `!` excludes). Follows the repository's exclusions (.gitignore, .ignore, .git/info/exclude) and skips .git, binary files, symlinks and files over 1 MiB. Returns up to 100 matching lines as path:line: text, then one status line: [complete: …] when every eligible file was searched, or [incomplete: …] with why (match, file, byte or result size limit; files too large or unreadable).",
             schema: object(
-                json!({"query": {"type": "string"}, "path": path}),
+                json!({"query": {"type": "string"}, "path": path,
+                    "ignore_case": {"type": "boolean"}, "regex": {"type": "boolean"},
+                    "glob": {"type": "string"}}),
                 &["query"],
             ),
         },

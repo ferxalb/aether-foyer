@@ -119,3 +119,120 @@ deadline is observed, but reaping it can still block. A pipe reader can outlive 
 if a descendant holds its pipe open. The HTTP loop can stop waiting independently of the
 reader. Blocking DNS, connection setup and socket operations inside the HTTP library
 can keep the reader alive after the loop returns.
+
+## Cut 005.3.1 repository retrieval
+
+### Audit of the previous `files.rs`
+
+The previous `list_files` and `search_text` walked every entry except `.git`. Build output,
+dependencies and anything excluded by `.gitignore`, `.ignore` or `.git/info/exclude` were
+listed and read. Each directory was collected and sorted, then each entry was examined with
+`symlink_metadata` and, for files, `is_file`. Each searched file was resolved again through
+`Root::resolve`, which canonicalizes the path, then read whole, validated as UTF-8 and
+scanned line by line with `str::contains`. Text that was not UTF-8 was skipped silently.
+
+Results could look exhaustive when they were not. When the 5,000-file limit was hit with no
+match, the tool returned `No matches` with no marker. Files over 1 MiB, binary files and
+unreadable files were skipped without notice. A search with exactly 100 matches reported
+that it had stopped at 100. Head-and-tail truncation could cut through the middle of the
+match list. Queries were literal and case-sensitive, and files could not be filtered by name.
+
+### Change
+
+Both tools walk with `ignore::WalkBuilder` from the `ignore` crate, the walker ripgrep uses.
+The walker applies `.gitignore` (inside a git repository only, as ripgrep does), `.ignore`,
+`.git/info/exclude` and the user's global git excludes. Dotfiles are kept, `.git` is never
+entered and symlinks are not followed. A path named explicitly is always walked, even when
+the repository excludes it. Entries are visited in name order, so limits cut off the same
+files on every run.
+
+Search compiles one `regex` matcher. A literal query is escaped, so it uses the same
+memchr and Teddy literal paths as ripgrep. Each file is read once with a cap of 1 MiB plus
+one byte, rejected if it contains a NUL byte, and searched as one buffer. Line boundaries
+and numbers are computed only around matches. A match that spans a newline counts only if
+its line matches on its own. Non-UTF-8 lines are shown lossily instead of being dropped.
+The new optional `regex`, `ignore_case` and `glob` inputs narrow a search. The `glob` input
+uses gitignore syntax relative to `path`. Unlike ripgrep's `--glob`, it is checked after
+the repository's exclusions, so it never brings an excluded file back. Existing calls with
+only `query` and `path` parse and behave as before, apart from the exclusions and the
+status line.
+
+Every search result ends with one status line. `[complete: …]` means every eligible file
+was searched. `[incomplete: …]` lists each reason the search was not exhaustive: the
+100-match limit (reached only when a 101st match exists), the 5,000-file or 64 MiB read
+limit, the result size limit (matches are dropped whole, never cut), files over 1 MiB (the
+first three are named) or entries that could not be read. Path confinement is unchanged:
+`Root::resolve` checks the requested path, and the walker never leaves it through a symlink.
+Cancellation and the deadline are checked before every entry and after every read. The tool
+names, the event contract and the stored transcript are unchanged.
+
+A second audit pass covered the depth limit, skipped-file bookkeeping, Windows paths and
+confinement. A search no longer stops silently at its 32-level depth limit: each non-empty
+folder at the limit makes the result incomplete and is reported. Skipped files and folders
+are counted, and only the first three are named, so the memory they use stays bounded.
+Result paths use `/` on every platform, and either separator is accepted in input. On
+Windows, drive-relative, rooted and UNC paths are rejected, and a `:` in a component (an
+NTFS stream) is refused. A file replaced by a symlink after the walk saw it is never read
+through the link. Unix compares the opened file's device and inode with what the walk saw,
+and Windows opens the path without following a reparse point. Such a file is reported as
+unreadable. Ignore files above the project root, and the user's global git excludes, are
+read only to decide what to skip; their contents never reach the model.
+
+### Benchmark
+
+`benches/retrieval` is a GPUI-free crate that compiles `files.rs`, `search.rs`, `paths.rs`
+and `deadline.rs` directly from the tree under test. `scripts/perf/retrieval.sh` builds it
+against the checkout and a baseline tree, `origin/main` by default, on the same runner. Both
+builds then run on one shared deterministic fixture. The fixture has 300 source files, 20
+docs, 2,000 files under a `node_modules/` excluded by `.gitignore`, 4,000 generated sources
+and four 2 MiB blobs under an excluded `target/`, binary assets, an excluded minified bundle
+and `.git` objects. Four searches and one listing are measured. Each search reports
+nearest-rank p50 and p95 latency after one warm-up and 30 samples, the result size, and
+precision and recall against the fixture's ground truth: matching lines in files the
+repository does not exclude. Only the adapter call is timed. The baseline's replay and the
+candidate's counter run happen after the timed samples and after the OS-counted call. A
+`tests/` folder that sorts after the excluded `target/` checks whether an exhaustive result
+is claimed for a search that spent its file budget before reaching tracked files.
+`benches/retrieval` also carries portable conformance tests for the adapters, which run on
+all three runners because the application's own tests do not build on Windows. It also reports whether the result claimed to be exhaustive
+and whether that claim was true, and the entries, files and bytes read. A candidate reads
+these counts from the adapter. A baseline gets them from a replay of the old algorithm,
+because the old code has no counters. On Linux, the process read counter is reported for
+both builds as a cross-check. `.github/workflows/retrieval-perf.yml` runs the comparison
+on macOS, Windows and Linux runners and uploads the JSON reports.
+
+### Results
+
+These results come from the `Retrieval comparison` run on commit `e2c08f2`, executed as the
+pull request's merge commit, against baseline `a4a6ec9`. It ran on GitHub-hosted macOS
+(arm64), Windows (x86_64) and Linux runners, with 30 warm samples per case. Latency is
+nearest-rank in milliseconds, shown as baseline → candidate. Timings depend on the hardware
+and filesystem, so compare the two revisions within one runner.
+
+| Case | macOS p50 / p95 | Windows p50 / p95 | Recall | Files read | Bytes read | False complete claim |
+| --- | --- | --- | --- | --- | --- | --- |
+| symbol, whole repo | 4.5 / 7.6 → 6.0 / 8.2 | 11.4 / 12.6 → 9.2 / 11.6 | 0.09 → 1.00 | 125 → 356 | 787,167 → 685,250 | no → no |
+| symbol, one module | 0.47 / 0.49 → 0.37 / 0.50 | 1.33 / 1.46 → 0.86 / 0.94 | 1.00 → 1.00 | 15 → 15 | 16,807 → 16,807 | no → no |
+| common token, capped | 90.9 / 104.3 → 0.84 / 1.20 | 184.9 / 192.2 → 1.55 / 1.61 | 0.022 → 0.022 | 2,034 → 33 | 1,749,156 → 355,901 | no → no |
+| absent string | 214.2 / 320.3 → 6.5 / 13.6 | 449.2 / 478.3 → 9.0 / 9.6 | n/a | 4,996 → 356 | 4,472,892 → 685,250 | no → no |
+| tracked files after `target/` | 190.0 / 240.0 → 7.1 / 16.0 | 449.7 / 472.9 → 9.1 / 9.8 | 0.00 → 1.00 | 4,996 → 356 | 4,472,892 → 685,250 | **yes** → no |
+| `list_files`, depth 3 | 2.4 / 2.6 → 1.1 / 3.4 | 12.4 / 13.0 → 2.5 / 3.1 | n/a | n/a | n/a | n/a |
+
+File and byte counts are the same on every runner. Precision for the whole-repo symbol
+search rose from 0.01 to 1.00, because the baseline's 100 results came from the excluded
+`node_modules/`. In the tracked-files-after-`target/` case, the baseline spent its
+5,000-file budget on excluded files and returned `No matches` with no marker. The candidate
+found every match and said `[complete: …]`. The whole-repo symbol search is slower on macOS
+(and on Linux, 3.2 → 5.2 ms p50). The baseline stopped after 125 files once it had 100
+excluded matches, while the candidate searched all 356 eligible files. On Linux, the process
+read counter matched the counted bytes within 320 bytes in every case. That cross-checks
+both the baseline replay and the candidate's counters. The candidate's result is larger only
+when it reports more matches or its status line. Linux, which is secondary here, showed the
+same pattern as Windows: common 51.4 → 0.79 ms, absent and tail 124–126 → 5.2 ms p50.
+
+The same runs passed the benchmark crate's five conformance tests on macOS, Windows and
+Linux. The conformance tests skip their link checks where the platform refuses to create a
+link, and the log does not show whether the Windows junction and symlink were created. The
+application's own tests passed on macOS arm64 and x86_64 (445 passed, 8 ignored each,
+including the five `search_tests`; the universal package step also passed) and on Linux (445 passed, 8 ignored). The application does not build on
+Windows, so on Windows only the conformance tests and the benchmark cover these adapters.

@@ -1,9 +1,16 @@
-//! Read-only file tools: list, read a bounded range, literal text search. All bounded in
-//! entries, bytes and files visited; none follows a symlink out of the project (symlinks are
-//! listed with a trailing `@` and never entered).
+//! Read-only file tools: list and read a bounded range ([`super::search`] searches). All
+//! bounded in entries and bytes; none follows a symlink (symlinks are listed with a trailing
+//! `@` and never entered).
+//!
+//! Folders are walked with the `ignore` crate (ripgrep's walker), so the repository's own
+//! exclusions (.gitignore, .ignore, .git/info/exclude and the user's global git excludes)
+//! keep build output and dependencies out of every listing and search.
 
 use std::fs;
 use std::path::Path;
+
+use ignore::WalkBuilder;
+use ignore::overrides::Override;
 
 use crate::harness::provider::Cancel;
 
@@ -13,9 +20,30 @@ use super::{RESULT_LIMIT, bounded};
 const MAX_ENTRIES: usize = 500;
 /// Files larger than this are not read or searched.
 pub const MAX_FILE: u64 = 1 << 20;
-const MAX_MATCHES: usize = 100;
-const MAX_VISITED: usize = 5000;
-const SKIP: [&str; 1] = [".git"];
+
+/// A depth-first walk under `base` in name order, `depth` levels deep, that applies the
+/// repository's exclusions the way ripgrep does (a .gitignore only inside a git repository)
+/// but keeps dotfiles. It never follows a symlink and never enters `.git`. The base itself is
+/// yielded first, at depth 0, and is never filtered: an explicitly named path is always used.
+///
+/// `only` narrows the walk further (a `search_text` glob). It is checked after the
+/// repository's exclusions, so unlike ripgrep's `--glob` it never brings an excluded file back.
+pub(super) fn walker(base: &Path, depth: usize, only: Option<Override>) -> WalkBuilder {
+    let mut builder = WalkBuilder::new(base);
+    builder
+        .hidden(false)
+        .follow_links(false)
+        .max_depth(Some(depth))
+        .sort_by_file_name(|a, b| a.cmp(b))
+        .filter_entry(move |entry| {
+            let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+            entry.file_name() != ".git"
+                && only
+                    .as_ref()
+                    .is_none_or(|only| !only.matched(entry.path(), is_dir).is_ignore())
+        });
+    builder
+}
 
 pub fn list(root: &Root, path: &str, depth: u32, cancel: &Cancel) -> Result<String, String> {
     let dir = root.resolve(path)?;
@@ -24,22 +52,25 @@ pub fn list(root: &Root, path: &str, depth: u32, cancel: &Cancel) -> Result<Stri
     }
     let mut out = Vec::new();
     let mut truncated = false;
-    walk(&dir, depth, cancel, &mut |entry, is_dir| {
+    for entry in walker(&dir, depth as usize, None).build() {
+        cancel.check()?;
+        // An unreadable folder is skipped, as before.
+        let Ok(entry) = entry else { continue };
+        if entry.depth() == 0 {
+            continue;
+        }
         if out.len() >= MAX_ENTRIES {
             truncated = true;
-            return false;
+            break;
         }
-        let shown = root.display(entry);
-        let link = entry
-            .symlink_metadata()
-            .is_ok_and(|m| m.file_type().is_symlink());
-        out.push(match (is_dir, link) {
-            (_, true) => format!("{shown}@"),
-            (true, _) => format!("{shown}/"),
+        let shown = root.display(entry.path());
+        // The entry's own type: a symlinked folder is listed, never entered.
+        out.push(match entry.file_type() {
+            Some(kind) if kind.is_symlink() => format!("{shown}@"),
+            Some(kind) if kind.is_dir() => format!("{shown}/"),
             _ => shown,
         });
-        true
-    });
+    }
     cancel.check()?;
     if truncated {
         out.push(format!(
@@ -50,50 +81,6 @@ pub fn list(root: &Root, path: &str, depth: u32, cancel: &Cancel) -> Result<Stri
         return Ok(format!("{path} is empty."));
     }
     Ok(bounded(&out.join("\n")))
-}
-
-/// Visits entries in name order, depth-first, `depth` levels deep. `visit` returns false to
-/// stop.
-fn walk(
-    dir: &Path,
-    depth: u32,
-    cancel: &Cancel,
-    visit: &mut dyn FnMut(&Path, bool) -> bool,
-) -> bool {
-    if cancel.stop().is_some() {
-        return false;
-    }
-    let Ok(read) = fs::read_dir(dir) else {
-        return true;
-    };
-    let mut entries = Vec::new();
-    for entry in read {
-        if cancel.stop().is_some() {
-            return false;
-        }
-        if let Ok(entry) = entry {
-            entries.push(entry.path());
-        }
-    }
-    entries.sort();
-    for entry in entries {
-        if cancel.stop().is_some() {
-            return false;
-        }
-        let name = entry.file_name().unwrap_or_default().to_string_lossy();
-        if SKIP.contains(&name.as_ref()) {
-            continue;
-        }
-        // `symlink_metadata`: a symlinked folder is listed, never entered.
-        let is_dir = entry.symlink_metadata().is_ok_and(|m| m.is_dir());
-        if !visit(&entry, is_dir) {
-            return false;
-        }
-        if is_dir && depth > 1 && !walk(&entry, depth - 1, cancel, visit) {
-            return false;
-        }
-    }
-    true
 }
 
 fn text_of(root: &Root, path: &str, cancel: &Cancel) -> Result<String, String> {
@@ -155,54 +142,4 @@ pub fn read(
         ));
     }
     Ok(out)
-}
-
-pub fn search(root: &Root, query: &str, path: &str, cancel: &Cancel) -> Result<String, String> {
-    let base = root.resolve(path)?;
-    let mut matches = Vec::new();
-    let mut visited = 0;
-    let mut scan = |file: &Path| {
-        if cancel.stop().is_some() {
-            return false;
-        }
-        visited += 1;
-        let rel = root.display(file);
-        if let Ok(text) = text_of(root, &rel, cancel) {
-            for (n, line) in text.lines().enumerate() {
-                if cancel.stop().is_some() {
-                    return false;
-                }
-                if line.contains(query) {
-                    let line: String = line.chars().take(300).collect();
-                    matches.push(format!("{rel}:{}: {line}", n + 1));
-                    if matches.len() >= MAX_MATCHES {
-                        return false;
-                    }
-                }
-            }
-        }
-        visited < MAX_VISITED
-    };
-    if base.is_file() {
-        scan(&base);
-    } else {
-        walk(&base, 32, cancel, &mut |entry, is_dir| {
-            is_dir || !entry.is_file() || scan(entry)
-        });
-    }
-    cancel.check()?;
-    let mut out = matches.join("\n");
-    if matches.len() >= MAX_MATCHES {
-        out.push_str(&format!(
-            "\n[stopped at {MAX_MATCHES} matches; narrow the search]"
-        ));
-    } else if visited >= MAX_VISITED {
-        out.push_str(&format!(
-            "\n[stopped after {MAX_VISITED} files; search a subfolder]"
-        ));
-    }
-    if matches.is_empty() {
-        return Ok(format!("No matches for {query:?} in {path}."));
-    }
-    Ok(bounded(&out))
 }
