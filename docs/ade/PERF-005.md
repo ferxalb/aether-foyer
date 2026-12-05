@@ -504,27 +504,49 @@ x86_64 job was still running when these results were recorded.
 The audit found one real gap: OpenAI's reasoning tokens (a part of `output`) were dropped.
 `Usage` now carries `reasoning`, parsed from both OpenAI APIs and left unreported for
 Anthropic, whose `output_tokens` include thinking without a split. The journal writes it only
-when reported. Context selection, the estimate (bytes / 3), the request body and every other
-usage rule are unchanged. `src/harness/accounting.rs` adds the per-provider reading (prompt
-total and whether it is exact, visible output, estimate against reported, and a footprint of
-a projection: wire bytes and opaque replay payload such as signatures, redacted thinking and
-encrypted reasoning). The rules are in `PROVIDERS.md`.
+when reported, so existing logs encode as before and still decode. Context selection, the
+estimate (bytes / 3), request bodies and every other usage rule are unchanged.
+`src/harness/accounting.rs` reads usage per provider: the prompt total and whether it is
+exact, non-reasoning output (only when both counts exist), and an estimate against a
+reported prompt. `src/harness/footprint.rs` measures a projection. The rules are in
+`PROVIDERS.md`.
+
+### Three sizes, never mixed
+
+| Name | What it is | Where it is measured |
+| --- | --- | --- |
+| `projection_bytes` | Serialized bytes of the messages Foyer selected. Not a request body | Evaluator and portable benchmark |
+| `provider_request_bytes` | The body each adapter builds (system prompt, tools, settings, and the messages minus blocks that API does not take), per API | Evaluator only: the adapters need the whole crate |
+| `peak_rss` | The process's peak resident set size from the operating system | Linux and Windows from inside the process; macOS from `/usr/bin/time -l` around the whole benchmark run. A system with no source reports none, and a current-RSS sample is never reported as a peak |
+
+`opaque_estimate_contribution_tokens` is how many tokens of the estimate come from opaque
+replay payload (signatures, redacted thinking, encrypted reasoning) counted as text. It is a
+measure of the estimate, not an error: no provider count exists offline.
 
 ### Measurement
 
-The evaluator's performance run adds `context_accounting` (per-sample projection time of 200
-earlier turns with opaque blocks under the default budget) and
-`context_accounting_growth`: projection of 10, 50, 200 and 800 turns, with and without
-opaque blocks, under the default budget and a budget nothing exceeds. Each row records
-projection p50/p95, estimated tokens, wire bytes, opaque bytes and the most the estimate can
-overcount from them (the opaque bytes counted as text). Live runs add `estimate_vs_reported`
-per request (estimate, reported prompt, delta, ratio, and whether the reported figure is only
-a lower bound). That is the only source of estimation error: no provider count exists
-offline, and no figure is claimed without one. Memory is reported as serialized bytes of the
-projection, not allocator statistics.
+- Portable: `scripts/perf/accounting.sh <out>` builds the existing GPUI-free benchmark crate
+  (it also compiles `context_window.rs`, `footprint.rs` and `eval/rss.rs`) and writes
+  `accounting.json`: for 10, 50, 200 and 800 earlier turns of plain, Anthropic-thinking and
+  OpenAI-reasoning histories, under the default budget and one nothing exceeds, the window
+  selection time (p50/p95), turns left out, projection bytes, opaque bytes and contribution.
+  It is a step of the `Retrieval comparison` workflow, so it runs on macOS, Windows and Linux.
+- Evaluator (Linux `baseline.sh` run): the same growth with the real projection code, plus
+  `provider_request_bytes` for Anthropic, OpenAI Chat Completions and OpenAI Responses, and
+  `peak_rss`, in `context_accounting_growth`.
+- Opt-in calibration: live runs (`--live`, needs a key) add `estimate_vs_reported` per
+  request: estimate, reported prompt, delta, ratio and whether the reported figure is only a
+  lower bound. It is the only source of estimation error and is never part of CI.
+
+### Tests
+
+Unit tests cover missing, partial, malformed and inconsistent usage fields for Anthropic,
+Chat Completions and Responses; provider normalization back to each server's prompt total;
+journal lines written before `reasoning` existed, malformed and future fields; and totals over
+requests with unreported values.
 
 ### Results
 
 None yet. This cut was written without a local build, as the repository rules require, and
-has not been compiled or run in CI. No timing, size, error or macOS and Windows result is
-recorded here until it is.
+has not been compiled or run in CI. No timing, size, memory, error or macOS and Windows result
+is recorded here until it is.

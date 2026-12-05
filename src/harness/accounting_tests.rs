@@ -45,20 +45,20 @@ fn openai_prompt_is_the_servers_total_even_without_cache_details() {
 }
 
 #[test]
-fn visible_output_needs_both_counts() {
+fn non_reasoning_output_needs_both_counts() {
     let mut u = Usage {
         output: Some(100),
         ..Default::default()
     };
     assert_eq!(
-        visible_output(&u),
+        non_reasoning_output(&u),
         None,
         "Anthropic: thinking is not split out"
     );
     u.reasoning = Some(60);
-    assert_eq!(visible_output(&u), Some(40));
+    assert_eq!(non_reasoning_output(&u), Some(40));
     u.reasoning = Some(500);
-    assert_eq!(visible_output(&u), Some(0), "never negative");
+    assert_eq!(non_reasoning_output(&u), Some(0), "never negative");
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn an_estimate_is_compared_with_the_reported_figure_and_flagged_when_that_is_par
 }
 
 #[test]
-fn footprint_counts_wire_bytes_and_separates_opaque_payload() {
+fn footprint_counts_projection_bytes_and_separates_opaque_payload() {
     let messages = vec![
         json!({"role": "user", "content": [{"type": "text", "text": "hi"}]}),
         json!({"role": "assistant", "content": [
@@ -90,14 +90,75 @@ fn footprint_counts_wire_bytes_and_separates_opaque_payload() {
     assert_eq!(f.opaque_bytes, 180);
     assert_eq!(f.blocks, 5);
     assert_eq!(
-        f.wire_bytes,
+        f.projection_bytes,
         serde_json::to_string(&messages).unwrap().len()
     );
     assert_eq!(
         footprint(&[]),
         Footprint {
-            wire_bytes: 2,
+            projection_bytes: 2,
             ..Default::default()
         }
     );
+}
+
+#[test]
+fn the_benchmarks_copy_of_the_reasoning_block_name_matches_the_providers() {
+    assert_eq!(
+        super::footprint::OPENAI_REASONING,
+        super::provider::OPENAI_REASONING
+    );
+}
+
+#[test]
+fn inconsistent_or_partial_usage_is_never_turned_into_a_number() {
+    // Reasoning without an output count: no split.
+    let u = Usage {
+        reasoning: Some(5),
+        ..Default::default()
+    };
+    assert_eq!(non_reasoning_output(&u), None);
+    // Cache counts without an input count: no prompt (the sum would hide the missing part).
+    assert_eq!(
+        prompt(Family::Anthropic, &usage(None, Some(5), Some(1))),
+        None
+    );
+    // An estimate is compared only with a reported prompt, and zero reports no ratio.
+    assert_eq!(
+        compare(Family::Anthropic, 9, &usage(None, Some(5), None)),
+        None
+    );
+    // Absurd counts saturate instead of wrapping.
+    let huge = prompt(Family::Anthropic, &usage(Some(u64::MAX), Some(1), Some(1))).unwrap();
+    assert_eq!(huge.tokens(), u64::MAX);
+    let a = compare(Family::OpenAi, u64::MAX, &usage(Some(1), None, None)).unwrap();
+    assert_eq!(a.delta(), i64::MAX - 1);
+}
+
+#[test]
+fn projection_bytes_are_not_the_provider_request_bytes() {
+    use crate::harness::anthropic::{AnthropicConfig, ApiKey};
+    use crate::harness::provider::ModelRequest;
+    let messages = vec![
+        json!({"role": "user", "content": [{"type": "text", "text": "hi"}]}),
+        json!({"role": "assistant", "content": [
+            {"type": "openai_reasoning", "item": {"id": "r", "encrypted_content": "E".repeat(500)}},
+            {"type": "text", "text": "ok"}]}),
+    ];
+    let projection = footprint(&messages).projection_bytes;
+    let request = ModelRequest {
+        model: "m".into(),
+        effort: None,
+        system: "system".into(),
+        tools: Vec::new(),
+        messages,
+        max_tokens: 10,
+    };
+    let key = ApiKey::new("k").unwrap();
+    let body = crate::harness::anthropic::request::body(&request, &AnthropicConfig::new(key));
+    let provider = body.to_string().len();
+    assert_ne!(projection, provider, "two different measurements");
+    // The Anthropic adapter leaves another provider's reasoning block out of the request.
+    assert!(!body.to_string().contains("encrypted_content"));
+    assert!(projection > 500);
 }

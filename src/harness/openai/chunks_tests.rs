@@ -349,3 +349,6 @@ fn reasoning_tokens_are_a_part_of_output_and_stay_unreported_when_absent() {
         (Some(40), None)
     );
 }
+
+#[path = "usage_chunks_tests.rs"]
+mod usage;

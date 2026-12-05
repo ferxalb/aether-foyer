@@ -45,6 +45,8 @@ mod turn_codec_tests;
 pub mod turn_event;
 #[cfg(test)]
 mod turn_tests;
+#[cfg(test)]
+mod usage_tests;
 
 pub use event::{Event, Interruption, Origin, Stream};
 pub use session::{SessionStatus, WorkSession};

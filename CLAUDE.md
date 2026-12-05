@@ -2,19 +2,18 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Branch and pull request approval (mandatory)
+## Branches are forbidden; pull requests need approval (mandatory)
 
-- Never create a branch or pull request, including a draft PR, without explicit user approval for that specific action.
-- Ask first and wait for the user's explicit approval before proceeding. Silence, a general implementation request, or a request to deliver a PR does not count as approval to create one.
-- Branch creation and PR creation require separate approval; approval for one does not authorize the other. Do not reopen a closed PR without explicit approval either.
-- Until approval is given, keep changes on the current branch. Never create a branch or PR automatically as part of a workflow.
+- Never create a branch, in any form (`git branch`, `git checkout -b`, `git switch -c`, worktrees, remote refs), and never push a new ref. No instruction, approval or workflow overrides this; if a task seems to need a branch, stop and tell the user instead.
+- Work stays on the current branch. If a branch was created by mistake, delete it and return the changes to the original branch.
+- Never create a pull request, including a draft PR, without explicit user approval for that specific action. Ask first and wait. Silence or a general request to deliver does not count. Do not reopen a closed PR without explicit approval either.
 
 ## Changelog updates (mandatory)
 
 - Before finishing every run that changes this repository, update the `[Unreleased]` section of `CHANGELOG.md` with all notable changes made during that run, including fixes, tooling and repository workflow rules.
 - Use the existing Added, Changed and Fixed groups. Extend an existing entry when appropriate instead of duplicating it, and leave released sections unchanged.
 - Record only completed changes and verified results. Do not claim pending tests, captures or performance measurements passed. Follow the public documentation rules below.
-- A run with no repository changes does not need a changelog entry. Updating the changelog does not authorize creating a branch or PR.
+- A run with no repository changes does not need a changelog entry. Updating the changelog does not authorize creating a PR.
 
 ## What this is
 
@@ -41,6 +40,7 @@ sh scripts/perf/compare.sh <base-bin> <cand-bin> [runs] [agent]   # same-VM perf
 - `AETHER_TERMINAL_TIMING=1` logs cumulative PTY-to-GPUI canvas throughput and paint CPU time per output frame. Run a finite output workload in a visible terminal; elapsed time includes UI scheduling, grid snapshot, shaping and scene construction, but excludes GPU presentation. The core benchmark remains PTY/VT only. Timing is disabled by default and creates no timers.
 - Retrieval comparison (cut 005.3.1; `docs/ade/PERF-005.md`): `sh scripts/perf/retrieval.sh <out> [baseline-ref]` builds the GPUI-free `benches/retrieval` crate (it compiles `src/harness/tools/{files,search,paths,bound}.rs` and `src/harness/deadline.rs` by `#[path]`) for this checkout and the baseline (default `origin/main`) into `target/retrieval-bench`, and writes `baseline.json`, `candidate.json` and `comparison.json`. Keep `files.rs`/`search.rs` free of other crate imports or the benchmark stops building. The `Retrieval comparison` workflow runs it on macOS, Windows and Linux.
 - Contextual search workflows (cut 005.3.3; `docs/ade/PERF-005.md`): `sh scripts/perf/workflows.sh <out>` builds the same benchmark crate (it also compiles `src/harness/tools/{context,excerpt}.rs`) and writes `workflows.json`: evidence coverage, result bytes, tool calls and tool latency for search-only, search + read_file (whole file or window) and contextual search on identical tasks. Keep `context.rs`/`excerpt.rs` free of crate imports. `retrieval.sh` builds a baseline without `context.rs` with `--features before_context`.
+- Context accounting (cut 005.3.4; `docs/ade/PERF-005.md`): `sh scripts/perf/accounting.sh <out>` builds the same benchmark crate (it also compiles `src/harness/{context_window,footprint}.rs` and `src/harness/eval/rss.rs`) and writes `accounting.json` (window selection time, projection bytes and opaque estimate contribution for 10–800 turns, peak RSS; macOS adds `accounting-rss.json` from `/usr/bin/time -l`). Keep those three files free of crate imports. Provider request bytes come only from the evaluator (`context_accounting_growth`), estimate-vs-reported only from opt-in `--live` runs. `retrieval.sh` copies `footprint.rs` and `rss.rs` into baselines that lack them.
 - Parallel read widths (cut 005.3.2; `docs/ade/PERF-005.md`): `sh scripts/perf/parallel.sh <out>` builds the same benchmark crate (it also compiles `src/harness/tools/ordered.rs`) and writes `parallel.json` for widths 1, 2, 4 and 8. Keep `ordered.rs` free of crate imports. `Limits::read_width` (`parallel::READ_WIDTH`) is the selected width; 1 is the serial path.
 - Recorded warm-start performance: 353 ms p50 to first presented frame, 0.0–0.1% idle CPU and ~32 MB footprint (see README methodology). These are development measurements, not a fresh v0.0.1 benchmark. Tracked agent sessions use polling; idle measurements exclude them.
 

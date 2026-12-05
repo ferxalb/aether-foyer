@@ -11,6 +11,9 @@
 //! `parallel` (cut 005.3.2, candidate only) times batches of real retrieval calls through
 //! the harness's ordered window at concurrency widths 1, 2, 4 and 8.
 //!
+//! `accounting` (cut 005.3.4) times the context projection's window selection over growing
+//! histories and reports projection bytes and peak RSS.
+//!
 //! `workflows` (cut 005.3.3, candidate only) runs identical evidence-gathering tasks as
 //! search-plus-read workflows and as one contextual search, and reports evidence coverage,
 //! result bytes, tool calls and latency for each.
@@ -25,6 +28,9 @@ mod bound;
 #[path = "../../../src/harness/tools/context.rs"]
 mod context;
 #[allow(dead_code)]
+#[path = "../../../src/harness/context_window.rs"]
+mod context_window;
+#[allow(dead_code)]
 #[path = "../../../src/harness/deadline.rs"]
 mod deadline;
 #[cfg(not(feature = "before_context"))]
@@ -34,6 +40,9 @@ mod excerpt;
 #[allow(dead_code)]
 #[path = "../../../src/harness/tools/files.rs"]
 mod files;
+#[allow(dead_code)]
+#[path = "../../../src/harness/footprint.rs"]
+mod footprint;
 #[cfg(not(feature = "baseline"))]
 #[allow(dead_code)]
 #[path = "../../../src/harness/tools/ordered.rs"]
@@ -41,6 +50,9 @@ mod ordered;
 #[allow(dead_code)]
 #[path = "../../../src/harness/tools/paths.rs"]
 mod paths;
+#[allow(dead_code)]
+#[path = "../../../src/harness/eval/rss.rs"]
+mod rss;
 #[cfg(not(feature = "baseline"))]
 #[allow(dead_code)]
 #[path = "../../../src/harness/tools/search.rs"]
@@ -55,6 +67,7 @@ mod conformance;
 #[cfg(all(test, not(feature = "before_context")))]
 mod conformance_context;
 
+mod accounting;
 #[cfg(feature = "baseline")]
 mod baseline;
 mod cases;
@@ -112,6 +125,12 @@ fn main() {
             let report = workflows::run_all(&repo, &fixture, samples, &revision);
             println!("{}", serde_json::to_string_pretty(&report).unwrap());
         }
+        Some("accounting") => {
+            let samples = flag("--samples").map_or(30, |n| n.parse().expect("--samples"));
+            let revision = flag("--revision").unwrap_or_default();
+            let report = accounting::run_all(samples, &revision);
+            println!("{}", serde_json::to_string_pretty(&report).unwrap());
+        }
         Some("compare") => {
             let read = |i: usize| -> serde_json::Value {
                 let path = args
@@ -127,7 +146,8 @@ fn main() {
                 "usage: foyer-retrieval-bench run --fixture <dir> [--samples n] [--label l] \
                  [--revision r]\n       foyer-retrieval-bench parallel --fixture <dir> \
                  [--samples n] [--revision r]\n       foyer-retrieval-bench workflows --fixture \
-                 <dir> [--samples n] [--revision r]\n       foyer-retrieval-bench compare <baseline.json> \
+                 <dir> [--samples n] [--revision r]\n       foyer-retrieval-bench accounting [--samples n] \
+                 [--revision r]\n       foyer-retrieval-bench compare <baseline.json> \
                  <candidate.json>"
             );
             std::process::exit(2);

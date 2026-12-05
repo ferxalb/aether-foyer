@@ -31,6 +31,7 @@ mod crash;
 mod live;
 mod perf;
 mod perf_tools;
+pub mod rss;
 mod safety;
 mod state;
 mod tasks;

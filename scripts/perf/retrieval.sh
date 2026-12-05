@@ -38,6 +38,11 @@ if [ ! -f "$tools/ordered.rs" ]; then
     cp src/harness/tools/ordered.rs "$tools/"
 fi
 
+# And footprint.rs and eval/rss.rs (cut 005.3.4).
+[ -f "$scratch/baseline/src/harness/footprint.rs" ] || cp src/harness/footprint.rs "$scratch/baseline/src/harness/"
+mkdir -p "$scratch/baseline/src/harness/eval"
+[ -f "$scratch/baseline/src/harness/eval/rss.rs" ] || cp src/harness/eval/rss.rs "$scratch/baseline/src/harness/eval/"
+
 target="$candidate/target/retrieval-bench"
 cargo build --locked --release --manifest-path benches/retrieval/Cargo.toml \
     --target-dir "$target/candidate"

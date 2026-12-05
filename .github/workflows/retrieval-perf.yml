@@ -7,6 +7,10 @@ on:
       - "scripts/perf/retrieval.sh"
       - "scripts/perf/parallel.sh"
       - "scripts/perf/workflows.sh"
+      - "scripts/perf/accounting.sh"
+      - "src/harness/context_window.rs"
+      - "src/harness/footprint.rs"
+      - "src/harness/eval/rss.rs"
       - "src/harness/parallel.rs"
       - "src/harness/tools/**"
   workflow_dispatch:
@@ -47,6 +51,9 @@ jobs:
       - name: Compare search-plus-read workflows with contextual search
         shell: bash
         run: sh scripts/perf/workflows.sh "$RUNNER_TEMP/retrieval"
+      - name: Time context projection over growing histories, with peak RSS
+        shell: bash
+        run: sh scripts/perf/accounting.sh "$RUNNER_TEMP/retrieval"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

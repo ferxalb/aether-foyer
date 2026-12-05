@@ -248,3 +248,7 @@ fn append(block: &mut Map<String, Value>, key: &str, text: &str) {
         s.push_str(text);
     }
 }
+
+#[cfg(test)]
+#[path = "usage_tests.rs"]
+mod usage_tests;

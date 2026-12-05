@@ -11,6 +11,7 @@ mod deadline;
 pub mod eval;
 pub mod execute;
 pub mod fixture_repo;
+pub mod footprint;
 pub mod journal;
 pub mod openai;
 pub mod parallel;

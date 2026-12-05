@@ -11,13 +11,11 @@
 //!   Foyer subtracted what the server named, so the sum is the server's prompt total again,
 //!   exact whenever `input` was reported.
 //! * **Output** includes thinking/reasoning on both. Only OpenAI reports the reasoning part
-//!   (`reasoning`); Anthropic does not, so the visible part is unknown there, never `output`.
+//!   (`reasoning`); Anthropic does not, so the non-reasoning part is unknown there.
 //! * **Estimates** (bytes / 3, [`super::context::estimate`]) steer context selection and are
 //!   never mixed with reported counts: [`compare`] puts them side by side and says so.
 //!
 //! Nothing here changes what a request sends or which turns it keeps.
-
-use serde_json::Value;
 
 use crate::work::turn_event::Usage;
 
@@ -75,8 +73,9 @@ pub fn prompt(family: Family, usage: &Usage) -> Option<Prompt> {
     })
 }
 
-/// Output tokens that were not reasoning, only when both counts were reported.
-pub fn visible_output(usage: &Usage) -> Option<u64> {
+/// Output tokens that were not reasoning, only when both counts were reported. Anthropic
+/// never reports the reasoning part, so this is `None` there, never `output`.
+pub fn non_reasoning_output(usage: &Usage) -> Option<u64> {
     Some(usage.output?.saturating_sub(usage.reasoning?))
 }
 
@@ -112,40 +111,4 @@ pub fn compare(family: Family, estimated: u64, usage: &Usage) -> Option<Accuracy
     })
 }
 
-/// Sizes of a projected conversation, measured from the messages themselves.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Footprint {
-    /// Serialized bytes of the messages: the part of the request body they account for.
-    pub wire_bytes: usize,
-    /// Bytes of opaque replay payload inside them (signatures, redacted or encrypted
-    /// reasoning). The estimate counts these as text; the providers do not bill them as such.
-    pub opaque_bytes: usize,
-    pub blocks: usize,
-}
-
-/// Measures `messages` without changing them.
-pub fn footprint(messages: &[Value]) -> Footprint {
-    let mut f = Footprint {
-        wire_bytes: serde_json::to_string(messages).map_or(0, |s| s.len()),
-        ..Footprint::default()
-    };
-    let blocks = messages
-        .iter()
-        .filter_map(|m| m["content"].as_array())
-        .flatten();
-    for block in blocks {
-        f.blocks += 1;
-        f.opaque_bytes += opaque_len(block);
-    }
-    f
-}
-
-fn opaque_len(block: &Value) -> usize {
-    let len = |v: &Value| v.as_str().map_or(0, str::len);
-    match block["type"].as_str() {
-        Some("thinking") => len(&block["signature"]),
-        Some("redacted_thinking") => len(&block["data"]),
-        Some(super::provider::OPENAI_REASONING) => len(&block["item"]["encrypted_content"]),
-        _ => 0,
-    }
-}
+pub use super::footprint::{Footprint, footprint};

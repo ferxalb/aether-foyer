@@ -30,17 +30,24 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   there. On `09d55b6`, with that fix, the Linux application test step and macOS arm64 CI
   passed; macOS x86_64 was still running when this was recorded.
 
+- **Repository workflow rule.** `CLAUDE.md` now forbids creating branches outright (no approval overrides it) and keeps pull requests behind explicit per-action approval.
+
 - **Provider-aware token accounting (cut 005.3.4, not yet built or run).** `Usage` gains
   `reasoning`, the part of `output` that OpenAI reports as reasoning tokens (Chat Completions
   and Responses); Anthropic leaves it unreported. It is journaled only when reported, so
-  existing logs encode identically and still decode. New `src/harness/accounting.rs` reads usage per
-  provider (exact or lower-bound prompt total, visible output only when both counts exist,
-  estimate against reported, wire and opaque-payload footprint of a projection). Context
-  selection, the estimate and requests are unchanged. The evaluator gains projection-growth
-  measurements (10 to 800 turns, with opaque reasoning blocks) and live runs record estimate
-  against reported per request. Unit tests are written but nothing was compiled or run locally
-  (repository rule) and no CI run, measurement or macOS and Windows validation exists yet.
-  See `docs/ade/PERF-005.md` and `docs/ade/PROVIDERS.md`.
+  existing logs encode as before and still decode. `src/harness/accounting.rs` reads usage per
+  provider (exact or lower-bound prompt total, non-reasoning output only when both counts
+  exist, estimate against reported) and `footprint.rs` measures projections. Projection bytes,
+  provider request bytes (built by each adapter) and peak RSS (from the operating system,
+  absent where a process cannot read it) are reported apart; the opaque payload's share of the
+  estimate is the opaque estimate contribution. New `scripts/perf/accounting.sh` adds a
+  portable growth benchmark (10 to 800 turns) to the `Retrieval comparison` workflow for
+  macOS, Windows and Linux, and the evaluator reports the same with real adapters; estimate
+  against reported stays an opt-in `--live` calibration. Tests cover missing, malformed and
+  inconsistent usage, journal compatibility and provider normalization. Context selection,
+  the estimate and requests are unchanged. Nothing was compiled or run locally (repository
+  rule), so no CI result, measurement or macOS and Windows validation exists yet. See
+  `docs/ade/PERF-005.md` and `docs/ade/PROVIDERS.md`.
 
 - **In-app updater (not yet released).** New `src/update/` module modeled on Tauri's updater: version ordering with stable and `-rc.N` releases (no downgrades, RCs opt-in), a parser for the Tauri `latest.json` format with per-platform selection and HTTPS-only URLs, streamed minisign verification (new `minisign-verify` dependency with no transitive dependencies, plus `base64`, `flate2` and `tar`), a bounded HTTPS fetcher, safe tar.gz extraction (no links or escaping paths), staged-bundle checks (version, runnable executable, code signature on macOS) and an in-place swap that keeps one previous version, with restore. The workspace gets an Updates area in Settings › About (check, download and install, cancel, restore previous, automatic check and release-candidate switches), a "Check for updates" palette command and a sidebar entry while an update is pending. The new version applies at the next launch and running sessions are never interrupted. Config gains `update_check` (default on) and `update_rc` (default off). Nothing is verified by CI yet: the code and its unit and UI tests are written but not compiled or run, no public key is pinned (the UI says the build cannot update and downloads nothing) and the release workflow does not yet publish `latest.json` or minisign signatures. `CLAUDE.md` release rules now describe minisign verification instead of SSH-signed `install.sh` artifacts; the install script and SSH signing remain as legacy until the release pipeline is migrated.
 
