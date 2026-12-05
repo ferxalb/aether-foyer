@@ -30,6 +30,11 @@ if [ ! -f "$tools/search.rs" ]; then
     cp src/harness/tools/bound.rs "$tools/"
 fi
 
+# The benchmark crate also compiles ordered.rs (cut 005.3.2); older baselines lack it.
+if [ ! -f "$tools/ordered.rs" ]; then
+    cp src/harness/tools/ordered.rs "$tools/"
+fi
+
 target="$candidate/target/retrieval-bench"
 cargo build --locked --release --manifest-path benches/retrieval/Cargo.toml \
     --target-dir "$target/candidate"

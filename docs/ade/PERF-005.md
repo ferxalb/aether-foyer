@@ -305,3 +305,9 @@ provisional 4.
   bounded, so more calls than the width can be started without a recorded result. A crash at
   that point would record each of them as `tool.unknown`.
 - `Linux CI` was still running when this was written. `Installer integrity` passed.
+
+Fixes written after those runs, not yet run in CI: `Window::has_room` now also requires fewer
+than `PENDING` (2) times the width jobs submitted and not yet taken, and `make_room` hands
+every in-order finished result to the loop before waiting, so a crash leaves at most
+`2 × read_width` reads running. The loop test now asserts that bound and the window has a test
+for a slow oldest job. `retrieval.sh` copies `ordered.rs` into a baseline tree that lacks it.

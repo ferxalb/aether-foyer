@@ -4,8 +4,9 @@
 //! that finished early waits until every older one has been taken. With a width of 1 a job
 //! runs on the caller's thread when submitted, so the serial path is unchanged.
 //!
-//! Waiting results are kept until taken, so memory grows with the jobs submitted and not yet
-//! taken; the caller bounds that (one model response's calls, each result bounded).
+//! Waiting results are bounded too: a job starts only while fewer than [`PENDING`] times the
+//! width are submitted and not yet taken, so a slow oldest job cannot let finished results (or
+//! the jobs behind them) pile up without limit. Each result is bounded by the caller.
 //!
 //! The window only runs jobs. It never decides what may run in parallel and never records
 //! anything; the caller owns both (see `harness::parallel`). No crate imports, so the
@@ -15,6 +16,9 @@ use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, Scope};
+
+/// Submitted-and-not-taken jobs allowed per slot of width.
+pub const PENDING: usize = 2;
 
 type Done<R> = (usize, thread::Result<R>);
 
@@ -48,9 +52,10 @@ impl<'scope, 'env, R: Send + 'scope> Window<'scope, 'env, R> {
         }
     }
 
-    /// Whether another job may start now.
+    /// Whether another job may start now: fewer than `width` run and fewer than
+    /// `PENDING * width` are submitted and not yet taken.
     pub fn has_room(&self) -> bool {
-        self.running < self.width
+        self.running < self.width && self.submitted - self.taken < PENDING * self.width
     }
 
     /// Whether every submitted result was taken.
@@ -58,14 +63,23 @@ impl<'scope, 'env, R: Send + 'scope> Window<'scope, 'env, R> {
         self.taken == self.submitted
     }
 
-    /// Waits until any running job finishes, so there is room again.
-    pub fn wait_for_room(&mut self) {
-        while !self.has_room() {
+    /// Makes room for one more job. Every result that is next in order and finished is handed
+    /// to `take` (which frees pending room); then it returns if there is room, else waits for
+    /// one running job to finish and repeats. It cannot hang: no room with nothing to take
+    /// means the oldest job is still running.
+    pub fn make_room<E>(&mut self, mut take: impl FnMut(R) -> Result<(), E>) -> Result<(), E> {
+        loop {
+            while let Some(result) = self.try_next() {
+                take(result)?;
+            }
+            if self.has_room() {
+                return Ok(());
+            }
             self.receive();
         }
     }
 
-    /// Starts `job`. The caller must [`Window::wait_for_room`] first when there is no room.
+    /// Starts `job`. The caller must [`Window::make_room`] first when there is no room.
     pub fn submit(&mut self, job: impl FnOnce() -> R + Send + 'scope) {
         assert!(self.has_room(), "the window is full");
         let index = self.submitted;
@@ -136,8 +150,12 @@ mod tests {
             std::thread::scope(|s| {
                 let mut window = Window::new(s, width);
                 for i in 0..20u64 {
-                    window.wait_for_room();
-                    out.extend(window.try_next());
+                    window
+                        .make_room(|r| {
+                            out.push(r);
+                            Ok::<(), ()>(())
+                        })
+                        .unwrap();
                     let (running, peak) = (&running, &peak);
                     window.submit(move || {
                         let now = running.fetch_add(1, Ordering::SeqCst) + 1;
@@ -171,7 +189,7 @@ mod tests {
             window.submit(move || open.recv().map(|_| 0).unwrap_or(0));
             window.submit(|| 1);
             // The second job finishes while the first still waits: its slot frees.
-            window.wait_for_room();
+            window.make_room(|_| Ok::<(), ()>(())).unwrap();
             assert!(window.has_room());
             window.submit(|| 2);
             assert_eq!(window.try_next(), None, "the oldest result comes first");
@@ -180,6 +198,31 @@ mod tests {
             assert_eq!(window.next(), Some(1));
             assert_eq!(window.next(), Some(2));
             assert_eq!(window.next(), None);
+        });
+    }
+
+    #[test]
+    fn finished_results_behind_a_slow_job_are_bounded() {
+        let (gate, open) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|s| {
+            let mut window = Window::new(s, 2);
+            window.submit(move || open.recv().map(|_| 0).unwrap_or(0));
+            for i in 1..=3 {
+                window.make_room(|_| Ok::<(), ()>(())).unwrap();
+                window.submit(move || i);
+            }
+            // Jobs 1..=3 finish; none can be taken before job 0.
+            while window.running > 1 {
+                window.receive();
+            }
+            assert!(!window.has_room(), "4 submitted and none taken");
+            assert_eq!(window.try_next(), None);
+            gate.send(()).unwrap();
+            let mut out = Vec::new();
+            while let Some(r) = window.next() {
+                out.push(r);
+            }
+            assert_eq!(out, vec![0, 1, 2, 3]);
         });
     }
 

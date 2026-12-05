@@ -16,8 +16,9 @@
 //! nothing more, waits for the reads already started (each observes the stop on its own) and
 //! records their results, so no call is left `Running` when the turn ends. Recovery is
 //! unchanged: a crash leaves the reads started and not recorded as completed running, each
-//! recorded as `tool.unknown` on load. Results waiting for an older one are bounded by the
-//! response's calls (at most `max_calls`), each bounded by the result limit.
+//! recorded as `tool.unknown` on load. A read starts only while fewer than `PENDING` (2) times
+//! the width are started and not recorded, so a slow read cannot let results pile up behind
+//! it: a crash leaves at most `2 × read_width` reads running in the journal.
 //!
 //! [`Limits::read_width`]: super::turn_loop::Limits::read_width
 
@@ -70,8 +71,7 @@ pub fn run_calls(
                 .then(|| calls::screen(rec.turn(), env, call, running.make_contiguous()))
                 .flatten();
             if let Some(invocation) = read {
-                window.wait_for_room();
-                record_finished(rec, &mut window, &mut running)?;
+                window.make_room(|result| record(rec, &mut running, result))?;
                 if cancel.stop().is_some() {
                     drain(rec, &mut window, &mut running)?;
                     return Ok(Flow::Stop);
@@ -110,18 +110,6 @@ fn record(
     let call = running.pop_front().expect("one call per result");
     let (ok, result) = calls::tool_result(result);
     calls::complete(rec, call, ok, &result)
-}
-
-/// Records the results that are next in proposal order and already finished.
-fn record_finished(
-    rec: &mut Recorder,
-    window: &mut Reads<'_, '_>,
-    running: &mut VecDeque<u32>,
-) -> Result<(), String> {
-    while let Some(result) = window.try_next() {
-        record(rec, running, result)?;
-    }
-    Ok(())
 }
 
 /// The serial barrier: waits for every read in flight and records each, in proposal order.

@@ -104,7 +104,7 @@ fn reads_overlap_within_the_width_and_are_recorded_in_proposal_order() {
             };
             peak = peak.max(open);
         }
-        assert!(peak <= w, "width {w}: {log:?}");
+        assert!(peak <= 2 * w, "width {w}: at most 2 x width open: {log:?}");
         if w == 1 {
             let serial: Vec<String> = (1..=8)
                 .flat_map(|c| [format!("S{c}"), format!("C{c}")])

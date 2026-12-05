@@ -91,10 +91,12 @@ fn batch(
     std::thread::scope(|s| {
         let mut window = Window::new(s, width);
         for call in calls {
-            window.wait_for_room();
-            while let Some(result) = window.try_next() {
-                out.push(result);
-            }
+            window
+                .make_room(|result| {
+                    out.push(result);
+                    Ok::<(), ()>(())
+                })
+                .unwrap();
             window.submit(move || run(root, call, cancel));
         }
         while let Some(result) = window.next() {

@@ -12,9 +12,11 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   recorded in proposal order by the loop's thread alone. Edits, commands and every other call
   wait for the reads in flight, then run alone as before. Stop, the turn deadline, approvals,
   repeat limits (counting reads in flight) and crash recovery are unchanged. The default width
-  of 4 is provisional. Not complete: in CI, one of the new loop tests failed on macOS because
-  results waiting behind a slower read are not yet bounded, and the width benchmark did not
-  build against the baseline tree. Details are in `docs/ade/PERF-005.md`.
+  of 4 is provisional. A read now starts only while fewer than twice the width are started and
+  not yet recorded, so results waiting behind a slow read are bounded (`Window::make_room`
+  replaces `wait_for_room`). `scripts/perf/retrieval.sh` copies `ordered.rs` into a baseline
+  tree that lacks it. These two fixes are written but not yet verified in CI, and no width has
+  been selected. Details are in `docs/ade/PERF-005.md`.
 
 - **Repository retrieval (cut 005.3.1).** `list_files` and `search_text` now walk the
   project with the `ignore` crate (ripgrep's walker). They skip what the repository excludes
