@@ -23,6 +23,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   byte at every width on macOS, Windows and Linux, and the window's tests passed on all three.
   Eight searches in one response ran 2.0–2.5× faster than serial on macOS and 1.8–1.9× on
   Windows; a batch of small reads, or a single call, costs a fraction of a millisecond more.
+  Linux and macOS CI (arm64, x86_64) passed with width 8.
   Details are in `docs/ade/PERF-005.md`.
 
 - **Repository retrieval (cut 005.3.1).** `list_files` and `search_text` now walk the

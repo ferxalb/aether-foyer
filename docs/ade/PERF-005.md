@@ -351,6 +351,8 @@ Linux, which is secondary here, selected 4 in both runs, with the same pattern a
   failure, `workspace::root::tests::sessions::sessions_are_independent_real_terminals_scoped_to_projects`,
   which timed out after 15 s waiting for shell output in a PTY. The re-run of that job passed
   (496 passed, 8 ignored), so it is recorded as a timing flake in a test this cut does not touch.
+- With the width set to 8 (`a43efc9`), `Linux CI` and `macOS universal CI` (arm64, x86_64 and
+  packaging) passed on the first attempt, 496 passed and 8 ignored on each test job.
 - Earlier, `Retrieval comparison` failed on all three platforms while building the baseline
   tree, which lacked `ordered.rs`. `retrieval.sh` now copies it, and both runs above passed
   that step against baseline `fa19fce`.
