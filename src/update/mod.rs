@@ -15,18 +15,17 @@ pub mod bundle;
 pub mod extract;
 pub mod fetch;
 pub mod manifest;
+mod preview;
 pub mod run;
 pub mod verify;
 pub mod version;
 
-/// Where the signed `latest.json` of the newest stable release is published.
+/// Where the `latest.json` of the newest stable release is published.
 pub const ENDPOINT: &str =
     "https://github.com/ferxalb/aether-foyer/releases/latest/download/latest.json";
 
-/// The updater's minisign public key, in the form `tauri signer generate` writes
-/// (base64 of the `.pub` file). Empty until the release key pair is generated and its public
-/// half is pinned here; while empty the updater reports [`Error::NoKey`] and never downloads.
-pub const PUBLIC_KEY: &str = "";
+/// Release Minisign public key, encoded as base64 of the complete public key file.
+pub const PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkgNjIyRTVBREQzNzJEMjcyOApSV1FvSnkwMzNWb3VZcCtSVTB4STFuWVVLbzhmVzVxVjcxeEluYWFmTGM2SXVHZU9EcmMyTzVJMgo=";
 
 /// Everything that can stop an update before it changes anything.
 #[derive(Debug, PartialEq)]

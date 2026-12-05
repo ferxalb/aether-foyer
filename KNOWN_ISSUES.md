@@ -1,6 +1,6 @@
 # Known issues
 
-Latest stable release: **v0.0.1**. Release candidate: **v0.0.2-rc.1**. The limitations below still apply.
+The limitations below apply to **v0.0.2**.
 
 - Linux builds and unit tests run in CI, but full desktop behavior remains unverified. Windows remains unverified.
 - Intel GUI behavior and the macOS 12 deployment target still require manual testing on the corresponding hardware/OS.

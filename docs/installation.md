@@ -30,36 +30,19 @@ The initial shell script is trusted through GitHub HTTPS and repository control.
 
 The bundle is ad-hoc signed for structural integrity. **SSH artifact signing is not Apple Developer ID signing or notarization**, so it does not establish Gatekeeper trust. Do not strip quarantine or disable Gatekeeper in the installer. Developer ID and notarization remain separate release work.
 
-## Release candidates
+## In-app updates
 
-The first preview for v0.0.2 is **v0.0.2-rc.1**. RCs are signed with the same
-release key and verified like stable releases. They are marked as prereleases;
-the usual installer command continues to select the latest stable version.
+Starting with **v0.0.2**, standalone copies of `Foyer.app` can check for
+updates in **Settings → About**. Download and extract the universal archive
+from GitHub Releases and place the app in a writable Applications folder.
+Keep the standalone copy separate from any symlink managed by the shell installer.
 
-To update an existing managed installation to this RC:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/install.sh | sh -s -- update v0.0.2-rc.1
-```
-
-For a first installation, replace `update` with `install`. The installer must be
-the current script: the original v0.0.1 script accepts stable versions only.
-No compilation is required on your computer.
-
-You can run the update inside Foyer. It downloads and verifies the RC, retains
-the existing installation for rollback and changes the app selected for the next
-launch. It does not replace the running process or transfer its live sessions.
-Finish or safely pause your agents, save anything needed from the current
-conversation, then quit and reopen Foyer from your home Applications folder.
-Quitting still stops the running child processes; restoring saved tabs starts
-fresh processes rather than reconnecting them.
-
-Status and rollback use the same installer commands documented above. Rollback
-switches back to the retained build; restart when ready. Explicit RC updates
-compare their numeric candidate number, and the stable release of the same base
-version supersedes all of its RCs. While an RC newer than the latest stable is
-installed, the default update command refuses to downgrade it; use rollback to
-return to the previous stable version.
+In About, choose **Check for updates**, then **Download and install** when a
+release is available. Foyer verifies the signed archive, keeps the previous
+bundle for rollback and starts the new version the next time you open it.
+Enable **Include release candidates** in About to check for previews.
+For copies managed by the shell installer, use its `update` and `rollback`
+commands.
 
 ## Why universal
 
@@ -74,7 +57,7 @@ Linux and Windows are outside this binary release pipeline. Their full applicati
 
 ## Release operation
 
-The current candidate is **v0.0.2-rc.1**. A release tag must match the package
+A release tag must match the package
 version and lockfile and point to a validated commit on `main`. Update those
 versions and the dated changelog before tagging each candidate or stable release.
 Review [known issues](../KNOWN_ISSUES.md) and smoke-test actual agent sessions;
@@ -83,13 +66,13 @@ CI success alone does not verify desktop interaction or long-running behavior.
 Once that preparation is complete, pushing the matching tag publishes the release automatically:
 
 ```sh
-git tag v0.0.2-rc.1
-git push origin v0.0.2-rc.1
+git tag v0.0.2
+git push origin v0.0.2
 ```
 
 RC tags use the form `vX.Y.Z-rc.N`, with a positive candidate number. The workflow publishes them as prereleases without marking them latest. Stable tags retain the stable publication behavior.
 
-The tag must match the `Cargo.toml` version and point at a commit on `main`. The `Release` workflow then verifies this, builds and tests natively on ARM64 and Intel, packages the universal app, signs the checksum manifest, creates the release with the archive, `SHA256SUMS` and `SHA256SUMS.sig` in one operation and installs the published release on both architectures. Nobody needs to be present, and a release is never visible without its signature. If a step before publication fails, nothing is published. If only the final install test fails, the release exists and the run is marked failed; fix forward with a new version and never move a tag.
+The tag must match the `Cargo.toml` version and point at a commit on `main`. The `Release` workflow then verifies this, builds and tests natively on ARM64 and Intel, packages the universal app, signs the archive with Minisign and the checksum manifest with SSH, publishes the archive, signatures, checksums and `latest.json` together and installs the published release on both architectures. Nobody needs to be present, and a release is never visible without its signature. If a step before publication fails, nothing is published. If only the final install test fails, the release exists and the run is marked failed; fix forward with a new version and never move a tag.
 
 ### One-time setup
 
@@ -104,6 +87,11 @@ If the key is protected by a passphrase, also store the passphrase; the workflow
 ```sh
 gh secret set FOYER_RELEASE_SIGNING_KEY_PASSPHRASE --env release --repo ferxalb/aether-foyer
 ```
+
+The in-app updater uses a separate Minisign key. Store its private half as
+`FOYER_UPDATE_SIGNING_KEY` in the same environment and pin the base64-encoded
+public key file in `src/update/mod.rs`. CI verifies the archive signature
+against this pin before publishing.
 
 The signing step refuses any key that does not match the pinned one. Trade-off: the key is now held by GitHub Actions, so anyone who can push tags or change workflows on this repository can publish a release the installer will trust. Consider protecting `main` and restricting who can create `v*` tags in the repository settings. Rotating the key means changing the pin in `install.sh` and releasing a new installer.
 

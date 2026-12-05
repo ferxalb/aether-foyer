@@ -40,6 +40,11 @@ pub fn retain_dir(data: &Path) -> PathBuf {
 pub fn check(fetcher: &Fetcher, endpoint: &str, current: &Version, allow_rc: bool) -> Result<Check, Error> {
     let text = fetcher.text(endpoint, MAX_MANIFEST_BYTES)?;
     let release = manifest::parse(&text, &manifest::platform_keys())?;
+    let release = if allow_rc && endpoint == super::ENDPOINT {
+        super::preview::newer_release(fetcher, release.version.max(*current)).unwrap_or(release)
+    } else {
+        release
+    };
     Ok(match evaluate(current, &release.version, allow_rc) {
         Outcome::Available => Check::Available(release),
         Outcome::UpToDate => Check::UpToDate,

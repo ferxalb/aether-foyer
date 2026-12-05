@@ -28,7 +28,7 @@ impl std::fmt::Display for BundleError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             BundleError::NotABundle => f.write_str("Foyer is not running from an app bundle"),
-            BundleError::Legacy => f.write_str("this copy is managed by the shell installer; reinstall Foyer once to enable in-app updates"),
+            BundleError::Legacy => f.write_str("use the shell installer to update this copy of Foyer"),
             BundleError::Missing(what) => write!(f, "the update has no {what}"),
             BundleError::NotExecutable => f.write_str("the update's executable is not runnable"),
             BundleError::WrongVersion { expected, found } => {

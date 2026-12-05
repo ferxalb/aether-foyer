@@ -46,7 +46,7 @@ Then open **Foyer** from your home Applications folder (`~/Applications/Foyer.ap
 
 The installer downloads a prebuilt release and verifies its distribution signature and integrity. The app is **not yet Apple Developer ID signed or notarized**. See the [installation guide](docs/installation.md) for details about verification and macOS security restrictions.
 
-**Versions documented in this repository:** stable `v0.0.1` and preview `v0.0.2-rc.1`. The standard install command selects the latest published stable release. To try the preview, follow the [release candidate instructions](docs/installation.md#release-candidates).
+**Stable release:** `v0.0.2`. See [installation and updates](docs/installation.md) for both the shell installer and the in-app updater.
 
 ### Linux and Windows
 
