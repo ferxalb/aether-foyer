@@ -493,5 +493,6 @@ including `context_tests`, the `context` and `excerpt` unit tests, `search_tests
 `parallel_tests`, one of which now runs a contextual search). `Linux CI` ran 510 passed and 1
 failed: `usage::codex_rpc::tests::missing_binary_and_server_errors`, with "Text file busy"
 when the test executed a stand-in script it had just written. That code is unrelated to this
-cut, and the race is fixed in `09d55b6`. Linux, macOS arm64 and macOS x86_64 runs on that
-commit were still in progress when these results were recorded.
+cut, and the race is fixed in `09d55b6`. On that commit the `Linux CI` application test step
+passed (run 47567564325) and `macOS universal CI` passed on arm64 (run 47567566355). The
+x86_64 job was still running when these results were recorded.
