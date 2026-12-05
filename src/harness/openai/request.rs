@@ -69,7 +69,6 @@ pub fn headers(config: &OpenAiConfig) -> Vec<(String, String)> {
         let key = String::from_utf8_lossy(key.expose_for_storage()).into_owned();
         match &config.auth {
             Auth::Bearer => headers.push(("authorization".into(), format!("Bearer {key}"))),
-            Auth::Header(name) => headers.push((name.to_ascii_lowercase(), key)),
             Auth::None => {}
         }
     }
@@ -213,14 +212,6 @@ mod tests {
         assert_eq!(get("http-referer"), Some("https://example.test"));
         assert_eq!(get("accept"), Some("text/event-stream"));
         assert!(get("user-agent").unwrap().starts_with("aether-foyer/"));
-
-        config.auth = Auth::Header("api-key".into());
-        let h = headers(&config);
-        assert!(h.iter().all(|(k, _)| k != "authorization"));
-        assert!(
-            h.iter()
-                .any(|(k, v)| k == "api-key" && v == "sk-test-secret")
-        );
 
         config.auth = Auth::None;
         assert!(

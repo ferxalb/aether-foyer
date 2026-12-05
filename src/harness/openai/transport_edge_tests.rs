@@ -12,19 +12,6 @@ fn keys_travel_only_as_configured_and_never_to_a_redirect_target() {
         "keyless means no header"
     );
 
-    let (_, server) = run_with(
-        vec![ok()],
-        |c| c.auth = super::Auth::Header("api-key".into()),
-        &Cancel::default(),
-    );
-    let headers = &server.requests()[0].headers;
-    assert!(
-        headers
-            .iter()
-            .any(|(k, v)| k == "api-key" && v == "test-key-not-real")
-    );
-    assert!(headers.iter().all(|(k, _)| k != "authorization"));
-
     let redirect = Reply {
         status: 307,
         headers: vec![("location".into(), "http://127.0.0.1:1/elsewhere".into())],

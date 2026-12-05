@@ -83,8 +83,6 @@ impl Api {
 pub enum Auth {
     /// `Authorization: Bearer <key>` (OpenAI and most servers).
     Bearer,
-    /// The key in a named header (`api-key` on Azure).
-    Header(String),
     /// No credentials (local servers).
     None,
 }
@@ -144,6 +142,7 @@ pub struct OpenAiConfig {
 
 impl OpenAiConfig {
     /// OpenAI itself.
+    #[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
     pub fn openai(key: ApiKey) -> Self {
         Self::new(OPENAI_BASE_URL, Some(key), Dialect::openai())
     }
@@ -207,6 +206,7 @@ impl OpenAiConfig {
     }
 
     /// True for a plain-http server on this computer (never for a remote host).
+    #[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
     pub fn is_loopback(&self) -> bool {
         check_base(&self.base_url).is_ok_and(|b| !b.https && b.loopback)
     }

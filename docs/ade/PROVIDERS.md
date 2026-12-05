@@ -106,7 +106,7 @@ One adapter, a few switches (`openai/config.rs`). The preset is chosen from the 
 | `reasoning_effort` | yes | no |
 | `store: false` | yes | no |
 | `stream_options.include_usage` | yes | yes (switchable) |
-| auth | `Bearer` | `Bearer`, a named header (`api-key`), or none |
+| auth | `Bearer` | `Bearer`, or none |
 
 ## Streaming and assembly
 

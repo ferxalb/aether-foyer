@@ -39,6 +39,7 @@ mod responses_tests;
 #[cfg(test)]
 mod tests;
 
-pub use config::{Api, Auth, Dialect, OpenAiConfig, TokenParam};
-pub use retry::RetryPolicy;
+#[cfg(test)]
+pub use config::Dialect;
+pub use config::{Api, OpenAiConfig};
 pub use transport::OpenAi;
