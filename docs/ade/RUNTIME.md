@@ -93,6 +93,9 @@ executes.
 
 ## Provider adapter (Anthropic Messages API)
 
+(The OpenAI adapter (Responses and Chat Completions), and the canonical transcript both translate from and
+to, are described in PROVIDERS.md.)
+
 - `POST {endpoint}/v1/messages`, `anthropic-version: 2026-10-21`, `x-api-key`. The endpoint
   must be `https`, or `http` on loopback for the test fixture.
 - Body: `model`, `max_tokens` (16,000), `stream: true`, `tools` (each with

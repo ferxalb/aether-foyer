@@ -11,8 +11,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, EventEmitter, KeyBinding, SharedString,
-    Subscription, Task, Window, actions,
+    AppContext as _, Context, Entity, EventEmitter, KeyBinding, SharedString, Subscription, Task,
+    Window, actions,
 };
 
 use crate::ui::input::{InputEvent, InputState, TextareaState};
@@ -40,6 +40,8 @@ mod kit;
 mod output_view;
 mod persist;
 mod provider;
+mod provider_kind;
+mod provider_openai_settings;
 mod provider_settings;
 mod recall;
 mod runs;
@@ -151,6 +153,8 @@ pub(super) struct WorkSurface {
     composer: Entity<TextareaState>,
     /// The API key field of Settings › Agents (masked; cleared once saved).
     key_input: Entity<InputState>,
+    /// The endpoint and model fields of the OpenAI family in Settings › Agents.
+    provider_inputs: provider_kind::ProviderInputs,
     /// The model picker shown in Agent mode.
     model_select: Entity<SelectState>,
     /// Running agent turns, per session.
@@ -235,6 +239,7 @@ impl WorkSurface {
             drafts: drafts::Drafts::default(),
             model_select,
             key_input: cx.new(|cx| InputState::new(window, cx).masked(true)),
+            provider_inputs: provider_kind::ProviderInputs::new(window, cx),
             agents: agent::Agents::default(),
             provider,
             update_placeholder_later: false,

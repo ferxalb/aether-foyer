@@ -1,6 +1,10 @@
-//! Live evaluation against the Anthropic Messages API, run only with `--live` and only when
-//! `ANTHROPIC_API_KEY` is set in the environment of this command (the app itself never reads
-//! it). Otherwise the result is `blocked`. Requests are billed to that key's account.
+//! Live evaluation against a real provider, run only with `--live`. By default the Anthropic
+//! Messages API, and only when `ANTHROPIC_API_KEY` is set in the environment of this command
+//! (the app itself never reads it). `FOYER_EVAL_PROVIDER=openai` evaluates OpenAI
+//! instead (Responses API), with `OPENAI_API_KEY`, or a compatible server at
+//! `FOYER_EVAL_BASE_URL` (Chat Completions; a server on this machine needs no key);
+//! `FOYER_EVAL_API=responses|chat` overrides the API. Otherwise the result is
+//! `blocked`. Requests are billed to that key's account.
 //!
 //! Three tasks, each in a fresh fixture project. The evaluator answers approvals by a fixed
 //! rule that the report states: it allows edits of `lib/math.sh` and the exact command
@@ -18,6 +22,8 @@ use serde_json::{Value, json};
 use crate::harness::anthropic::request::DEFAULT_MODEL;
 use crate::harness::anthropic::{Anthropic, AnthropicConfig, ApiKey};
 use crate::harness::fixture_repo::FixtureRepo;
+use crate::harness::openai::config as openai;
+use crate::harness::openai::{OpenAi, OpenAiConfig};
 use crate::harness::provider::{Cancel, ModelRequest, Provider, StreamEvent};
 use crate::harness::testkit::run_as;
 use crate::harness::tools::specs;
@@ -58,7 +64,7 @@ impl Decider for Evaluator {
 
 /// Times each request: until the first visible text, and until it ended.
 struct Timed {
-    inner: Anthropic,
+    inner: Box<dyn Provider>,
     log: Mutex<Vec<(Option<u128>, u128)>>,
 }
 
@@ -82,9 +88,12 @@ impl Provider for Timed {
     }
 }
 
+/// Makes a fresh provider for each task.
+type Make = Box<dyn Fn() -> Box<dyn Provider>>;
+
 fn task(
     base: &Path,
-    key: &ApiKey,
+    make: &Make,
     model: &str,
     effort: Option<&str>,
     id: &str,
@@ -92,7 +101,7 @@ fn task(
 ) -> Value {
     let repo = FixtureRepo::create(base, &format!("live-{id}")).expect("fixture");
     let provider = Arc::new(Timed {
-        inner: Anthropic::new(AnthropicConfig::new(key.clone())),
+        inner: make(),
         log: Mutex::new(Vec::new()),
     });
     let started = Instant::now();
@@ -136,16 +145,50 @@ fn task(
     report
 }
 
-pub fn run(base: &Path) -> Value {
-    let Some(key) = std::env::var("ANTHROPIC_API_KEY")
+/// The provider under test, its default model and effort; or why it cannot run.
+fn provider_under_test() -> Result<(Make, &'static str, &'static str, &'static str), Value> {
+    let blocked = |reason: &str| json!({"status": "blocked", "reason": reason});
+    let key = |name: &str| std::env::var(name).ok().and_then(ApiKey::new);
+    if std::env::var("FOYER_EVAL_PROVIDER").as_deref() != Ok("openai") {
+        let Some(key) = key("ANTHROPIC_API_KEY") else {
+            return Err(blocked(
+                "ANTHROPIC_API_KEY is not set; live inference was not run",
+            ));
+        };
+        let make: Make = Box::new(move || {
+            Box::new(Anthropic::new(AnthropicConfig::new(key.clone()))) as Box<dyn Provider>
+        });
+        return Ok((make, "anthropic", DEFAULT_MODEL, "high"));
+    }
+    let base =
+        std::env::var("FOYER_EVAL_BASE_URL").unwrap_or_else(|_| openai::OPENAI_BASE_URL.into());
+    let mut config = OpenAiConfig::compatible(base, key("OPENAI_API_KEY"));
+    if let Some(api) = std::env::var("FOYER_EVAL_API")
         .ok()
-        .and_then(ApiKey::new)
-    else {
-        return json!({"status": "blocked", "reason": "ANTHROPIC_API_KEY is not set; live inference was not run"});
+        .and_then(|v| openai::Api::parse(&v))
+    {
+        config.api = api;
+    }
+    if let Err(reason) = config.request_url() {
+        return Err(blocked(&format!("the endpoint cannot be used: {reason}")));
+    }
+    if config.key.is_none() && !config.key_optional() {
+        return Err(blocked(
+            "OPENAI_API_KEY is not set; live inference was not run",
+        ));
+    }
+    let make: Make = Box::new(move || Box::new(OpenAi::new(config.clone())) as Box<dyn Provider>);
+    Ok((make, "openai", openai::DEFAULT_MODEL, "medium"))
+}
+
+pub fn run(base: &Path) -> Value {
+    let (make, provider, default_model, default_effort) = match provider_under_test() {
+        Ok(found) => found,
+        Err(blocked) => return blocked,
     };
-    let model = std::env::var("FOYER_EVAL_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into());
+    let model = std::env::var("FOYER_EVAL_MODEL").unwrap_or_else(|_| default_model.into());
     let effort = std::env::var("FOYER_EVAL_EFFORT").ok();
-    let effort = effort.as_deref().or(Some("high"));
+    let effort = effort.as_deref().or(Some(default_effort));
     let tasks = [
         (
             "question",
@@ -162,7 +205,7 @@ pub fn run(base: &Path) -> Value {
     ];
     let results: Vec<Value> = tasks
         .iter()
-        .map(|(id, text)| task(base, &key, &model, effort, id, text))
+        .map(|(id, text)| task(base, &make, &model, effort, id, text))
         .collect();
     let fix = &results[1];
     let passed = fix["test_passes_after"] == true
@@ -188,6 +231,7 @@ pub fn run(base: &Path) -> Value {
             "request_total": super::perf::distribution(total),
         },
         "status": if passed { "passed" } else { "failed" },
+        "provider": provider,
         "model": model,
         "effort": effort,
         "tools": specs().iter().map(|t| t.name).collect::<Vec<_>>(),

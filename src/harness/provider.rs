@@ -18,6 +18,11 @@ pub use super::deadline::{Cancel, Stop};
 
 use crate::work::turn_event::Usage;
 
+/// The content block in which the OpenAI adapter keeps a Responses reasoning item in the shared
+/// transcript (`{"type": "openai_reasoning", "item": {...}}`). Another provider's adapter
+/// leaves it out of its requests, and nothing invalidates it, unlike Anthropic's thinking.
+pub const OPENAI_REASONING: &str = "openai_reasoning";
+
 /// A tool as the model sees it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolSpec {

@@ -2,9 +2,11 @@
 //!
 //! The API key is kept in the system credential store (Keychain on macOS, the Secret Service
 //! on Linux) through GPUI's credential API, never in the configuration, the work history or a
-//! log. Foyer reads it only if a key was saved from Settings (`key_saved`), so an unused
-//! provider never touches the credential store. Model and effort are plain preferences in
-//! `agent.conf` beside the work history (written atomically).
+//! log. Foyer reads it only if a key was saved from Settings (`key_urls`), so an unused
+//! provider never touches the credential store. The credential entry is named by the
+//! endpoint it is for. Family (Anthropic or OpenAI-compatible, see `provider_kind`), endpoint,
+//! model and effort are plain preferences in `agent.conf` beside the work history (written
+//! atomically).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,8 +14,12 @@ use std::sync::Arc;
 use gpui_kit::Context;
 
 use super::WorkSurface;
+use super::provider_kind::{Profile, ProviderKind};
 use crate::harness::anthropic::request::{DEFAULT_MODEL, EFFORTS, MODELS};
 use crate::harness::anthropic::{Anthropic, AnthropicConfig, ApiKey};
+use crate::harness::openai::Api;
+use crate::harness::openai::config as openai;
+use crate::harness::openai::{OpenAi, OpenAiConfig};
 use crate::harness::provider::Provider;
 
 /// The credential store entry (documented API-key authentication for the Messages API).
@@ -38,7 +44,17 @@ pub(super) struct ProviderPrefs {
     /// A provider set directly (demo mode, tests): no key, no network.
     fixture: Option<(Arc<dyn Provider>, &'static str)>,
     file: Option<PathBuf>,
-    key_saved: bool,
+    /// The credential store entries a key was saved to (an endpoint URL each).
+    key_urls: Vec<String>,
+    pub kind: ProviderKind,
+    /// The base URL of the OpenAI family.
+    pub base_url: String,
+    /// The API chosen for it; `None`: the one that suits the endpoint (see [`Api::for_base`]).
+    pub api: Option<Api>,
+    /// Why the endpoint last typed in Settings was not used.
+    pub endpoint_error: Option<String>,
+    /// The model and effort of the family that is not in use.
+    idle: Profile,
 }
 
 impl Default for ProviderPrefs {
@@ -50,7 +66,15 @@ impl Default for ProviderPrefs {
             key: None,
             fixture: None,
             file: None,
-            key_saved: false,
+            key_urls: Vec::new(),
+            kind: ProviderKind::Anthropic,
+            base_url: openai::OPENAI_BASE_URL.into(),
+            api: None,
+            endpoint_error: None,
+            idle: Profile {
+                model: openai::DEFAULT_MODEL.into(),
+                effort: None,
+            },
         }
     }
 }
@@ -60,8 +84,29 @@ impl ProviderPrefs {
         if let Some((p, _)) = &self.fixture {
             return Some(p.clone());
         }
-        let key = self.key.clone()?;
-        Some(Arc::new(Anthropic::new(AnthropicConfig::new(key))))
+        match self.kind {
+            ProviderKind::Anthropic => {
+                let key = self.key.clone()?;
+                Some(Arc::new(Anthropic::new(AnthropicConfig::new(key))))
+            }
+            ProviderKind::OpenAi => {
+                let config = self.openai_config()?;
+                Some(Arc::new(OpenAi::new(config)))
+            }
+        }
+    }
+
+    /// The OpenAI-family configuration, if the endpoint is usable and has the key it needs.
+    fn openai_config(&self) -> Option<OpenAiConfig> {
+        let mut config = OpenAiConfig::compatible(self.base_url.clone(), self.key.clone());
+        config.api = self.effective_api();
+        config.request_url().ok()?;
+        (config.key.is_some() || config.key_optional()).then_some(config)
+    }
+
+    /// The API requests go to: the user's choice, else the one that suits the endpoint.
+    pub fn effective_api(&self) -> Api {
+        self.api.unwrap_or_else(|| Api::for_base(&self.base_url))
     }
 
     /// A scripted stand-in is answering: no model is involved.
@@ -70,7 +115,11 @@ impl ProviderPrefs {
     }
 
     pub fn configured(&self) -> bool {
-        self.fixture.is_some() || self.key.is_some()
+        self.fixture.is_some()
+            || match self.kind {
+                ProviderKind::Anthropic => self.key.is_some(),
+                ProviderKind::OpenAi => self.openai_config().is_some(),
+            }
     }
 
     /// Who the turn goes to, as the composer states it.
@@ -80,48 +129,90 @@ impl ProviderPrefs {
             .as_deref()
             .map(|e| format!(" · {e} effort"))
             .unwrap_or_default();
-        match &self.fixture {
-            Some((_, name)) => (*name).to_string(),
-            None => format!("Anthropic API · {}{effort}", self.model),
+        match (&self.fixture, self.kind) {
+            (Some((_, name)), _) => (*name).to_string(),
+            (None, ProviderKind::Anthropic) => format!("Anthropic API · {}{effort}", self.model),
+            (None, ProviderKind::OpenAi) => format!(
+                "{} · {}{effort}",
+                openai::endpoint_label(&self.base_url),
+                self.model
+            ),
         }
     }
 
     pub fn models(&self) -> Vec<&str> {
-        let mut models: Vec<&str> = MODELS.to_vec();
+        let mut models: Vec<&str> = match self.kind {
+            ProviderKind::Anthropic => MODELS.to_vec(),
+            // A compatible server serves whatever it was given: only OpenAI has a known list.
+            ProviderKind::OpenAi
+                if openai::host_of(&self.base_url).as_deref() == Some("api.openai.com") =>
+            {
+                openai::MODELS.to_vec()
+            }
+            ProviderKind::OpenAi => Vec::new(),
+        };
         if !models.contains(&self.model.as_str()) {
             models.push(&self.model);
         }
         models
     }
 
-    pub fn efforts() -> [&'static str; 5] {
-        EFFORTS
-    }
-
-    fn encode(&self) -> String {
-        format!(
-            "model={}\neffort={}\nkey_saved={}\n",
-            self.model,
-            self.effort.as_deref().unwrap_or("default"),
-            u8::from(self.key_saved)
-        )
-    }
-
-    fn decode(&mut self, text: &str) {
-        for line in text.lines() {
-            match line.split_once('=') {
-                Some(("model", m)) if !m.trim().is_empty() => self.model = m.trim().into(),
-                Some(("effort", "default")) => self.effort = None,
-                Some(("effort", e)) if EFFORTS.contains(&e.trim()) => {
-                    self.effort = Some(e.trim().into())
-                }
-                Some(("key_saved", v)) => self.key_saved = v.trim() == "1",
-                _ => {}
-            }
+    pub fn efforts(&self) -> &'static [&'static str] {
+        match self.kind {
+            ProviderKind::Anthropic => &EFFORTS,
+            ProviderKind::OpenAi => &openai::EFFORTS,
         }
     }
 
-    fn save(&self) {
+    /// Makes `kind` the family in use, keeping the other's model and effort.
+    pub fn switch_kind(&mut self, kind: ProviderKind) {
+        if self.kind == kind {
+            return;
+        }
+        std::mem::swap(&mut self.model, &mut self.idle.model);
+        std::mem::swap(&mut self.effort, &mut self.idle.effort);
+        self.kind = kind;
+    }
+
+    /// The credential store entry of the endpoint in use.
+    pub fn credential_url(&self) -> String {
+        match self.kind {
+            ProviderKind::Anthropic => CREDENTIAL_URL.into(),
+            ProviderKind::OpenAi => self.base_url.trim().trim_end_matches('/').into(),
+        }
+    }
+
+    /// A key was saved for the endpoint in use.
+    pub fn key_saved(&self) -> bool {
+        self.key_urls.contains(&self.credential_url())
+    }
+
+    fn set_key_saved(&mut self, url: &str, saved: bool) {
+        self.key_urls.retain(|u| u != url);
+        if saved {
+            self.key_urls.push(url.to_string());
+        }
+    }
+
+    /// The key in memory is not the endpoint's any more.
+    pub fn forget_key(&mut self) {
+        self.key = None;
+        self.key_state = KeyState::Missing;
+    }
+
+    /// `(Anthropic, OpenAI)` model and effort, whichever is in use.
+    fn profiles(&self) -> (Profile, Profile) {
+        let active = Profile {
+            model: self.model.clone(),
+            effort: self.effort.clone(),
+        };
+        match self.kind {
+            ProviderKind::Anthropic => (active, self.idle.clone()),
+            ProviderKind::OpenAi => (self.idle.clone(), active),
+        }
+    }
+
+    pub fn save(&self) {
         let Some(file) = &self.file else { return };
         let temp = file.with_extension("conf.tmp");
         if std::fs::write(&temp, self.encode()).is_ok() {
@@ -142,9 +233,12 @@ impl WorkSurface {
         {
             prefs.decode(&text);
         }
-        if prefs.key_saved && prefs.fixture.is_none() {
+        // The model picker and the settings fields are filled by the next render.
+        self.update_placeholder_later = true;
+        let prefs = &mut self.provider;
+        if prefs.key_saved() && prefs.fixture.is_none() {
             prefs.key_state = KeyState::Loading;
-            let read = cx.read_credentials(CREDENTIAL_URL);
+            let read = cx.read_credentials(&prefs.credential_url());
             cx.spawn(async move |this, cx| {
                 let result = read.await;
                 this.update(cx, |this, cx| {
@@ -155,7 +249,7 @@ impl WorkSurface {
         }
     }
 
-    fn key_loaded(
+    pub(super) fn key_loaded(
         &mut self,
         result: Result<Option<(String, Vec<u8>)>, String>,
         cx: &mut Context<Self>,
@@ -185,17 +279,22 @@ impl WorkSurface {
             return cx.notify();
         };
         self.provider.key_state = KeyState::Loading;
-        let write = cx.write_credentials(CREDENTIAL_URL, CREDENTIAL_USER, key.expose_for_storage());
+        let url = self.provider.credential_url();
+        let write = cx.write_credentials(&url, CREDENTIAL_USER, key.expose_for_storage());
         cx.spawn(async move |this, cx| {
             let result = write.await;
             this.update(cx, |this, cx| match result {
                 Ok(()) => {
-                    this.provider.key_saved = true;
+                    this.provider.set_key_saved(&url, true);
                     this.provider.save();
-                    this.key_loaded(
-                        Ok(Some((String::new(), key.expose_for_storage().to_vec()))),
-                        cx,
-                    );
+                    // The endpoint may have changed while the store worked: the key is only
+                    // used for the one it was saved for.
+                    if this.provider.credential_url() == url {
+                        this.key_loaded(
+                            Ok(Some((String::new(), key.expose_for_storage().to_vec()))),
+                            cx,
+                        );
+                    }
                 }
                 Err(e) => {
                     this.provider.key_state = KeyState::Error(e.to_string());
@@ -207,11 +306,11 @@ impl WorkSurface {
     }
 
     pub fn remove_api_key(&mut self, cx: &mut Context<Self>) {
-        self.provider.key = None;
-        self.provider.key_saved = false;
-        self.provider.key_state = KeyState::Missing;
+        let url = self.provider.credential_url();
+        self.provider.forget_key();
+        self.provider.set_key_saved(&url, false);
         self.provider.save();
-        cx.delete_credentials(CREDENTIAL_URL).detach();
+        cx.delete_credentials(&url).detach();
         cx.notify();
     }
 
@@ -237,3 +336,17 @@ impl WorkSurface {
         self.update_placeholder_later = true;
     }
 }
+
+/// `default` is the provider's own default; anything else must be an effort the API knows.
+fn decode_effort(value: &str, known: &[&str], slot: &mut Option<String>) {
+    if value == "default" {
+        *slot = None;
+    } else if known.contains(&value) {
+        *slot = Some(value.into());
+    }
+}
+
+mod codec;
+
+#[cfg(test)]
+mod tests;
