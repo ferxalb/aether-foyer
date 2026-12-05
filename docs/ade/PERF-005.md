@@ -487,3 +487,11 @@ Compatibility and the parallel path:
   contextual conformance tests (slashes and references on context lines, CRLF, merging,
   `max_matches`, long lines, parallel against serial) and the `context` and `excerpt` unit
   tests.
+
+Application tests on `e79c582`: `macOS universal CI` passed on arm64 (511 passed, 8 ignored,
+including `context_tests`, the `context` and `excerpt` unit tests, `search_tests` and all four
+`parallel_tests`, one of which now runs a contextual search). `Linux CI` ran 510 passed and 1
+failed: `usage::codex_rpc::tests::missing_binary_and_server_errors`, with "Text file busy"
+when the test executed a stand-in script it had just written. That code is unrelated to this
+cut, and the race is fixed in `09d55b6`. Linux, macOS arm64 and macOS x86_64 runs on that
+commit were still in progress when these results were recorded.

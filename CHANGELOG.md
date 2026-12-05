@@ -23,7 +23,12 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   contextual result was 86% smaller for function bodies around ten call sites and 95% smaller
   for a key inside an 8,400-character line. It was 151 bytes larger for one file's 15
   overlapping functions. Contextual tool time had the lowest p50 of the full-coverage
-  workflows on every task. Details are in `docs/ade/PERF-005.md`.
+  workflows on every task. Details are in `docs/ade/PERF-005.md`. Application tests on
+  `e79c582`: macOS arm64 passed (511 passed, 8 ignored, including the 15 new contextual,
+  context and excerpt tests and all parallel and search tests). Linux ran 510 passed and 1
+  failed, the unrelated ETXTBSY flake fixed below; the contextual and parallel tests passed
+  there. CI for the commit with that fix (Linux, macOS arm64 and x86_64) had not finished
+  when this was recorded.
 
 - **In-app updater (not yet released).** New `src/update/` module modeled on Tauri's updater: version ordering with stable and `-rc.N` releases (no downgrades, RCs opt-in), a parser for the Tauri `latest.json` format with per-platform selection and HTTPS-only URLs, streamed minisign verification (new `minisign-verify` dependency with no transitive dependencies, plus `base64`, `flate2` and `tar`), a bounded HTTPS fetcher, safe tar.gz extraction (no links or escaping paths), staged-bundle checks (version, runnable executable, code signature on macOS) and an in-place swap that keeps one previous version, with restore. The workspace gets an Updates area in Settings › About (check, download and install, cancel, restore previous, automatic check and release-candidate switches), a "Check for updates" palette command and a sidebar entry while an update is pending. The new version applies at the next launch and running sessions are never interrupted. Config gains `update_check` (default on) and `update_rc` (default off). Nothing is verified by CI yet: the code and its unit and UI tests are written but not compiled or run, no public key is pinned (the UI says the build cannot update and downloads nothing) and the release workflow does not yet publish `latest.json` or minisign signatures. `CLAUDE.md` release rules now describe minisign verification instead of SSH-signed `install.sh` artifacts; the install script and SSH signing remain as legacy until the release pipeline is migrated.
 
