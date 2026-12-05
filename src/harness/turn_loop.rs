@@ -2,10 +2,12 @@
 //! continue, until the model ends its response or a bound stops it. Independent of the UI; it
 //! runs on its own thread and blocks only on the provider, a tool, or the user's decision.
 //!
-//! Tool calls run one at a time, in the order the model proposed them, and only after the
-//! response that proposed them completed with `tool_use` (a response cut off by the output
-//! limit or a refusal runs nothing). A non-idempotent call (edit, command) runs only after its
-//! `tool.started` record is confirmed durable; if that cannot be confirmed, it does not run.
+//! Tool calls run in the order the model proposed them, and only after the response that
+//! proposed them completed with `tool_use` (a response cut off by the output limit or a
+//! refusal runs nothing). Independent reads may run side by side, bounded and recorded in
+//! order; every other call runs alone after them ([`super::parallel`]). A non-idempotent
+//! call (edit, command) runs only after its `tool.started` record is confirmed durable; if
+//! that cannot be confirmed, it does not run.
 //! The model finishing its response is recorded as `completed`, which is not proof that the
 //! work succeeded.
 
@@ -15,9 +17,10 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::calls::{self, CallOutcome};
+use super::calls;
 use super::context;
 use super::journal::{Journal, Recorder};
+use super::parallel::{self, Flow};
 use super::provider::{Cancel, ModelRequest, Provider, Stop};
 use super::response::{guard, not_run_reason, stop_reason_end, stream_event};
 use super::tools::{self, paths::Root};
@@ -40,6 +43,8 @@ pub struct Limits {
     pub max_declines: u32,
     /// Identical calls (same tool and input) that may run in one turn.
     pub max_repeats: u32,
+    /// Parallel-safe reads that may run at once; 1 runs every call serially.
+    pub read_width: usize,
 }
 
 impl Default for Limits {
@@ -52,6 +57,7 @@ impl Default for Limits {
             wall_clock: Duration::from_secs(20 * 60),
             max_declines: 3,
             max_repeats: 3,
+            read_width: parallel::READ_WIDTH,
         }
     }
 }
@@ -220,24 +226,11 @@ impl Loop<'_> {
                 calls::reject_all(rec, &calls, &not_run_reason(&completion))?;
                 return Ok(stop_reason_end(&completion));
             }
-            for call in calls {
-                if let Some(stop) = cancel.stop() {
-                    return Ok(stopped(stop));
-                }
-                if call > limits.max_calls {
-                    calls::reject(
-                        rec,
-                        call,
-                        "Not run: the turn's tool-call limit was reached.",
-                    )?;
-                    continue;
-                }
-                match calls::handle(rec, &self.call_env(), call, decider, cancel)? {
-                    CallOutcome::Done => {}
-                    CallOutcome::Declined => self.declines += 1,
-                    CallOutcome::Stop => return Ok(stopped(cancel.stop().unwrap_or(Stop::User))),
-                    CallOutcome::Failed(reason) => return Ok(end(Outcome::Failed, reason)),
-                }
+            let bounds = (limits.max_calls, limits.read_width);
+            match parallel::run_calls(rec, &self.call_env(), &calls, bounds, decider, cancel)? {
+                Flow::Next { declined } => self.declines += declined,
+                Flow::Stop => return Ok(stopped(cancel.stop().unwrap_or(Stop::User))),
+                Flow::Failed(reason) => return Ok(end(Outcome::Failed, reason)),
             }
             if let Some(stop) = cancel.stop() {
                 return Ok(stopped(stop));

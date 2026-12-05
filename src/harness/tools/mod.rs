@@ -9,6 +9,7 @@ mod bound;
 pub mod edit;
 pub mod files;
 pub mod git;
+pub mod ordered;
 mod parse;
 pub mod paths;
 pub mod search;
@@ -82,6 +83,21 @@ impl Invocation {
             } => vec![path],
             _ => Vec::new(),
         }
+    }
+
+    /// Whether the call may run beside other such calls (cut 005.3.2). Like Codex's
+    /// `supports_parallel_tool_calls`, this is fixed per tool: only reads of project files and
+    /// repository state, which change nothing (git runs with optional locks off). Everything
+    /// else, including `render_visualization`, is a serial barrier.
+    pub fn parallel_safe(&self) -> bool {
+        matches!(
+            self,
+            Self::ListFiles { .. }
+                | Self::ReadFile { .. }
+                | Self::SearchText { .. }
+                | Self::GitStatus
+                | Self::GitDiff { .. }
+        )
     }
 
     pub fn effect(&self) -> Effect {

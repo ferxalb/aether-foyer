@@ -69,7 +69,8 @@ text/event-stream`, optional `OpenAI-Organization` / `OpenAI-Project`, a neutral
 | `store: false` | OpenAI dialect | the provider keeps no copy of the conversation |
 
 Not used (either API): audio or image parts, `n > 1`, structured outputs, predicted
-outputs, `parallel_tool_calls` (the loop runs calls one at a time anyway).
+outputs, `parallel_tool_calls` (left at the API's default; the loop decides itself which calls
+run side by side: only independent reads, see cut 005.3.2 in `PERF-005.md`).
 
 ## Request (Responses)
 

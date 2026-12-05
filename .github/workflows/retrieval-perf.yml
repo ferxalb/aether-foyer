@@ -5,6 +5,8 @@ on:
       - ".github/workflows/retrieval-perf.yml"
       - "benches/retrieval/**"
       - "scripts/perf/retrieval.sh"
+      - "scripts/perf/parallel.sh"
+      - "src/harness/parallel.rs"
       - "src/harness/tools/**"
   workflow_dispatch:
     inputs:
@@ -38,6 +40,9 @@ jobs:
         env:
           BASELINE: ${{ inputs.baseline || 'origin/main' }}
         run: sh scripts/perf/retrieval.sh "$RUNNER_TEMP/retrieval" "$BASELINE"
+      - name: Time parallel read batches at concurrency widths 1, 2, 4 and 8
+        shell: bash
+        run: sh scripts/perf/parallel.sh "$RUNNER_TEMP/retrieval"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
