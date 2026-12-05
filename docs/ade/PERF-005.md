@@ -488,7 +488,7 @@ Compatibility and the parallel path:
   `max_matches`, long lines, parallel against serial) and the `context` and `excerpt` unit
   tests.
 
-Application tests on `e79c582`: `macOS universal CI` passed on arm64 (511 passed, 8 ignored,
+Application tests on `e79c582`: `macOS universal CI` passed on arm64 and x86_64 (511 passed, 8 ignored each; packaging passed;
 including `context_tests`, the `context` and `excerpt` unit tests, `search_tests` and all four
 `parallel_tests`, one of which now runs a contextual search). `Linux CI` ran 510 passed and 1
 failed: `usage::codex_rpc::tests::missing_binary_and_server_errors`, with "Text file busy"

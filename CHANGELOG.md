@@ -24,7 +24,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   for a key inside an 8,400-character line. It was 151 bytes larger for one file's 15
   overlapping functions. Contextual tool time had the lowest p50 of the full-coverage
   workflows on every task. Details are in `docs/ade/PERF-005.md`. Application tests on
-  `e79c582`: macOS arm64 passed (511 passed, 8 ignored, including the 15 new contextual,
+  `e79c582`: macOS arm64 and x86_64 passed (511 passed, 8 ignored each, and packaging passed), including the 15 new contextual,
   context and excerpt tests and all parallel and search tests). Linux ran 510 passed and 1
   failed, the unrelated ETXTBSY flake fixed below; the contextual and parallel tests passed
   there. CI for the commit with that fix (Linux, macOS arm64 and x86_64) had not finished
