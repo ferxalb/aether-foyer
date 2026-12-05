@@ -50,7 +50,17 @@ impl Workspace {
                         .text_color(muted),
                 )
                 .trailing(Kbd::new("Esc"))
-                .on_activate(cx.listener(|this, _, _, cx| {
+                .on_activate(cx.listener(|            div().debug_selector(|| "open-update".into()).child(
+                SidebarItem::new("open-update", label)
+                    .size(SidebarItemSize::Small)
+                    .icon(hugeicon(HugeIcon::ArrowDown).size(px(16.)).text_color(muted))
+                    .on_activate(cx.listener(|this, _, _, cx| {
+                        this.settings = Some(Section::About);
+                        this.usage.open = false;
+                        cx.notify();
+                    })),
+            )
+        });| {
                     this.settings = None;
                     cx.notify();
                 })),
@@ -186,11 +196,24 @@ impl Workspace {
         muted: gpui_kit::Rgba,
         cx: &mut Context<Self>,
     ) -> Sidebar {
+        let update = self.updates.pending().map(|label| {
+            div().debug_selector(|| "open-update".into()).child(
+                SidebarItem::new("open-update", label)
+                    .size(SidebarItemSize::Small)
+                    .icon(hugeicon(HugeIcon::ArrowDown).size(px(16.)).text_color(muted))
+                    .on_activate(cx.listener(|this, _, _, cx| {
+                        this.settings = Some(Section::About);
+                        this.usage.open = false;
+                        cx.notify();
+                    })),
+            )
+        });
         sidebar.footer(
             div()
                 .flex()
                 .flex_col()
                 .gap(UiTheme::read(cx).space(1.))
+                .children(update)
                 .child(
                     div().debug_selector(|| "open-usage".into()).child(
                         SidebarItem::new("open-usage", "Usage")

@@ -16,7 +16,7 @@ impl Workspace {
             Section::Agents => self.render_agent_settings(&row, cx),
             Section::Appearance => self.appearance_settings(&row, cx),
             Section::Shortcuts => shortcuts_settings(&theme),
-            Section::About => about_settings(&row, &theme),
+            Section::About => about_settings(&row, &theme).child(self.update_settings(&row, cx)),
         };
         settings_page(section, content, &theme)
     }

@@ -6,10 +6,16 @@
 //! signing key lives in CI alone; nobody types a password to publish or to update.
 //!
 //! Modules: [`version`] (ordering and the stable/RC policy), [`manifest`] (parse and select a
-//! platform), [`verify`] (minisign), [`fetch`] (bounded HTTPS transport).
+//! platform), [`verify`] (minisign), [`fetch`] (bounded HTTPS transport), [`extract`] and
+//! [`bundle`] (safe unpacking and bundle checks), [`apply`] (swap and rollback) and [`run`]
+//! (the whole flow without UI).
 
+pub mod apply;
+pub mod bundle;
+pub mod extract;
 pub mod fetch;
 pub mod manifest;
+pub mod run;
 pub mod verify;
 pub mod version;
 
@@ -30,6 +36,7 @@ pub enum Error {
     Manifest(manifest::ManifestError),
     Verify(verify::VerifyError),
     Fetch(fetch::FetchError),
+    Apply(apply::ApplyError),
 }
 
 impl std::fmt::Display for Error {
@@ -39,6 +46,7 @@ impl std::fmt::Display for Error {
             Error::Manifest(e) => e.fmt(f),
             Error::Verify(e) => e.fmt(f),
             Error::Fetch(e) => e.fmt(f),
+            Error::Apply(e) => e.fmt(f),
         }
     }
 }
@@ -58,5 +66,10 @@ impl From<verify::VerifyError> for Error {
 impl From<fetch::FetchError> for Error {
     fn from(e: fetch::FetchError) -> Self {
         Error::Fetch(e)
+    }
+}
+impl From<apply::ApplyError> for Error {
+    fn from(e: apply::ApplyError) -> Self {
+        Error::Apply(e)
     }
 }

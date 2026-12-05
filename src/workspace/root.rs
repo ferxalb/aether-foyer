@@ -304,6 +304,8 @@ pub struct Workspace {
     observed: Vec<Session>,
     /// Usage Observatory: observations, opt-ins and the Usage view state.
     usage: usage_state::UsageUi,
+    /// In-app updater: what Settings › About shows and the background task behind it.
+    updates: update_state::UpdateUi,
     /// Last seen size/time of each tracked hook log, so quiet logs are never re-read.
     stamps: HashMap<String, Stamp>,
     /// Sessions that need the user right now (derived; see `sync_attention`).
@@ -371,6 +373,15 @@ mod test_support;
 #[cfg(test)]
 #[path = "tests/mod.rs"]
 mod tests;
+#[path = "update_run.rs"]
+mod update_run;
+#[path = "update_settings.rs"]
+mod update_settings;
+#[path = "update_state.rs"]
+mod update_state;
+#[cfg(test)]
+#[path = "update_tests.rs"]
+mod update_tests;
 #[path = "usage_cards.rs"]
 mod usage_cards;
 #[path = "usage_demo.rs"]

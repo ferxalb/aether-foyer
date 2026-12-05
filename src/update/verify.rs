@@ -75,7 +75,7 @@ fn decode_text(encoded: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     // Test vector of the minisign-verify crate: a pre-hashed signature over the bytes `test`.
@@ -83,11 +83,11 @@ mod tests {
     const SIG: &str = "RUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=";
     const TRUSTED: &str = "y/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==";
 
-    fn pinned_key() -> String {
+    pub(crate) fn pinned_key() -> String {
         STANDARD.encode(format!("untrusted comment: minisign public key E7620F1842B4E81F\n{KEY}\n"))
     }
 
-    fn signature() -> String {
+    pub(crate) fn signature() -> String {
         STANDARD.encode(format!(
             "untrusted comment: signature from minisign secret key\n{SIG}\ntrusted comment: timestamp:1556193335\tfile:test\n{TRUSTED}\n"
         ))

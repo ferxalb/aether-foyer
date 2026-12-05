@@ -69,6 +69,8 @@ impl Workspace {
             commands: self.commands.clone(),
             remember_commands: self.remember_commands,
             save_work_history: self.save_work_history,
+            update_check: self.updates.auto,
+            update_rc: self.updates.rc,
             sidebar_open: self.sidebar_open,
             sidebar_width: f32::from(self.sidebar_width),
             window: self.bounds,

@@ -40,6 +40,10 @@ pub struct Config {
     pub remember_commands: bool,
     /// Whether new work sessions are saved to disk (off: they are temporary).
     pub save_work_history: bool,
+    /// Check for a newer version once at startup (and on demand from Settings › About).
+    pub update_check: bool,
+    /// Also offer release candidates.
+    pub update_rc: bool,
     pub sidebar_open: bool,
     pub sidebar_width: f32,
     /// x, y, width, height in logical pixels.
@@ -65,6 +69,8 @@ impl Default for Config {
             commands: Vec::new(),
             remember_commands: true,
             save_work_history: true,
+            update_check: true,
+            update_rc: false,
             sidebar_open: true,
             sidebar_width: 220.,
             window: None,
@@ -145,6 +151,8 @@ impl Config {
                 "inspector_open" => config.inspector_open = flag(),
                 "remember_commands" => config.remember_commands = flag(),
                 "save_work_history" => config.save_work_history = flag(),
+                "update_check" => config.update_check = flag(),
+                "update_rc" => config.update_rc = flag(),
                 "project_uid" => {
                     if let Some((Ok(index), uid)) =
                         value.split_once('\t').map(|(i, u)| (i.parse::<usize>(), u))
@@ -222,7 +230,7 @@ impl Config {
     pub fn serialize(&self) -> String {
         let b = |v: bool| if v { 1 } else { 0 };
         let mut out = format!(
-            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nusage_bridge={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsave_work_history={}\nsidebar_open={}\nsidebar_width={}\n",
+            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nusage_bridge={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsave_work_history={}\nupdate_check={}\nupdate_rc={}\nsidebar_open={}\nsidebar_width={}\n",
             self.appearance,
             b(self.confirm_remove),
             b(self.show_paths),
@@ -234,6 +242,8 @@ impl Config {
             b(self.inspector_open),
             b(self.remember_commands),
             b(self.save_work_history),
+            b(self.update_check),
+            b(self.update_rc),
             b(self.sidebar_open),
             self.sidebar_width,
         );
@@ -301,6 +311,8 @@ mod tests {
             commands: vec!["npm run dev".into(), "tail -f\tlog".into()],
             remember_commands: true,
             save_work_history: false,
+            update_check: false,
+            update_rc: true,
             sidebar_open: false,
             sidebar_width: 301.5,
             window: Some([10., 20., 900., 600.]),

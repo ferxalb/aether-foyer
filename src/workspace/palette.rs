@@ -55,6 +55,10 @@ impl Workspace {
                 .icon(HugeIcon::ChartBar)
                 .shortcut("secondary-shift-u")
                 .keywords(["quota", "limits", "cost", "context", "codex", "claude"]),
+            CommandItem::new("check-updates", "Check for updates")
+                .group("Actions")
+                .icon(HugeIcon::RefreshCw)
+                .keywords(["update", "upgrade", "version", "release"]),
             CommandItem::new("refresh-usage", "Refresh Codex usage")
                 .group("Actions")
                 .icon(HugeIcon::RefreshCw)
@@ -214,6 +218,11 @@ impl Workspace {
                 self.usage.open = false;
             }
             "usage" => self.open_usage(window, cx),
+            "check-updates" => {
+                self.settings = Some(Section::About);
+                self.usage.open = false;
+                self.start_update_check(true, cx);
+            }
             "refresh-usage" => {
                 self.open_usage(window, cx);
                 self.refresh_codex(cx);

@@ -42,14 +42,15 @@ impl Fetcher {
         Fetcher::with(true)
     }
 
-    fn with(https_only: bool) -> Fetcher {
+    pub(crate) fn with(https_only: bool) -> Fetcher {
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(15))
             .timeout_read(Duration::from_secs(30))
             .timeout_write(Duration::from_secs(30))
             .redirects(5)
             .https_only(https_only)
-            .try_proxy_from_env(true)
+            // Tests talk to loopback servers and must not be routed through a proxy.
+            .try_proxy_from_env(https_only)
             .build();
         Fetcher { agent }
     }
@@ -147,12 +148,12 @@ fn copy(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::net::TcpListener;
 
     /// Serves `response` once on loopback and returns the URL.
-    fn serve(response: Vec<u8>) -> String {
+    pub(crate) fn serve(response: Vec<u8>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/x", listener.local_addr().unwrap());
         std::thread::spawn(move || {
@@ -168,7 +169,7 @@ mod tests {
         url
     }
 
-    fn ok(body: &[u8], with_length: bool) -> Vec<u8> {
+    pub(crate) fn ok(body: &[u8], with_length: bool) -> Vec<u8> {
         let mut out = b"HTTP/1.1 200 OK\r\nConnection: close\r\n".to_vec();
         if with_length {
             out.extend(format!("Content-Length: {}\r\n", body.len()).as_bytes());

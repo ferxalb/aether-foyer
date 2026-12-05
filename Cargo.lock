@@ -115,6 +115,8 @@ version = "0.0.2-rc.1"
 dependencies = [
  "alacritty_terminal",
  "async-channel",
+ "base64 0.22.1",
+ "flate2",
  "gpui-kit",
  "gpui-pre-platform",
  "ignore",
@@ -125,6 +127,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "similar",
+ "tar",
  "ureq",
  "web-time",
 ]
@@ -1789,6 +1792,16 @@ dependencies = [
  "libc",
  "thiserror 1.0.69",
  "winapi",
+]
+
+[[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
 ]
 
 [[package]]
@@ -7054,6 +7067,16 @@ dependencies = [
  "core-foundation-sys",
  "libc",
  "objc",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]

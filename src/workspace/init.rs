@@ -64,6 +64,7 @@ impl Workspace {
         window.focus(&this.focus, cx);
         this.restore_projects(&config, cx);
         this.attach_work_store(&config, cx);
+        this.start_update_check(false, cx);
         this.start_demo(window, cx);
         crate::startup::mark("Workspace::new done");
         this
@@ -109,6 +110,10 @@ impl Workspace {
             active: HashMap::new(),
             observed: Vec::new(),
             usage: usage_state::UsageUi::new(config, config_path.as_deref()),
+            updates: update_state::UpdateUi::new(
+                config,
+                config_path.as_deref().and_then(|p| p.parent()).map(PathBuf::from),
+            ),
             stamps: HashMap::new(),
             attention: Vec::new(),
             attention_menu: controls.attention_menu,
