@@ -12,8 +12,9 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   recorded in proposal order by the loop's thread alone. Edits, commands and every other call
   wait for the reads in flight, then run alone as before. Stop, the turn deadline, approvals,
   repeat limits (counting reads in flight) and crash recovery are unchanged. The default width
-  of 4 is provisional. The macOS and Windows width benchmark and the tests for this change
-  have not run yet.
+  of 4 is provisional. Not complete: in CI, one of the new loop tests failed on macOS because
+  results waiting behind a slower read are not yet bounded, and the width benchmark did not
+  build against the baseline tree. Details are in `docs/ade/PERF-005.md`.
 
 - **Repository retrieval (cut 005.3.1).** `list_files` and `search_text` now walk the
   project with the `ignore` crate (ripgrep's walker). They skip what the repository excludes
@@ -62,7 +63,9 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 - `foyer-retrieval-bench parallel` and `scripts/perf/parallel.sh`: time batches of real
   retrieval calls at concurrency widths 1, 2, 4 and 8, check that results match width 1, and
-  report the smallest effective width. Runs as a step of the `Retrieval comparison` workflow.
+  report the smallest effective width. It includes one-call batches to show the per-call
+  overhead. Runs as a step of the `Retrieval comparison` workflow, which currently fails
+  before this step.
 
 - A GPUI-free retrieval benchmark (`benches/retrieval`, `scripts/perf/retrieval.sh`) and a
   `Retrieval comparison` workflow for macOS, Windows and Linux. It compares `search_text` and

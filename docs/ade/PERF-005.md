@@ -290,7 +290,18 @@ larger of the macOS and Windows selections.
 
 ### Results
 
-Pending. The macOS and Windows runs have not happened. GitHub Actions needs a published ref
-with this change, and this run could not push one. `Limits::read_width` defaults to a
-provisional 4 until those runs select the width. The application's tests for this cut
-(`harness::parallel_tests` and the window tests) have not run yet.
+Not available. The first GitHub Actions runs on this branch (commits `5835c4d` and
+`84e9a1d`) failed, so no width has been selected. `Limits::read_width` defaults to a
+provisional 4.
+
+- `Retrieval comparison` failed on macOS, Windows and Linux while building the benchmark for
+  the baseline tree. `scripts/perf/retrieval.sh` copies the candidate's `benches/retrieval`
+  sources into a baseline tree from `origin/main`, which has no `src/harness/tools/ordered.rs`.
+  The width step never ran. The benchmark crate's own tests passed on that runner.
+- `macOS universal CI` failed on arm64 and x86_64: 451 tests passed, 8 were ignored and
+  `harness::parallel_tests::reads_overlap_within_the_width_and_are_recorded_in_proposal_order`
+  failed. At width 4 the journal recorded five reads as running at once. Workers stayed within
+  the width. Results that finish early and wait behind a slower, older read are not
+  bounded, so more calls than the width can be started without a recorded result. A crash at
+  that point would record each of them as `tool.unknown`.
+- `Linux CI` was still running when this was written. `Installer integrity` passed.
