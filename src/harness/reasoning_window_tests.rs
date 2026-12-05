@@ -16,7 +16,7 @@ fn made(i: usize, provider: &str, model: &str, requests: u32) -> Turn {
     let text = format!("task {i} {}", "x".repeat(60));
     let mut turn = Turn::new(text, provider.into(), model.into());
     for r in 1..=requests {
-        let state = if provider == "openai" {
+        let state = if provider.starts_with("openai") {
             json!({"type": OPENAI_REASONING, "item": {"type": "reasoning", "id": format!("rs_{i}_{r}"),
                 "summary": [], "encrypted_content": format!("enc-{i}-{r}")}})
         } else {
@@ -138,4 +138,69 @@ fn a_projection_holds_only_the_askers_reasoning_and_never_changes_the_history() 
         );
     }
     assert_eq!(turns, before, "the recorded turns are never touched");
+}
+
+/// The sweep of budgets for a history of `provider`/`model` turns: how many projections moved
+/// the window, how many replayed fewer items than the turns that are sent hold. Every
+/// projection replays a subset, and all of them when nothing moved.
+fn sweep(provider: &str, model: &str) -> (usize, usize) {
+    let turns: Vec<Turn> = (0..24).map(|i| made(i, provider, model, 3)).collect();
+    let before = turns.clone();
+    let earlier: Vec<&Turn> = turns.iter().collect();
+    let (mut moved, mut stripped) = (0, 0);
+    for budget in (400..9_000).step_by(150) {
+        let next = Turn::new("now".into(), provider.into(), model.into());
+        let Ok((messages, _)) = context::messages(&earlier, &next, 0, budget) else {
+            continue;
+        };
+        let sent: Vec<Value> = turns[omitted(&messages)..]
+            .iter()
+            .flat_map(|t| recorded(t, &REASONING))
+            .collect();
+        let replayed = blocks(&messages, &REASONING);
+        assert!(
+            replayed.iter().all(|b| sent.contains(b)),
+            "{model} budget {budget}: only items of turns that are sent"
+        );
+        if omitted(&messages) == 0 {
+            assert_eq!(replayed, sent, "{model} budget {budget}: nothing moved");
+        }
+        moved += usize::from(omitted(&messages) > 0);
+        stripped += usize::from(replayed.len() < sent.len());
+    }
+    assert_eq!(turns, before, "the recorded turns are never touched");
+    (moved, stripped)
+}
+
+#[test]
+fn openai_models_that_drop_reasoning_after_a_prefix_change_replay_it_only_in_its_window() {
+    let bound = [
+        ("openai", "gpt-6.2"),
+        ("openai", "gpt-6.2-mini"),
+        ("openai", "gpt-6.10"),
+        ("openai", "gpt-7"),
+    ];
+    let free = [
+        ("openai", "gpt-6.1"),
+        ("openai", "gpt-6"),
+        ("openai", "gpt-5.5"),
+        ("openai", "gpt-5.4-mini"),
+        ("openai", "o4-mini"),
+        ("openai-compatible", "gpt-6.2"),
+    ];
+    for (provider, model) in bound {
+        let (moved, stripped) = sweep(provider, model);
+        assert!(
+            moved > 0 && stripped > 0,
+            "{model}: moved {moved}, stripped {stripped}"
+        );
+    }
+    for (provider, model) in free {
+        let (moved, stripped) = sweep(provider, model);
+        assert!(moved > 0, "{model}: the window moved");
+        assert_eq!(
+            stripped, 0,
+            "{provider}/{model} keeps its items across a window move"
+        );
+    }
 }

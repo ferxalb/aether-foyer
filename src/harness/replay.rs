@@ -11,8 +11,15 @@
 //!   provider, cannot read it, and a replay it cannot read is a request the provider refuses;
 //! * Anthropic thinking is also bound to the conversation before it, so it is replayed only
 //!   while the context window has not moved since it was produced (`context_window.rs`);
-//! * OpenAI reasoning is not bound to the conversation (with `store: false` the encrypted item
-//!   is the whole state), so a moving window does not invalidate it;
+//! * OpenAI reasoning is bound to the conversation on newer models: OpenAI documents that its
+//!   API drops reasoning items that follow a change of the prefix (an earlier item edited,
+//!   removed or replaced by a summary: here, the window moving) and reports the removal in the
+//!   response's `input_transformations`. Foyer treats GPT-6.2 and later as such. Those models ([`Origin::prefix_bound`]) are handled like Anthropic
+//!   thinking: the item is replayed only while the window is the one it was produced in, so
+//!   the request is the stable prefix the provider expects. Earlier models keep their items
+//!   across a window move (with `store: false` the encrypted item is the whole state).
+//!   Changing the reasoning effort or the tools between turns is also a prefix change for
+//!   them; the log does not record either per turn, so that is not detected here;
 //! * visible text and tool calls are never touched: only the incompatible blocks are removed,
 //!   from the messages that carry them, and nothing else in the history changes.
 //!
@@ -38,28 +45,56 @@ impl Origin {
             model: turn.model.clone(),
         }
     }
+
+    /// Whether this provider and model drop its reasoning items once the prefix changed:
+    /// OpenAI's own API with `gpt-6.2` or later (`gpt-6.2-mini`, `gpt-7`, ...). A compatible
+    /// server is not assumed to behave like it.
+    pub fn prefix_bound(&self) -> bool {
+        self.provider == "openai" && gpt_version(&self.model).is_some_and(|v| v >= (6, 2))
+    }
+}
+
+/// `(major, minor)` of a `gpt-<major>[.<minor>]...` model id; a missing minor is 0.
+fn gpt_version(model: &str) -> Option<(u32, u32)> {
+    let rest = model.strip_prefix("gpt-")?;
+    let number = rest
+        .split(|c: char| c != '.' && !c.is_ascii_digit())
+        .next()?;
+    let (major, minor) = number.split_once('.').unwrap_or((number, "0"));
+    Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
 /// What an assistant message says when no content is left to replay.
 pub(super) const NO_CONTENT: &str = "[Foyer: this response had no visible content.]";
 
-/// Whether `block` may be replayed: `same_origin` is the provider and model that produced it
-/// being the ones asked now, `same_window` the context window being the one it was produced in.
-pub fn replayable(block: &Value, same_origin: bool, same_window: bool) -> bool {
-    match block["type"].as_str() {
-        Some("thinking" | "redacted_thinking") => same_origin && same_window,
-        Some(OPENAI_REASONING) => same_origin,
-        _ => true,
+/// What decides whether a block may be replayed.
+#[derive(Clone, Copy, Debug)]
+pub struct Replay {
+    /// The provider and model that produced it are the ones asked now.
+    pub same_origin: bool,
+    /// The context window is the one it was produced in.
+    pub same_window: bool,
+    /// The producing model drops reasoning after a prefix change ([`Origin::prefix_bound`]).
+    pub prefix_bound: bool,
+}
+
+impl Replay {
+    pub fn allows(self, block: &Value) -> bool {
+        match block["type"].as_str() {
+            Some("thinking" | "redacted_thinking") => self.same_origin && self.same_window,
+            Some(OPENAI_REASONING) => self.same_origin && (self.same_window || !self.prefix_bound),
+            _ => true,
+        }
     }
 }
 
 /// The assistant `message` as it is replayed: without the reasoning blocks that are not valid
 /// for this request. A message with nothing to remove is returned as it is, byte for byte.
-pub fn replay(message: &Value, same_origin: bool, same_window: bool) -> Value {
+pub fn replay(message: &Value, rule: Replay) -> Value {
     let mut out = message.clone();
     if let Some(content) = out["content"].as_array_mut() {
         let before = content.len();
-        content.retain(|b| replayable(b, same_origin, same_window));
+        content.retain(|b| rule.allows(b));
         if content.len() != before && content.is_empty() {
             content.push(json!({"type": "text", "text": NO_CONTENT}));
         }

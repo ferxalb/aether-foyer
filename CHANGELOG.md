@@ -30,23 +30,28 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   there. On `09d55b6`, with that fix, the Linux application test step and macOS arm64 CI
   passed; macOS x86_64 was still running when this was recorded.
 
-- **Provider-native reasoning continuity (cut 005.3.6, not yet built or run).** Anthropic's
+- **Provider-native reasoning continuity (cut 005.3.6).** Anthropic's
   signed `thinking` / `redacted_thinking` blocks and OpenAI's encrypted reasoning items were
   already logged exactly as received and replayed within a turn; whether a later request could
   replay them depended only on the context window. A request now replays preserved reasoning
   (`src/harness/replay.rs`) only to the provider and model that produced it, taken from the
   turn's recorded `provider` and `model`, so it survives tool cycles and a restore from the log
   but is left out when the session continues with another model or provider. Anthropic thinking
-  also stays bound to the context window as before; OpenAI reasoning is not, so a moving window
-  no longer strips it. Only the incompatible blocks are removed from the projection: visible
+  also stays bound to the context window as before. OpenAI documents that newer models drop
+  reasoning items that follow a prefix change, so for `gpt-6.2` and later on OpenAI's own API
+  (`Origin::prefix_bound`) an item is replayed only while the context window is the one it was
+  produced in, like thinking; earlier OpenAI models, and compatible servers, keep their items
+  across a window move. Changes of reasoning effort or tools between turns are also prefix
+  changes for those models; the log does not record them per turn, so they are not detected. Only the incompatible blocks are removed from the projection: visible
   text, tool calls and results, the log, approvals and the journal format are unchanged, and a
   restored session projects exactly like the live one. The projection cache re-renders the
   earlier turns when the asking provider or model changes. The conversation stand-in used by
   tests now binds signatures to the model. New tests (`reasoning_*_tests.rs`) cover tool
-  cycles, restore, model and provider switches in both directions and window moves. They have
-  not been run: per `CLAUDE.md`, builds and tests run in GitHub Actions.
+  cycles, restore, model and provider switches in both directions, window moves and the model
+  ids that are prefix-bound. The first version of these tests passed in GitHub Actions (551
+  passed); the prefix-bound rule and its test have not been run yet.
 
-- **Cache-aware incremental context projection (cut 005.3.5, not yet built or run).** The
+- **Cache-aware incremental context projection (cut 005.3.5).** The
   earlier turns of a session are complete, so a turn's model requests now share one
   `Projector` (`src/harness/projector.rs`): each earlier turn's messages and sizes are derived
   once, and the rendered earlier messages are reused byte for byte until the context window
@@ -57,8 +62,10 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   with the same results. Journal replay, reasoning blocks and provider adapters are
   unchanged, and `context::messages` keeps its signature as the one-shot form. New tests
   compare the incremental and one-shot projections, the estimate, prefix stability and when
-  the earlier turns are re-rendered, and check the search against the old scan. They have
-  not been run: per `CLAUDE.md`, builds and tests run in GitHub Actions.
+  the earlier turns are re-rendered, and check the search against the old scan. One of them
+  failed in GitHub Actions because its turn outgrew its fixed budget by the 40th request; it
+  now runs 20 requests (not yet re-run). Three unrelated tests (universal-render store restore twice, one
+  terminal output wait) failed once in the same run and passed in the next.
 
 - **Repository workflow rule.** `CLAUDE.md` now forbids creating branches outright (no approval overrides it) and keeps pull requests behind explicit per-action approval.
 

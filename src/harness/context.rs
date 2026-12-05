@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use super::context_window::Sizes;
 pub use super::projector::Projector;
-use super::replay::{Origin, replay};
+use super::replay::{Origin, Replay, replay};
 use crate::work::turn::{CallState, Turn};
 use crate::work::turn_event::Outcome;
 
@@ -175,8 +175,14 @@ impl Parts {
     ) {
         push_user(out, self.opening.clone());
         let same_origin = self.origin == *current;
+        let prefix_bound = self.origin.prefix_bound();
         for (request, message, results) in &self.answered {
-            out.push(replay(message, same_origin, same_window(*request)));
+            let rule = Replay {
+                same_origin,
+                same_window: same_window(*request),
+                prefix_bound,
+            };
+            out.push(replay(message, rule));
             if !results.is_empty() {
                 push_user(out, results.clone());
             }

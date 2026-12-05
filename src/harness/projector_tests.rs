@@ -93,7 +93,7 @@ fn the_earlier_turns_are_rendered_again_only_when_the_window_moves() {
     let mut projector = Projector::new(&earlier);
     let mut current = Turn::new("now".into(), "anthropic".into(), "m".into());
     let mut skips = Vec::new();
-    for r in 1..=40 {
+    for r in 1..=20 {
         let (messages, _) = projector.messages(&current, 0, 4_000).unwrap();
         skips.push(
             messages[0]["content"][0]["text"]
@@ -107,7 +107,7 @@ fn the_earlier_turns_are_rendered_again_only_when_the_window_moves() {
     let moves = skips.windows(2).filter(|w| w[0] != w[1]).count();
     assert!(projector.renders >= 1 + moves, "a move renders again");
     assert!(
-        projector.renders < 40,
+        projector.renders < 20,
         "not on every request: {}",
         projector.renders
     );
