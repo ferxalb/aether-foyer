@@ -74,6 +74,9 @@ fn workloads() -> Vec<(&'static str, Vec<Call>)> {
         ("searches_8", searches),
         ("reads_8", reads),
         ("search_and_read_2", pair),
+        // A response with one call: what running it through a worker costs over width 1.
+        ("read_1", vec![source(9, 4)]),
+        ("search_1", vec![Call::Search(SYMBOL, SCOPE)]),
     ]
 }
 
