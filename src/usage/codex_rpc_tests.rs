@@ -1,12 +1,11 @@
 use super::*;
-use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
+use std::{fs, path::PathBuf};
 
 fn fake_codex(name: &str, body: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("foyer-codex-{name}-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("codex");
-    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_script::write(&path, body);
     path
 }
 

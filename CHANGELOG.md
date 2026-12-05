@@ -192,6 +192,13 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   macOS.
 
 ### Fixed
+
+- Tests that run stand-in `claude`/`codex` scripts no longer fail intermittently on Linux with
+  "Text file busy" (ETXTBSY). That happened when another test thread forked while the test
+  process still held the new script open for writing. Scripts are now made executable by a
+  short-lived `cp` child (`src/test_script.rs`), so the test process never writes the
+  executable itself. Seen once as `usage::codex_rpc::tests::missing_binary_and_server_errors`
+  in Linux CI on `e79c582`.
 - The crate compiles again: the updater change had pasted its pending-update sidebar item into
   the settings "Back to projects" handler in `src/workspace/sidebar.rs`, which failed Linux CI
   on `main`. The handler is restored. With the fix, macOS CI passed on arm64 and x86_64 and
