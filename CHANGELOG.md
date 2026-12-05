@@ -6,6 +6,15 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- **Parallel read-only tools (cut 005.3.2).** Independent reads in one model response
+  (`list_files`, `read_file`, `search_text`, `git_status`, `git_diff`) can run side by side,
+  up to a bounded width. The gating and ordered result collection follow Codex. Results are
+  recorded in proposal order by the loop's thread alone. Edits, commands and every other call
+  wait for the reads in flight, then run alone as before. Stop, the turn deadline, approvals,
+  repeat limits (counting reads in flight) and crash recovery are unchanged. The default width
+  of 4 is provisional. The macOS and Windows width benchmark and the tests for this change
+  have not run yet.
+
 - **Repository retrieval (cut 005.3.1).** `list_files` and `search_text` now walk the
   project with the `ignore` crate (ripgrep's walker). They skip what the repository excludes
   (`.gitignore` inside a git repository, `.ignore`, `.git/info/exclude` and global git
@@ -50,6 +59,10 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   smaller windows and the output inspector.
 
 ### Added
+
+- `foyer-retrieval-bench parallel` and `scripts/perf/parallel.sh`: time batches of real
+  retrieval calls at concurrency widths 1, 2, 4 and 8, check that results match width 1, and
+  report the smallest effective width. Runs as a step of the `Retrieval comparison` workflow.
 
 - A GPUI-free retrieval benchmark (`benches/retrieval`, `scripts/perf/retrieval.sh`) and a
   `Retrieval comparison` workflow for macOS, Windows and Linux. It compares `search_text` and

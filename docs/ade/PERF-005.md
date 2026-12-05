@@ -236,3 +236,61 @@ link, and the log does not show whether the Windows junction and symlink were cr
 application's own tests passed on macOS arm64 and x86_64 (445 passed, 8 ignored each,
 including the five `search_tests`; the universal package step also passed) and on Linux (445 passed, 8 ignored). The application does not build on
 Windows, so on Windows only the conformance tests and the benchmark cover these adapters.
+
+## Cut 005.3.2 parallel read-only tools
+
+### Change
+
+The turn loop used to run every call of a response one at a time. Now independent reads can
+run side by side. The gate follows Codex's tool-call runtime: there, a tool that supports
+parallel calls takes a shared lock, any other tool takes the exclusive lock, and results are
+collected in proposal order. In Foyer, `list_files`, `read_file`, `search_text`, `git_status`
+and `git_diff` are parallel-safe (git runs with optional locks off). Such a call joins the
+running reads when it parses, is not one repeat too many and the policy allows it without
+asking. Repeats count reads still in flight. Every other call is a serial barrier: it waits
+for every read in flight and is then handled alone, exactly as before. That covers edits,
+commands, `render_visualization`, rejected calls and calls past the tool-call limit.
+
+Unlike Codex, the number of reads in flight is bounded by `Limits::read_width`. A slot frees
+as soon as any read finishes, so a slow search does not hold back the reads after it.
+`tool.started` records follow proposal order, and so do `tool.completed` records. A result
+that finishes early waits until every earlier result is recorded. How starts and
+completions interleave depends on timing. With a width of 1, every call runs on the loop's
+thread, as before.
+
+Workers only run the read adapter with the turn's `Cancel`, which carries Stop and the
+deadline. They never touch the recorder, so the loop's thread is still the only one that
+records. A stop admits no more reads. The loop waits for the reads already started, which
+observe the stop themselves, and records their results, so no call is left running when the
+turn ends. A crash during a batch leaves the started reads running, and loading the session
+records each as `tool.unknown`, as for a single read. Results that wait for an earlier one
+are bounded by the response's calls and each by the result limit. The event contract, the
+stored transcript, tool names and approvals are unchanged. No dependency was added.
+
+### Benchmark
+
+`foyer-retrieval-bench parallel` (`scripts/perf/parallel.sh <out>`, a step of the
+`Retrieval comparison` workflow) times batches of real retrieval calls on the cut 005.3.1
+fixture. It uses the harness's own adapters and its own ordered window
+(`src/harness/tools/ordered.rs`), admitting and collecting calls the way the loop does.
+Each batch stands for one model response:
+
+| Workload | Calls |
+| --- | --- |
+| `explore_8` | Symbol and tail searches of the whole repository, a common-token search of `src`, a scoped search, two listings and two file reads |
+| `searches_8` | Eight searches, five of them over the whole repository or `src` |
+| `reads_8` | Eight `read_file` calls of source files |
+| `search_and_read_2` | A whole-repository symbol search and one read |
+
+Widths 1, 2, 4 and 8 are measured round-robin after one warm-up round, with 30 samples per
+width. The report gives nearest-rank p50 and p95 for each whole batch, the speedup against
+width 1 and whether every result matched width 1 byte for byte. `selected` is the smallest
+width whose p50 is within 10% of the fastest width's p50 in every workload. The limit is the
+larger of the macOS and Windows selections.
+
+### Results
+
+Pending. The macOS and Windows runs have not happened. GitHub Actions needs a published ref
+with this change, and this run could not push one. `Limits::read_width` defaults to a
+provisional 4 until those runs select the width. The application's tests for this cut
+(`harness::parallel_tests` and the window tests) have not run yet.

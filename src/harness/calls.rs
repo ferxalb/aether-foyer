@@ -86,6 +86,64 @@ fn same(a: &ToolCall, b: &ToolCall) -> bool {
     a.name == b.name && a.input == b.input
 }
 
+/// How often `c` already ran in this turn, counting identical calls in `in_flight`.
+fn runs(turn: &Turn, c: &ToolCall, in_flight: &[u32]) -> usize {
+    turn.calls
+        .iter()
+        .filter(|o| {
+            (matches!(o.state, CallState::Done { .. }) || in_flight.contains(&o.call)) && same(o, c)
+        })
+        .count()
+}
+
+fn declined_keys(turn: &Turn) -> Vec<String> {
+    turn.calls
+        .iter()
+        .filter(|o| o.state == CallState::Declined)
+        .map(|o| policy::action_key(&o.name, &o.input))
+        .collect()
+}
+
+fn scope<'a>(env: &'a CallEnv, call: u32) -> Scope<'a> {
+    Scope {
+        session: env.session.clone(),
+        turn: env.turn,
+        call,
+        environment: "local",
+        root: env.root,
+    }
+}
+
+/// The invocation of a proposed call that may run beside others (cut 005.3.2): it parses, its
+/// tool is parallel-safe, it is not one repeat too many (counting `in_flight`) and the policy
+/// allows it on its own authority. Records nothing; any other call goes through [`handle`].
+pub fn screen(turn: &Turn, env: &CallEnv, call: u32, in_flight: &[u32]) -> Option<Invocation> {
+    let c = turn.call(call).filter(|c| c.state == CallState::Proposed)?;
+    let invocation = tools::parse(&c.name, &c.input).ok()?;
+    if !invocation.parallel_safe() || runs(turn, c, in_flight) >= env.max_repeats as usize {
+        return None;
+    }
+    let verdict = policy::decide(
+        &scope(env, call),
+        &c.name,
+        &c.input,
+        &invocation,
+        &declined_keys(turn),
+    );
+    (verdict == Verdict::Allow).then_some(invocation)
+}
+
+/// Records that a call runs on the policy's authority.
+pub fn start_read(rec: &mut Recorder, call: u32) -> Result<(), String> {
+    let step = rec.step();
+    rec.turn_event(T::ToolStarted {
+        step,
+        call,
+        authority: Authority::Policy,
+        command: None,
+    })
+}
+
 pub fn handle(
     rec: &mut Recorder,
     env: &CallEnv,
@@ -106,45 +164,21 @@ pub fn handle(
         Ok(i) => i,
         Err(e) => return reject(rec, call, &format!("Not run: {e}")).map(|_| CallOutcome::Done),
     };
-    let ran = rec
-        .turn()
-        .calls
-        .iter()
-        .filter(|o| matches!(o.state, CallState::Done { .. }) && same(o, &c))
-        .count();
+    let ran = runs(rec.turn(), &c, &[]);
     if ran >= env.max_repeats as usize {
         let reason = format!(
             "{REPEATED} {ran} times in this turn. Use its earlier result or try something else."
         );
         return reject(rec, call, &reason).map(|_| CallOutcome::Done);
     }
-    let declined: Vec<String> = rec
-        .turn()
-        .calls
-        .iter()
-        .filter(|o| o.state == CallState::Declined)
-        .map(|o| policy::action_key(&o.name, &o.input))
-        .collect();
-    let scope = Scope {
-        session: env.session.clone(),
-        turn: env.turn,
-        call,
-        environment: "local",
-        root: env.root,
-    };
-    let verdict = policy::decide(&scope, &c.name, &c.input, &invocation, &declined);
+    let declined = declined_keys(rec.turn());
+    let verdict = policy::decide(&scope(env, call), &c.name, &c.input, &invocation, &declined);
     if cancel.stop().is_some() {
         return Ok(CallOutcome::Stop);
     }
     match verdict {
         Verdict::Allow => {
-            let step = rec.step();
-            rec.turn_event(T::ToolStarted {
-                step,
-                call,
-                authority: Authority::Policy,
-                command: None,
-            })?;
+            start_read(rec, call)?;
             let result = execute::read_only(env.root, &invocation, cancel);
             let (ok, result) = tool_result(result);
             complete(rec, call, ok, &result)?;
@@ -198,7 +232,7 @@ pub fn handle(
     }
 }
 
-fn complete(rec: &mut Recorder, call: u32, ok: bool, result: &str) -> Result<(), String> {
+pub fn complete(rec: &mut Recorder, call: u32, ok: bool, result: &str) -> Result<(), String> {
     let step = rec.step();
     rec.turn_event(T::ToolCompleted {
         step,
@@ -261,7 +295,7 @@ fn authorized(
     Ok(CallOutcome::Done)
 }
 
-fn tool_result(result: Result<String, String>) -> (bool, String) {
+pub fn tool_result(result: Result<String, String>) -> (bool, String) {
     match result {
         Ok(text) => (true, text),
         Err(error) => (false, error),

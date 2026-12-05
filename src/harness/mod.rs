@@ -12,6 +12,7 @@ pub mod execute;
 pub mod fixture_repo;
 pub mod journal;
 pub mod openai;
+pub mod parallel;
 pub mod policy;
 pub mod provider;
 pub mod remote;
@@ -29,6 +30,8 @@ mod deadline_tests;
 mod loop_bounds_tests;
 #[cfg(test)]
 mod loop_tests;
+#[cfg(test)]
+mod parallel_tests;
 #[cfg(test)]
 mod prefix_check;
 #[cfg(test)]

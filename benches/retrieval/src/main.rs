@@ -7,6 +7,9 @@
 //! exhaustive and whether it was, and files/bytes read. Files and bytes come from the
 //! adapter's own counters on a candidate, from a replay of the old algorithm on a baseline
 //! (`io_method` says which), and, on Linux only, also from the process's read counters.
+//!
+//! `parallel` (cut 005.3.2, candidate only) times batches of real retrieval calls through
+//! the harness's ordered window at concurrency widths 1, 2, 4 and 8.
 
 #![forbid(unsafe_code)]
 
@@ -19,6 +22,10 @@ mod deadline;
 #[allow(dead_code)]
 #[path = "../../../src/harness/tools/files.rs"]
 mod files;
+#[cfg(not(feature = "baseline"))]
+#[allow(dead_code)]
+#[path = "../../../src/harness/tools/ordered.rs"]
+mod ordered;
 #[allow(dead_code)]
 #[path = "../../../src/harness/tools/paths.rs"]
 mod paths;
@@ -38,6 +45,8 @@ mod conformance;
 mod baseline;
 mod cases;
 mod fixture;
+#[cfg(not(feature = "baseline"))]
+mod parallel;
 mod report;
 
 pub use bound::{RESULT_LIMIT, bounded};
@@ -69,6 +78,15 @@ fn main() {
             let report = cases::run_all(&repo, samples, &label, &revision);
             println!("{}", serde_json::to_string_pretty(&report).unwrap());
         }
+        #[cfg(not(feature = "baseline"))]
+        Some("parallel") => {
+            let fixture = PathBuf::from(flag("--fixture").expect("--fixture <dir>"));
+            let samples = flag("--samples").map_or(30, |n| n.parse().expect("--samples"));
+            let revision = flag("--revision").unwrap_or_default();
+            let repo = fixture::ensure(&fixture).expect("fixture");
+            let report = parallel::run_all(&repo, samples, &revision);
+            println!("{}", serde_json::to_string_pretty(&report).unwrap());
+        }
         Some("compare") => {
             let read = |i: usize| -> serde_json::Value {
                 let path = args
@@ -82,7 +100,8 @@ fn main() {
         _ => {
             eprintln!(
                 "usage: foyer-retrieval-bench run --fixture <dir> [--samples n] [--label l] \
-                 [--revision r]\n       foyer-retrieval-bench compare <baseline.json> \
+                 [--revision r]\n       foyer-retrieval-bench parallel --fixture <dir> \
+                 [--samples n] [--revision r]\n       foyer-retrieval-bench compare <baseline.json> \
                  <candidate.json>"
             );
             std::process::exit(2);
