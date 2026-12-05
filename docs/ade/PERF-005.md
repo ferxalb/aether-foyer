@@ -345,7 +345,12 @@ Linux, which is secondary here, selected 4 in both runs, with the same pattern a
 - The latest failure, `Linux CI` on `main` at `58ee7b1`, is unrelated to this cut. The
   updater commit pasted its new sidebar footer item into the closure of the settings
   "Back to projects" item, so `src/workspace/sidebar.rs` did not compile. That closure is
-  restored; the footer item itself was already in the right place.
+  restored; the footer item itself was already in the right place. With that fix (`8073e39`)
+  `macOS universal CI` passed on arm64 and x86_64 (496 passed, 8 ignored each, including all
+  four `parallel_tests`; packaging passed). `Linux CI` compiled and ran 495 tests with one
+  failure, `workspace::root::tests::sessions::sessions_are_independent_real_terminals_scoped_to_projects`,
+  which timed out after 15 s waiting for shell output in a PTY. The re-run of that job passed
+  (496 passed, 8 ignored), so it is recorded as a timing flake in a test this cut does not touch.
 - Earlier, `Retrieval comparison` failed on all three platforms while building the baseline
   tree, which lacked `ordered.rs`. `retrieval.sh` now copies it, and both runs above passed
   that step against baseline `fa19fce`.

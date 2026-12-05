@@ -167,7 +167,9 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 ### Fixed
 - The crate compiles again: the updater change had pasted its pending-update sidebar item into
   the settings "Back to projects" handler in `src/workspace/sidebar.rs`, which failed Linux CI
-  on `main`. The handler is restored.
+  on `main`. The handler is restored. With the fix, macOS CI passed on arm64 and x86_64 and
+  Linux CI passed (496 passed, 8 ignored each), Linux after re-running one PTY session test
+  that had timed out.
 - `search_text` no longer reports `No matches` when it stopped at its file limit, or says it
   stopped at 100 matches when there were exactly 100. It also no longer skips files over
   1 MiB without saying so, or cuts its match list in the middle.
