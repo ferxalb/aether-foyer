@@ -31,9 +31,9 @@ use super::provider::Cancel;
 use super::tools::ordered::Window;
 use super::turn_loop::Decider;
 
-/// Reads in flight at once. Provisional: to be replaced by the smallest effective width from
-/// the cut 005.3.2 benchmark on macOS and Windows (docs/ade/PERF-005.md).
-pub const READ_WIDTH: usize = 4;
+/// Reads in flight at once: the larger of the smallest effective widths measured on macOS (8)
+/// and Windows (4) in the cut 005.3.2 benchmark (docs/ade/PERF-005.md).
+pub const READ_WIDTH: usize = 8;
 
 /// How a response's calls ended.
 pub enum Flow {

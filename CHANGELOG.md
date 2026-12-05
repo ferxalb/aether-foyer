@@ -13,12 +13,18 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   up to a bounded width. The gating and ordered result collection follow Codex. Results are
   recorded in proposal order by the loop's thread alone. Edits, commands and every other call
   wait for the reads in flight, then run alone as before. Stop, the turn deadline, approvals,
-  repeat limits (counting reads in flight) and crash recovery are unchanged. The default width
-  of 4 is provisional. A read now starts only while fewer than twice the width are started and
-  not yet recorded, so results waiting behind a slow read are bounded (`Window::make_room`
-  replaces `wait_for_room`). `scripts/perf/retrieval.sh` copies `ordered.rs` into a baseline
-  tree that lacks it. These two fixes are written but not yet verified in CI, and no width has
-  been selected. Details are in `docs/ade/PERF-005.md`.
+  repeat limits (counting reads in flight) and crash recovery are unchanged. A read starts
+  only while fewer than twice the width are started and not yet recorded, so results waiting
+  behind a slow read are bounded (`Window::make_room` replaces `wait_for_room`); Linux CI
+  passed with that fix, including all four `parallel_tests`. `scripts/perf/retrieval.sh`
+  copies `ordered.rs` into a baseline tree that lacks it. The default width is now 8, the
+  larger of the smallest effective widths measured in two `Retrieval comparison` runs on
+  GitHub-hosted runners (8 on macOS, 4 on Windows, both runs). Results matched serial byte for
+  byte at every width on macOS, Windows and Linux, and the window's tests passed on all three.
+  Eight searches in one response ran 2.0–2.5× faster than serial on macOS and 1.8–1.9× on
+  Windows; a batch of small reads, or a single call, costs a fraction of a millisecond more.
+  Linux and macOS CI (arm64, x86_64) passed with width 8.
+  Details are in `docs/ade/PERF-005.md`.
 
 - **Repository retrieval (cut 005.3.1).** `list_files` and `search_text` now walk the
   project with the `ignore` crate (ripgrep's walker). They skip what the repository excludes
@@ -160,6 +166,11 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   macOS.
 
 ### Fixed
+- The crate compiles again: the updater change had pasted its pending-update sidebar item into
+  the settings "Back to projects" handler in `src/workspace/sidebar.rs`, which failed Linux CI
+  on `main`. The handler is restored. With the fix, macOS CI passed on arm64 and x86_64 and
+  Linux CI passed (496 passed, 8 ignored each), Linux after re-running one PTY session test
+  that had timed out.
 - `search_text` no longer reports `No matches` when it stopped at its file limit, or says it
   stopped at 100 matches when there were exactly 100. It also no longer skips files over
   1 MiB without saying so, or cuts its match list in the middle.
