@@ -6,6 +6,18 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- **Context-aware retrieval (cut 005.3.3).** `search_text` accepts optional `context_lines`
+  (0–10) and `max_matches` (1–100). Context lines keep their path and line number
+  (`path-N- text`), overlapping or adjacent excerpts merge, `--` separates excerpts that are
+  not contiguous, and a match past `max_matches` is reported as `[incomplete: …]` and is never
+  shown as context. A line over 300 characters is shown around its match, with `…` where it is
+  cut; before, a match past the first 300 characters was not shown. Calls without the new
+  inputs give the same results as before, except that a cut line now ends with `…`.
+  Confinement, exclusions, cancellation and parallel execution use the same paths as before.
+  No tools, dependencies or UI were added. New unit and adapter tests are written, and a
+  contextual search was added to the parallel loop test. The code has not been compiled or
+  run yet: no CI run has covered this change.
+
 - **In-app updater (not yet released).** New `src/update/` module modeled on Tauri's updater: version ordering with stable and `-rc.N` releases (no downgrades, RCs opt-in), a parser for the Tauri `latest.json` format with per-platform selection and HTTPS-only URLs, streamed minisign verification (new `minisign-verify` dependency with no transitive dependencies, plus `base64`, `flate2` and `tar`), a bounded HTTPS fetcher, safe tar.gz extraction (no links or escaping paths), staged-bundle checks (version, runnable executable, code signature on macOS) and an in-place swap that keeps one previous version, with restore. The workspace gets an Updates area in Settings › About (check, download and install, cancel, restore previous, automatic check and release-candidate switches), a "Check for updates" palette command and a sidebar entry while an update is pending. The new version applies at the next launch and running sessions are never interrupted. Config gains `update_check` (default on) and `update_rc` (default off). Nothing is verified by CI yet: the code and its unit and UI tests are written but not compiled or run, no public key is pinned (the UI says the build cannot update and downloads nothing) and the release workflow does not yet publish `latest.json` or minisign signatures. `CLAUDE.md` release rules now describe minisign verification instead of SSH-signed `install.sh` artifacts; the install script and SSH signing remain as legacy until the release pipeline is migrated.
 
 - **Parallel read-only tools (cut 005.3.2).** Independent reads in one model response
@@ -70,6 +82,12 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   smaller windows and the output inspector.
 
 ### Added
+
+- `foyer-retrieval-bench workflows` and `scripts/perf/workflows.sh`: run identical
+  evidence-gathering tasks as search-only, search + `read_file` (whole file or a window per
+  match) and contextual search. The report gives evidence coverage, result bytes, tool calls
+  and tool latency, and runs as a step of the `Retrieval comparison` workflow. Portable
+  contextual conformance tests run in the benchmark crate. No results have been collected yet.
 
 - `foyer-retrieval-bench parallel` and `scripts/perf/parallel.sh`: time batches of real
   retrieval calls at concurrency widths 1, 2, 4 and 8, check that results match width 1, and

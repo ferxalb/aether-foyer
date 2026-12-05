@@ -6,6 +6,7 @@ on:
       - "benches/retrieval/**"
       - "scripts/perf/retrieval.sh"
       - "scripts/perf/parallel.sh"
+      - "scripts/perf/workflows.sh"
       - "src/harness/parallel.rs"
       - "src/harness/tools/**"
   workflow_dispatch:
@@ -43,6 +44,9 @@ jobs:
       - name: Time parallel read batches at concurrency widths 1, 2, 4 and 8
         shell: bash
         run: sh scripts/perf/parallel.sh "$RUNNER_TEMP/retrieval"
+      - name: Compare search-plus-read workflows with contextual search
+        shell: bash
+        run: sh scripts/perf/workflows.sh "$RUNNER_TEMP/retrieval"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

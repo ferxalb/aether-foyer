@@ -30,7 +30,8 @@ fn reads(n: usize) -> Vec<Call<'static>> {
         ("search_text", json!({"query": "echo", "path": "lib"})),
         ("read_file", json!({"path": "test.sh"})),
         ("list_files", json!({"path": "notes"})),
-        ("search_text", json!({"query": "calc"})),
+        // Contextual search (cut 005.3.3) takes the same parallel path.
+        ("search_text", json!({"query": "calc", "context_lines": 2})),
     ];
     (0..n)
         .map(|i| (IDS[i], inputs[i].0, inputs[i].1.clone()))

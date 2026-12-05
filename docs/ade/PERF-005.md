@@ -356,3 +356,68 @@ Linux, which is secondary here, selected 4 in both runs, with the same pattern a
 - Earlier, `Retrieval comparison` failed on all three platforms while building the baseline
   tree, which lacked `ordered.rs`. `retrieval.sh` now copies it, and both runs above passed
   that step against baseline `fa19fce`.
+
+## Cut 005.3.3 context-aware retrieval
+
+### Change
+
+`search_text` takes two more optional inputs. `context_lines` (0–10, default 0) shows that
+many lines before and after each match. `max_matches` (1–100, default 100) stops the search
+after fewer matches. Calls without them parse to the same invocation as before and give the
+same result, with one exception: a line cut at 300 characters now ends with `…`. No tool,
+dependency or UI changed.
+
+With context, each line keeps its reference. A match is `path:N: text`, which is the format
+without context, and a context line is `path-N- text`. `--` separates excerpts that are not
+contiguous, including excerpts from different files, the way ripgrep prints them. A result is
+built from units, where each unit is one match plus the context lines it adds. Leading context
+starts after the last line already shown from that file, and trailing context stops before
+the next match. As a result, overlapping and adjacent excerpts merge, and no line appears
+twice. A match past the limit is never shown as context of the one before it. At the result
+size limit a unit is dropped whole, as single lines were before. Line boundaries are still
+located only around matches (`src/harness/tools/context.rs`).
+
+Previously a long line kept only its first 300 characters, so a match further along was
+reported without the text that matched. Now a line over 300 characters is shown as a
+300-character window around its first match, with `…` on each side that is cut
+(`src/harness/tools/excerpt.rs`). Context lines keep their head.
+
+Completeness reporting is unchanged. A `max_matches` stop is reported as
+`stopped at max_matches (n)` and makes the result `[incomplete: …]`, but only when another
+match exists. Confinement, exclusions, cancellation checks and the parallel-safe
+classification are the same code paths as before. One of the parallel loop tests and new
+adapter tests run contextual searches through the ordered window and compare them with
+serial results.
+
+### Benchmark
+
+`foyer-retrieval-bench workflows` (`scripts/perf/workflows.sh <out>`, a step of the
+`Retrieval comparison` workflow) runs identical tasks four ways on the cut 005.3.1 fixture
+and on one extra file:
+
+| Task | Query and scope | Evidence per match | `k` |
+| --- | --- | --- | --- |
+| `callers_with_body` | the helper symbol in `src` (10 files) | the signature above the call, through the closing brace | 2 |
+| `marked_tests` | the tail marker in `tests` (10 tests) | the test's signature, the marker and the assertion | 1 |
+| `functions_in_file` | the 15 functions of one source file | the signature, body and closing brace (excerpts overlap) | 2 |
+| `key_in_long_line` | a key in the middle of an 8,400-character minified line | the key and its value | 0 |
+
+| Workflow | Calls |
+| --- | --- |
+| `search_only` | one `search_text` |
+| `search_read_file` | that search, then one default `read_file` per file named |
+| `search_read_window` | that search, then one `read_file` per match, covering `n - k` to `n + k` |
+| `contextual` | one `search_text` with `context_lines = k` |
+
+Evidence lines come from the fixture's own contents. An evidence line counts as covered
+when a result shows that line under its own path and number, with its text. The report gives
+coverage, result bytes and tool calls for each workflow. Latency is the nearest-rank p50 and
+p95 of the summed wall time of the workflow's responses. Each response's calls run through the
+harness's ordered window at the turn loop's width (8). Model time between responses is not
+included, and each extra response costs one model round trip that this benchmark does not
+measure. Workflows are timed round-robin after one warm-up round, with 30 samples each.
+
+### Results
+
+Pending. The code has not been compiled or run, and no macOS or Windows measurements exist
+yet. They require a `Retrieval comparison` run on a published ref containing this change.

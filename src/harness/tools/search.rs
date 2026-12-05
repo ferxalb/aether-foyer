@@ -4,6 +4,10 @@
 //! `regex` matcher runs over its bytes (a literal query is escaped, so it takes the same
 //! memchr/Teddy literal paths ripgrep does). Lines are only located around a match.
 //!
+//! `context_lines` adds lines around each match and `max_matches` lowers the match limit (cut
+//! 005.3.3; `context.rs` merges the excerpts). A long line is shown around its match
+//! (`excerpt.rs`).
+//!
 //! Every result ends with one status line saying whether the search was exhaustive
 //! (`[complete: …]`) or why it was not (`[incomplete: …]`): the match, file, byte or result
 //! size limit, files too large to search, folders past the depth limit, or entries that could
@@ -18,28 +22,47 @@ use regex::bytes::{Regex, RegexBuilder};
 use crate::harness::provider::Cancel;
 
 use super::RESULT_LIMIT;
+use super::context::{self, GAP, Hit};
 use super::files::{MAX_FILE, walker};
 use super::paths::Root;
 use super::walked::{self, Skipped};
 
-const MAX_MATCHES: usize = 100;
+/// The default and largest `max_matches`.
+pub const MAX_MATCHES: usize = 100;
+/// The largest `context_lines`.
+pub const MAX_CONTEXT: usize = 10;
 /// Files read in one search.
 const MAX_FILES: usize = 5000;
 /// Bytes read in one search.
 const MAX_BYTES: u64 = 64 << 20;
 const MAX_DEPTH: usize = 32;
-const LINE_CHARS: usize = 300;
 /// Room kept for the status line.
 const BODY_LIMIT: usize = RESULT_LIMIT - 1024;
 
-/// How `search_text` matches, beyond the query and path.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// How `search_text` matches and what it shows, beyond the query and path.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
     pub ignore_case: bool,
     /// The query is a regular expression (Rust `regex` syntax), not a literal.
     pub regex: bool,
     /// A gitignore-style glob, relative to the searched path, that limits the files searched.
     pub glob: Option<String>,
+    /// Lines shown before and after each match, up to [`MAX_CONTEXT`].
+    pub context_lines: usize,
+    /// Matches shown before the search stops, from 1 to [`MAX_MATCHES`].
+    pub max_matches: usize,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            ignore_case: false,
+            regex: false,
+            glob: None,
+            context_lines: 0,
+            max_matches: MAX_MATCHES,
+        }
+    }
 }
 
 /// What a search did, for tests and the retrieval benchmark.
@@ -51,6 +74,8 @@ pub struct Stats {
     pub files: usize,
     pub bytes: u64,
     pub matches: usize,
+    /// Context lines shown.
+    pub context_lines: usize,
     pub result_bytes: usize,
     pub complete: bool,
 }
@@ -82,7 +107,7 @@ pub fn run(
         Some(glob) => Some(overrides(&base, glob)?),
         None => None,
     };
-    let mut scan = Scan::new(root, &matcher);
+    let mut scan = Scan::new(root, &matcher, options);
     for entry in walker(&base, MAX_DEPTH, only).build() {
         cancel.check()?;
         let go_on = match entry {
@@ -132,6 +157,10 @@ fn overrides(base: &Path, glob: &str) -> Result<Override, String> {
 struct Scan<'a> {
     root: &'a Root,
     matcher: &'a Regex,
+    context: usize,
+    max: usize,
+    /// The last line shown from the file being searched; 0 before its first match.
+    shown_to: usize,
     out: String,
     stats: Stats,
     /// Why the search stopped before the walk ended.
@@ -145,10 +174,13 @@ struct Scan<'a> {
 }
 
 impl<'a> Scan<'a> {
-    fn new(root: &'a Root, matcher: &'a Regex) -> Self {
+    fn new(root: &'a Root, matcher: &'a Regex, options: &Options) -> Self {
         Self {
             root,
             matcher,
+            context: options.context_lines.min(MAX_CONTEXT),
+            max: options.max_matches.clamp(1, MAX_MATCHES),
+            shown_to: 0,
             out: String::new(),
             stats: Stats::default(),
             stop: None,
@@ -211,13 +243,36 @@ impl<'a> Scan<'a> {
         Ok(self.lines(&shown, &bytes))
     }
 
-    /// Records each line of `bytes` the matcher matches on its own; false at a limit.
+    /// Shows the lines of `bytes` the matcher matches on its own, up to the match limit;
+    /// false at a limit.
     fn lines(&mut self, shown: &str, bytes: &[u8]) -> bool {
+        let room = self.max - self.stats.matches;
+        // One more than fits: it decides whether the limit stopped the search.
+        let hits = self.hits(bytes, room + 1);
+        let shown_before = self.stats.matches;
+        let go_on = self.show(shown, bytes, &hits, hits.len().min(room));
+        self.files_with_matches += usize::from(self.stats.matches > shown_before);
+        if go_on && hits.len() > room {
+            self.stop = Some(if self.max == MAX_MATCHES {
+                format!("stopped at {MAX_MATCHES} matches; narrow the query, path or glob")
+            } else {
+                format!(
+                    "stopped at max_matches ({}); raise it or narrow the query, path or glob",
+                    self.max
+                )
+            });
+            return false;
+        }
+        go_on
+    }
+
+    /// Up to `limit` lines the matcher matches on their own, in order.
+    fn hits(&self, bytes: &[u8], limit: usize) -> Vec<Hit> {
+        let mut hits = Vec::new();
         let mut at = 0;
         // Line number of the line that starts at `counted`.
         let (mut number, mut counted) = (1, 0);
-        let mut found = false;
-        while at < bytes.len() {
+        while at < bytes.len() && hits.len() < limit {
             let Some(hit) = self.matcher.find_at(bytes, at) else {
                 break;
             };
@@ -228,47 +283,50 @@ impl<'a> Scan<'a> {
             }
             let end = memchr::memchr(b'\n', &bytes[hit.start()..])
                 .map_or(bytes.len(), |i| hit.start() + i);
-            let line = &bytes[start..end];
             // A match that runs past the line (a pattern that can match a newline) counts
-            // only if the line matches by itself.
-            if hit.end() <= end || self.matcher.is_match(line) {
+            // only if the line matches by itself; the line's own match is the one shown.
+            let found = if hit.end() <= end {
+                Some(hit.start() - start..hit.end() - start)
+            } else {
+                self.matcher.find(&bytes[start..end]).map(|m| m.range())
+            };
+            if let Some(found) = found {
                 number += memchr::memchr_iter(b'\n', &bytes[counted..start]).count();
                 counted = start;
-                if !self.record(shown, number, line) {
-                    self.files_with_matches += usize::from(found);
-                    return false;
-                }
-                found = true;
+                hits.push(Hit {
+                    number,
+                    line: start..end,
+                    at: found,
+                });
             }
             at = end + 1;
         }
-        self.files_with_matches += usize::from(found);
-        true
+        hits
     }
 
-    fn record(&mut self, shown: &str, number: usize, line: &[u8]) -> bool {
-        if self.stats.matches == MAX_MATCHES {
-            self.stop = Some(format!(
-                "stopped at {MAX_MATCHES} matches; narrow the query, path or glob"
-            ));
-            return false;
+    /// Adds the first `admitted` hits with their context, each whole or not at all; false
+    /// at the result size limit.
+    fn show(&mut self, shown: &str, bytes: &[u8], hits: &[Hit], admitted: usize) -> bool {
+        self.shown_to = 0;
+        for i in 0..admitted {
+            let unit = context::unit(shown, bytes, hits, i, self.context, self.shown_to);
+            // With context, `--` separates excerpts that are not contiguous, files included.
+            let gap = self.context > 0
+                && !self.out.is_empty()
+                && (self.shown_to == 0 || unit.first > self.shown_to + 1);
+            let gap = if gap { GAP } else { "" };
+            if self.out.len() + gap.len() + unit.text.len() > BODY_LIMIT {
+                self.stop = Some(format!(
+                    "stopped at the {RESULT_LIMIT}-byte result limit; narrow the query, path or glob"
+                ));
+                return false;
+            }
+            self.out.push_str(gap);
+            self.out.push_str(&unit.text);
+            self.shown_to = unit.last;
+            self.stats.matches += 1;
+            self.stats.context_lines += unit.context;
         }
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
-        // 300 characters never take more than 1200 bytes.
-        let head = &line[..line.len().min(LINE_CHARS * 4)];
-        let text: String = String::from_utf8_lossy(head)
-            .chars()
-            .take(LINE_CHARS)
-            .collect();
-        let entry = format!("{shown}:{number}: {text}\n");
-        if self.out.len() + entry.len() > BODY_LIMIT {
-            self.stop = Some(format!(
-                "stopped at the {RESULT_LIMIT}-byte result limit; narrow the query, path or glob"
-            ));
-            return false;
-        }
-        self.out.push_str(&entry);
-        self.stats.matches += 1;
         true
     }
 
