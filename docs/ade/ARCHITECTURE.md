@@ -34,7 +34,7 @@ Introduce **work sessions** in a GPUI-free module, `src/work/`, and a presentati
 | Composer rules | `work/composer.rs` | Explicit Shell / Instruct classification. Prose is never a command. |
 | Turns | `work/turn.rs`, `work/turn_event.rs`, `work/reduce_turn.rs`, `work/codec_turn.rs` | Agent turns as steps: requests, items, tool calls and their states, validated like commands (milestone 003). |
 | Agent harness | `harness/` (no GPUI) | Turn loop, response handling, call validation, fixed authority policy, native tools confined to the project, context projection, journal, limits. |
-| Provider | `harness/provider.rs`, `harness/anthropic/` | Provider interface (streamed events, cancel, classified errors) and the Anthropic Messages API adapter (HTTP, SSE, assembly, retries). |
+| Provider | `harness/provider.rs`, `harness/anthropic/`, `harness/openai/` | Provider interface (streamed events, cancel, classified errors) and two adapters: the Anthropic Messages API and OpenAI (Responses for OpenAI itself, Chat Completions for compatible servers) (HTTP, SSE, assembly, retries). See PROVIDERS.md. |
 | Evaluation | `harness/eval/` | `--agent-eval`: scripted scenarios, crash simulation, measurements, optional live run. |
 | Presentation | `workspace/work/*`, `workspace/work_*.rs` | `WorkSurface` entity (sessions, persistence glue, recall, header and its menu, composer, turns, approvals, inspector, provider settings), project page, view switch, sidebar rows, palette history, settings. |
 

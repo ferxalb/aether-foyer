@@ -6,6 +6,11 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- `agent.conf` gains optional `provider`, `base_url`, `api`, `openai.model`, `openai.effort`
+  and `key_url` lines for the OpenAI-compatible provider; existing files read as before. The
+  Anthropic fixture server now records each request path, and the Anthropic request leaves
+  out the OpenAI adapter's reasoning blocks from a shared transcript.
+
 - Agent turns share a monotonic time budget across provider streaming and retries,
   approvals, tool execution and journal acknowledgements. A deadline reports budget
   exhaustion separately from Stop. Late approval or durability replies cannot start an
@@ -26,6 +31,22 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   smaller windows and the output inspector.
 
 ### Added
+
+- **OpenAI and OpenAI-compatible providers.** Agent turns can go to OpenAI, through its
+  Responses API (reasoning models keep their reasoning across tool calls with `store: false`,
+  replayed encrypted), or to any server that speaks the Chat Completions API (Ollama, LM
+  Studio, vLLM, OpenRouter and others; the API is selectable per endpoint), chosen
+  in Settings › Agents with an endpoint, a model id and an optional key (a server on this
+  computer needs none; keys are saved per endpoint in the system credential store and sent
+  only over https or to this computer). The adapter (`harness/openai/`) follows the official
+  OpenAI SDK: request fields, streamed chunks and usage, error classes, and its retry rules
+  (`x-should-retry`, `retry-after-ms`/`retry-after`, bounded exponential backoff with jitter).
+  Tool calls are reported only once complete, servers' common deviations are read leniently,
+  and the stored transcript stays provider-neutral, so a session can switch providers.
+  The Responses request items, stream events, usage and error codes were checked field by
+  field against the OpenAI SDK's published types. Design and limits: `docs/ade/PROVIDERS.md`. Written without a compiler available: its unit
+  and loopback-fixture tests are pending the CI run, and no live server was tried.
+- The optional live evaluation can target OpenAI or a compatible server.
 
 - Linux cloud and remote support: a headless launcher (virtual display, software Vulkan
   fallback, optional loopback-only VNC), a container recipe, Linux tarball packaging with a

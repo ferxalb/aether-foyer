@@ -8,7 +8,8 @@ use gpui_kit::{
 };
 
 use super::WorkSurface;
-use super::provider::{KeyState, ProviderPrefs};
+use super::provider::KeyState;
+use super::provider_kind::ProviderKind;
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     input::Input,
@@ -58,7 +59,7 @@ impl WorkSurface {
                     .child(
                         div()
                             .w(gpui_kit::px(220.))
-                            .child(Input::new(&self.key_input).aria_label("Anthropic API key")),
+                            .child(Input::new(&self.key_input).aria_label(self.key_label())),
                     )
                     .child(
                         div()
@@ -69,17 +70,55 @@ impl WorkSurface {
             )
             .child(div().text_size(gpui_kit::px(12.)).child(state))
             .into_any_element();
-        div()
-            .child(row(
-                "Model provider".into(),
+        let page = div().child(row(
+            "Provider".into(),
+            "Which API agent turns are sent to. OpenAI & compatible covers OpenAI and servers that speak \
+             its Chat Completions API: Ollama, LM Studio, vLLM, OpenRouter and others."
+                .into(),
+            self.kind_tabs(cx),
+        ));
+        let page = match self.provider.kind {
+            ProviderKind::OpenAi => page
+                .child(self.endpoint_row(row, cx))
+                .child(self.api_row(row, cx))
+                .child(self.model_row(row, cx)),
+            ProviderKind::Anthropic => page,
+        };
+        page.child(row(
+            "Model provider".into(),
+            self.key_description().into(),
+            controls,
+        ))
+        .child(row(
+            "Reasoning effort".into(),
+            "Higher effort is slower and uses more tokens.".into(),
+            self.effort_tabs(cx),
+        ))
+    }
+
+    fn key_label(&self) -> &'static str {
+        match self.provider.kind {
+            ProviderKind::Anthropic => "Anthropic API key",
+            ProviderKind::OpenAi => "API key",
+        }
+    }
+
+    fn key_description(&self) -> &'static str {
+        match self.provider.kind {
+            ProviderKind::Anthropic => {
                 "Agent turns in work sessions are sent to the Anthropic Messages API with your own API key, \
                  billed to your API account. The key is kept only in the system credential store. A turn sends \
                  your request, the project's AGENTS.md or CLAUDE.md, and what the agent reads or runs in the \
                  project. Reads inside the project run without asking; every edit and command asks first."
-                    .into(),
-                controls,
-            ))
-            .child(row("Reasoning effort".into(), "Higher effort is slower and uses more tokens.".into(), self.effort_tabs(cx)))
+            }
+            ProviderKind::OpenAi => {
+                "Agent turns in work sessions are sent to the endpoint above with your own API key, billed \
+                 by that provider. The key is kept only in the system credential store, saved per endpoint; \
+                 a server on this computer needs none. A turn sends your request, the project's AGENTS.md or \
+                 CLAUDE.md, and what the agent reads or runs in the project. Reads inside the project run \
+                 without asking; every edit and command asks first."
+            }
+        }
     }
 
     fn effort_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -93,7 +132,8 @@ impl WorkSurface {
             .size(TabsSize::Sm)
             .aria_label("Reasoning effort")
             .selected(selected);
-        for effort in std::iter::once(DEFAULT_EFFORT).chain(ProviderPrefs::efforts()) {
+        for effort in std::iter::once(DEFAULT_EFFORT).chain(self.provider.efforts().iter().copied())
+        {
             tabs = tabs.item(Tab::new(
                 SharedString::from(format!("provider-effort-{effort}")),
                 effort,

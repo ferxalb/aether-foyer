@@ -6,12 +6,13 @@
 //! automatic caching (`cache_control` at the top level) moves the cache point forward as the
 //! conversation grows.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::harness::provider::ModelRequest;
+use crate::harness::provider::{ModelRequest, OPENAI_REASONING};
 
 pub const DEFAULT_ENDPOINT: &str = "https://api.anthropic.com";
 pub const API_VERSION: &str = "2026-10-21";
@@ -122,7 +123,7 @@ pub fn body(request: &ModelRequest, config: &AnthropicConfig) -> Value {
         "tools": tools,
         "tool_choice": { "type": "auto" },
         "system": [{ "type": "text", "text": request.system }],
-        "messages": request.messages,
+        "messages": portable(&request.messages),
         "cache_control": { "type": "ephemeral" },
     });
     if let Some(effort) = &request.effort {
@@ -132,6 +133,38 @@ pub fn body(request: &ModelRequest, config: &AnthropicConfig) -> Value {
         body["fallbacks"] = json!("default");
     }
     body
+}
+
+/// The messages as this API takes them. The transcript is shared by every provider, and the
+/// OpenAI adapter keeps its reasoning items in it; they mean nothing here and are left out
+/// (nothing is copied when there are none). A message left without content says so.
+fn portable(messages: &[Value]) -> Cow<'_, [Value]> {
+    let foreign = |block: &Value| block["type"] == OPENAI_REASONING;
+    let holds = |m: &Value| {
+        m["content"]
+            .as_array()
+            .is_some_and(|c| c.iter().any(foreign))
+    };
+    if !messages.iter().any(holds) {
+        return Cow::Borrowed(messages);
+    }
+    let strip = |m: &Value| {
+        let mut m = m.clone();
+        if let Some(content) = m["content"].as_array_mut() {
+            content.retain(|b| !foreign(b));
+            if content.is_empty() {
+                content.push(json!({"type": "text",
+                    "text": "[Foyer: this response had no visible content.]"}));
+            }
+        }
+        m
+    };
+    Cow::Owned(
+        messages
+            .iter()
+            .map(|m| if holds(m) { strip(m) } else { m.clone() })
+            .collect(),
+    )
 }
 
 pub fn headers(config: &AnthropicConfig) -> Vec<(&'static str, String)> {
@@ -176,6 +209,26 @@ mod tests {
         assert!(!second.contains("sk-test-secret"));
         assert_eq!(format!("{:?}", config.key), "ApiKey(<redacted>)");
         assert!(!format!("{config:?}").contains("secret"));
+    }
+
+    #[test]
+    fn another_providers_reasoning_is_left_out_of_the_messages() {
+        let reasoning = json!({"type": OPENAI_REASONING, "item": {"type": "reasoning"}});
+        let text = json!({"type": "text", "text": "ok"});
+        let plain = vec![json!({"role": "user", "content": "hi"})];
+        assert!(matches!(portable(&plain), Cow::Borrowed(_)));
+        let mixed = vec![
+            json!({"role": "assistant", "content": [reasoning.clone(), text.clone()]}),
+            json!({"role": "assistant", "content": [reasoning]}),
+        ];
+        let out = portable(&mixed);
+        assert_eq!(out[0]["content"], json!([text]));
+        assert_eq!(out[1]["content"][0]["type"], "text");
+        assert!(
+            !serde_json::to_string(&*out)
+                .unwrap()
+                .contains(OPENAI_REASONING)
+        );
     }
 
     #[test]

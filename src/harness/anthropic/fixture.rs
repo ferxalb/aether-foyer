@@ -56,6 +56,8 @@ impl Reply {
 #[derive(Clone, Debug)]
 #[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
 pub struct Received {
+    /// The request target, e.g. `/v1/messages`.
+    pub path: String,
     pub headers: Vec<(String, String)>,
     pub body: Value,
 }
@@ -92,12 +94,18 @@ fn serve(mut stream: TcpStream, reply: &Reply, log: &Mutex<Vec<Received>>) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut headers = Vec::new();
     let mut length = 0;
+    let mut path = None;
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line).unwrap_or(0) == 0 {
             return;
         }
         let line = line.trim_end();
+        if path.is_none() {
+            // The request line: `POST /v1/messages HTTP/1.1`.
+            path = Some(line.split(' ').nth(1).unwrap_or_default().to_string());
+            continue;
+        }
         if line.is_empty() {
             break;
         }
@@ -112,7 +120,12 @@ fn serve(mut stream: TcpStream, reply: &Reply, log: &Mutex<Vec<Received>>) {
     let mut body = vec![0; length];
     let _ = reader.read_exact(&mut body);
     let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
-    log.lock().unwrap().push(Received { headers, body });
+    let path = path.unwrap_or_default();
+    log.lock().unwrap().push(Received {
+        path,
+        headers,
+        body,
+    });
     let mut head = format!("HTTP/1.1 {} Fixture\r\nconnection: close\r\n", reply.status);
     for (name, value) in &reply.headers {
         head.push_str(&format!("{name}: {value}\r\n"));

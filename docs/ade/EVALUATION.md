@@ -13,7 +13,11 @@ contract is in [RUNTIME.md](RUNTIME.md). Status words in this document:
 `cargo test` runs every scripted scenario below. The evaluation report, with its measurements,
 is produced by the app's evaluation mode (a command-line flag; it never opens a window). A live
 option adds a small live task set; it needs an Anthropic API key in that command's environment
-and is billed to that key's account. Without one, the live result is `blocked`.
+and is billed to that key's account. `FOYER_EVAL_PROVIDER=openai` runs it against OpenAI
+instead (`OPENAI_API_KEY`, the Responses API), or against a compatible server at
+`FOYER_EVAL_BASE_URL` (Chat Completions; a server on the same machine needs no key).
+`FOYER_EVAL_API=responses|chat` overrides the API. Without a usable key or
+endpoint, the live result is `blocked`.
 
 ## Graders
 

@@ -98,6 +98,7 @@ provider, subsystem or feature was added.
 | --- | --- |
 | Turn loop, policy, tools, context, journal, recovery | Implemented and verified (scripted scenarios 1-17, C1, S1) |
 | Anthropic Messages adapter | Implemented; verified against a loopback HTTP fixture only |
+| OpenAI adapter: Responses API and Chat Completions (OpenAI and compatible servers) | Implemented against the official SDK's contract (PROVIDERS.md); unit and loopback-fixture tests written, **not yet run in CI**; no live server tried |
 | Live inference | **Blocked**: no authorized API key; not sought elsewhere |
 | Work-surface wiring (streaming, approvals, Stop, results, composer) | Verified by GPUI tests with real clicks and keys, and in the running app on Linux |
 | Incremental updates | Verified: records reach only the work surface, in batches; the workspace is notified on status changes; records are appended, never rebuilt |

@@ -11,6 +11,7 @@ pub mod eval;
 pub mod execute;
 pub mod fixture_repo;
 pub mod journal;
+pub mod openai;
 pub mod policy;
 pub mod provider;
 pub mod remote;

@@ -81,9 +81,11 @@ project folder through your login shell. Each command becomes a step that shows 
 
 ### Agent turns (preview)
 
-Foyer has its own agent runtime. Save an Anthropic API key in **Settings › Agents › Model
-provider** (it is kept in your system credential store, never in Foyer's files), switch the
-composer to **Instruct**, and ask. Requests are billed to that key's account.
+Foyer has its own agent runtime. Choose a provider in **Settings › Agents**: Anthropic, or
+OpenAI (through its Responses API) and any server that speaks the OpenAI Chat Completions API
+(Ollama, LM Studio, vLLM, OpenRouter and others, by endpoint and model id). Save your API key there (it is kept in your
+system credential store, never in Foyer's files; a server on your own computer needs none),
+switch the composer to **Instruct**, and ask. Requests are billed to that key's account.
 
 - The answer streams into the session. The agent can list, read and search files and look at
   `git status` and `git diff` inside the project on its own.
