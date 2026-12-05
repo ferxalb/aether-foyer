@@ -6,6 +6,8 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- **Updater core (first cut of the in-app updater).** New `src/update/` module modeled on Tauri's updater: version ordering with stable and `-rc.N` releases (no downgrades, RCs opt-in), a parser for the Tauri `latest.json` format with per-platform selection and HTTPS-only URLs, streamed minisign verification (new `minisign-verify` dependency with no transitive dependencies, plus `base64`) and a bounded HTTPS fetcher. Written with unit tests (including the minisign test vector and tampered, truncated and oversized inputs) but not yet compiled or run: CI has not verified them. It is not wired to the UI, no public key is pinned and nothing is downloaded or applied yet. `CLAUDE.md` release rules now describe minisign verification instead of SSH-signed `install.sh` artifacts; the install script and SSH signing remain as legacy until the release pipeline is migrated.
+
 - **Parallel read-only tools (cut 005.3.2).** Independent reads in one model response
   (`list_files`, `read_file`, `search_text`, `git_status`, `git_diff`) can run side by side,
   up to a bounded width. The gating and ordered result collection follow Codex. Results are

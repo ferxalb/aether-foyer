@@ -8,6 +8,9 @@ mod panes;
 mod startup;
 mod terminal;
 mod terminal_view;
+// Not yet wired into the UI (next cut: check, download, apply); remove with that hook.
+#[allow(dead_code)]
+mod update;
 #[allow(unused_imports, dead_code)]
 mod ui;
 mod usage;
