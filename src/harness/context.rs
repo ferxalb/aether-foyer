@@ -13,12 +13,18 @@
 //!   are stripped (see [`super::context_window`]). The log is never changed. If the current
 //!   turn alone does not fit, the request is not sent and the reason says why.
 //!
+//! The earlier turns are complete and immutable, so a turn's requests share one
+//! [`Projector`] (`projector.rs`): their projection is derived once and the rendered earlier
+//! messages are reused, byte for byte, until the window moves. Only the current turn is
+//! rebuilt per request.
+//!
 //! Text the model did not write as instructions (files, command output, repository
 //! instruction files) is data: nothing in it changes what Foyer allows.
 
 use serde_json::{Value, json};
 
-use super::context_window::{Sizes, Window};
+use super::context_window::Sizes;
+pub use super::projector::Projector;
 use crate::work::turn::{CallState, Turn};
 use crate::work::turn_event::Outcome;
 
@@ -69,7 +75,7 @@ fn call_result(state: &CallState, result: Option<&str>) -> (String, bool) {
     }
 }
 
-fn push_user(messages: &mut Vec<Value>, blocks: Vec<Value>) {
+pub(super) fn push_user(messages: &mut Vec<Value>, blocks: Vec<Value>) {
     if let Some(last) = messages.last_mut()
         && last["role"] == "user"
         && let Some(content) = last["content"].as_array_mut()
@@ -80,18 +86,18 @@ fn push_user(messages: &mut Vec<Value>, blocks: Vec<Value>) {
     messages.push(json!({ "role": "user", "content": blocks }));
 }
 
-fn text(t: impl Into<String>) -> Value {
+pub(super) fn text(t: impl Into<String>) -> Value {
     json!({ "type": "text", "text": t.into() })
 }
 
 /// One turn as the provider reads it: the opening user blocks, then each answered request
 /// with its assistant message exactly as received and the results of its calls.
-struct Parts {
+pub(super) struct Parts {
     opening: Vec<Value>,
     answered: Vec<(u32, Value, Vec<Value>)>,
 }
 
-fn parts(turn: &Turn, notice: Option<String>) -> Parts {
+pub(super) fn parts(turn: &Turn, notice: Option<String>) -> Parts {
     let mut opening: Vec<Value> = notice.into_iter().map(text).collect();
     for a in &turn.attachments {
         let cut = if a.truncated { " (truncated)" } else { "" };
@@ -140,7 +146,7 @@ fn tokens(value: &Value) -> u64 {
 }
 
 impl Parts {
-    fn sizes(&self) -> Sizes {
+    pub(super) fn sizes(&self) -> Sizes {
         let request = |(n, message, results): &(u32, Value, Vec<Value>)| {
             let results = if results.is_empty() { 0 } else { tokens(&user(results)) };
             (*n, tokens(message) + results)
@@ -152,7 +158,7 @@ impl Parts {
     }
 
     /// Appends the turn; `keep_thinking` says which requests' thinking blocks are replayed.
-    fn append(&self, out: &mut Vec<Value>, keep_thinking: impl Fn(u32) -> bool) {
+    pub(super) fn append(&self, out: &mut Vec<Value>, keep_thinking: impl Fn(u32) -> bool) {
         push_user(out, self.opening.clone());
         for (request, message, results) in &self.answered {
             out.push(if keep_thinking(*request) {
@@ -179,7 +185,7 @@ fn without_thinking(message: &Value) -> Value {
     message
 }
 
-fn notice_after(turn: &Turn) -> Option<String> {
+pub(super) fn notice_after(turn: &Turn) -> Option<String> {
     let (outcome, reason) = turn.outcome.as_ref()?;
     (*outcome != Outcome::Completed).then(|| {
         format!(
@@ -195,45 +201,14 @@ fn notice_after(turn: &Turn) -> Option<String> {
 /// The messages for the next request of `current`, with `earlier` turns of the session
 /// (oldest first) as far as `budget` tokens allow. `fixed` is the estimate of the system
 /// prompt and tool definitions. Returns the messages and their estimate.
+///
+/// One-shot form of [`Projector`], which a turn uses to reuse the earlier turns' projection
+/// across its requests; both give identical results.
 pub fn messages(
     earlier: &[&Turn],
     current: &Turn,
     fixed: u64,
     budget: u64,
 ) -> Result<(Vec<Value>, u64), String> {
-    let mut notice = None;
-    let all: Vec<Parts> = earlier
-        .iter()
-        .copied()
-        .chain([current])
-        .map(|turn| {
-            let p = parts(turn, notice.take());
-            notice = notice_after(turn);
-            p
-        })
-        .collect();
-    let sizes: Vec<Sizes> = all.iter().map(Parts::sizes).collect();
-    let window = Window::new(&sizes, fixed, budget);
-    let n = earlier.len();
-    let Some(skip) = window.skip(n, None) else {
-        return Err(format!(
-            "This turn needs about {} tokens of context, more than the budget of {budget}. \
-             Start a new session, or ask for a smaller step.",
-            window.alone(n)
-        ));
-    };
-    let mut out = Vec::new();
-    if skip > 0 {
-        push_user(
-            &mut out,
-            vec![text(format!(
-                "[Foyer: {skip} earlier turn(s) of this session are not included to stay within the context budget.]"
-            ))],
-        );
-    }
-    for (k, turn) in all.iter().enumerate().skip(skip) {
-        turn.append(&mut out, |request| window.skip(k, Some(request)) == Some(skip));
-    }
-    let size = fixed + estimate(serde_json::to_string(&out).map_or(0, |s| s.len()));
-    Ok((out, size))
+    Projector::new(earlier).messages(current, fixed, budget)
 }

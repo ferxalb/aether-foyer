@@ -168,12 +168,16 @@ fn run_in_root(
         return Ok(stopped(stop));
     }
     match root {
-        Ok(root) => Loop {
-            setup,
-            root,
-            declines: 0,
+        Ok(root) => {
+            let earlier: Vec<&Turn> = setup.earlier.iter().collect();
+            Loop {
+                setup,
+                root,
+                declines: 0,
+                projector: context::Projector::new(&earlier),
+            }
+            .run(rec, decider, cancel)
         }
-        .run(rec, decider, cancel),
         Err(reason) => Ok(end(Outcome::Failed, reason)),
     }
 }
@@ -182,6 +186,8 @@ struct Loop<'a> {
     setup: &'a TurnSetup,
     root: Root,
     declines: u32,
+    /// The earlier turns' projection, derived once and reused by every request of the turn.
+    projector: context::Projector,
 }
 
 pub(super) fn end(outcome: Outcome, reason: impl Into<String>) -> Ended {
@@ -287,7 +293,7 @@ impl Loop<'_> {
 
     /// Sends request `n`; `Ok(Ok(stop))` when it completed, `Ok(Err(ended))` when it did not.
     fn request(
-        &self,
+        &mut self,
         rec: &mut Recorder,
         n: u32,
         cancel: &Cancel,
@@ -306,9 +312,8 @@ impl Loop<'_> {
                     .len()
                 + 2000,
         );
-        let earlier: Vec<&Turn> = setup.earlier.iter().collect();
         let (messages, estimate) =
-            match context::messages(&earlier, rec.turn(), fixed, setup.limits.context_budget) {
+            match self.projector.messages(rec.turn(), fixed, setup.limits.context_budget) {
                 Ok(m) => m,
                 Err(reason) => return Ok(Err(end(Outcome::BudgetExhausted, reason))),
             };

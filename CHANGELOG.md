@@ -30,6 +30,20 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   there. On `09d55b6`, with that fix, the Linux application test step and macOS arm64 CI
   passed; macOS x86_64 was still running when this was recorded.
 
+- **Cache-aware incremental context projection (cut 005.3.5, not yet built or run).** The
+  earlier turns of a session are complete, so a turn's model requests now share one
+  `Projector` (`src/harness/projector.rs`): each earlier turn's messages and sizes are derived
+  once, and the rendered earlier messages are reused byte for byte until the context window
+  moves (or the budget or fixed estimate changes). Each request rebuilds only the current
+  turn and measures only the messages that changed, so a provider sees the same prefix on
+  consecutive requests and thinking blocks bound to it stay valid. Window selection
+  (`context_window.rs`) uses prefix sums and a binary search instead of a scan per call,
+  with the same results. Journal replay, reasoning blocks and provider adapters are
+  unchanged, and `context::messages` keeps its signature as the one-shot form. New tests
+  compare the incremental and one-shot projections, the estimate, prefix stability and when
+  the earlier turns are re-rendered, and check the search against the old scan. They have
+  not been run: per `CLAUDE.md`, builds and tests run in GitHub Actions.
+
 - **Repository workflow rule.** `CLAUDE.md` now forbids creating branches outright (no approval overrides it) and keeps pull requests behind explicit per-action approval.
 
 - **Provider-aware token accounting (cut 005.3.4, not yet built or run).** `Usage` gains

@@ -16,6 +16,7 @@ pub mod journal;
 pub mod openai;
 pub mod parallel;
 pub mod policy;
+mod projector;
 pub mod provider;
 pub mod remote;
 mod response;
@@ -40,5 +41,7 @@ mod parallel_tests;
 mod prefix_check;
 #[cfg(test)]
 mod prefix_tests;
+#[cfg(test)]
+mod projector_tests;
 #[cfg(test)]
 mod recovery_tests;

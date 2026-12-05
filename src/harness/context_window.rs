@@ -48,6 +48,8 @@ impl Sizes {
 /// The turns of a session (the last one is the current turn) under a budget.
 pub struct Window<'a> {
     turns: &'a [Sizes],
+    /// `prefix[i]`: the estimate of turns `..i` as fully answered.
+    prefix: Vec<u64>,
     fixed: u64,
     budget: u64,
 }
@@ -55,8 +57,14 @@ pub struct Window<'a> {
 impl<'a> Window<'a> {
     /// `fixed`: the estimate of the system prompt and tool definitions.
     pub fn new(turns: &'a [Sizes], fixed: u64, budget: u64) -> Self {
+        let mut prefix = Vec::with_capacity(turns.len() + 1);
+        prefix.push(0);
+        for t in turns {
+            prefix.push(prefix[prefix.len() - 1] + t.upto(None));
+        }
         Self {
             turns,
+            prefix,
             fixed,
             budget,
         }
@@ -67,18 +75,27 @@ impl<'a> Window<'a> {
     /// alone. Never decreases from one request of a session to the next.
     pub fn skip(&self, k: usize, before: Option<u32>) -> Option<usize> {
         let current = self.turns[k].upto(before);
-        let mut kept: u64 = self.turns[..k].iter().map(|t| t.upto(None)).sum();
-        let mut need = None;
-        for s in 0..=k {
+        // Leaving out `s` turns keeps `prefix[k] - prefix[s]`; the note is added once `s > 0`.
+        let fits = |s: usize| {
             let note = if s > 0 { NOTE } else { 0 };
-            if self.fixed + kept + current + note <= self.budget {
-                need = Some(s);
-                break;
+            self.fixed + (self.prefix[k] - self.prefix[s]) + current + note <= self.budget
+        };
+        // Beyond the note's step the estimate only shrinks as `s` grows, so search.
+        let need = if fits(0) {
+            Some(0)
+        } else {
+            // Smallest `s` in `1..=k` that fits (`k + 1`: none does).
+            let (mut lo, mut hi) = (1, k + 1);
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                if fits(mid) {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
             }
-            if s < k {
-                kept -= self.turns[s].upto(None);
-            }
-        }
+            (lo <= k).then_some(lo)
+        };
         need.map(|s| {
             let block = s.div_ceil(DROP_BLOCK) * DROP_BLOCK;
             if block <= k { block } else { s }
@@ -172,6 +189,48 @@ mod tests {
                 let s = w.skip(k, before).expect("every turn fits alone");
                 assert!(s >= last, "turn {k} before {before:?}: {s} < {last}");
                 last = s;
+            }
+        }
+    }
+
+    /// The selection as it was written before prefix sums: a linear scan.
+    fn reference(turns: &[Sizes], fixed: u64, budget: u64, k: usize, before: Option<u32>) -> Option<usize> {
+        let current = turns[k].upto(before);
+        let mut kept: u64 = turns[..k].iter().map(|t| t.upto(None)).sum();
+        let mut need = None;
+        for s in 0..=k {
+            let note = if s > 0 { NOTE } else { 0 };
+            if fixed + kept + current + note <= budget {
+                need = Some(s);
+                break;
+            }
+            if s < k {
+                kept -= turns[s].upto(None);
+            }
+        }
+        need.map(|s| {
+            let block = s.div_ceil(DROP_BLOCK) * DROP_BLOCK;
+            if block <= k { block } else { s }
+        })
+    }
+
+    #[test]
+    fn the_search_selects_what_the_linear_scan_selected() {
+        let sizes = [30, 5, 80, 12, 60, 1, 45, 90, 3, 20, 70, 8, 33, 2, 64, 17, 9];
+        let turns: Vec<Sizes> = sizes.iter().map(|s| turn(5, &[*s, s / 2 + 1, 7])).collect();
+        for budget in (0..1400).step_by(7) {
+            for fixed in [0, 20, 300] {
+                let w = Window::new(&turns, fixed, budget);
+                for k in 0..turns.len() {
+                    let requests = turns[k].requests.iter().map(|(r, _)| Some(*r));
+                    for before in requests.chain([None]) {
+                        assert_eq!(
+                            w.skip(k, before),
+                            reference(&turns, fixed, budget, k, before),
+                            "budget {budget} fixed {fixed} turn {k} before {before:?}"
+                        );
+                    }
+                }
             }
         }
     }
