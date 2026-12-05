@@ -166,6 +166,18 @@ first three are named) or entries that could not be read. Path confinement is un
 Cancellation and the deadline are checked before every entry and after every read. The tool
 names, the event contract and the stored transcript are unchanged.
 
+A second audit pass covered the depth limit, skipped-file bookkeeping, Windows paths and
+confinement. A search no longer stops silently at its 32-level depth limit: each non-empty
+folder at the limit makes the result incomplete and is reported. Skipped files and folders
+are counted, and only the first three are named, so the memory they use stays bounded.
+Result paths use `/` on every platform, and either separator is accepted in input. On
+Windows, drive-relative, rooted and UNC paths are rejected, and a `:` in a component (an
+NTFS stream) is refused. A file replaced by a symlink after the walk saw it is never read
+through the link. Unix compares the opened file's device and inode with what the walk saw,
+and Windows opens the path without following a reparse point. Such a file is reported as
+unreadable. Ignore files above the project root, and the user's global git excludes, are
+read only to decide what to skip; their contents never reach the model.
+
 ### Benchmark
 
 `benches/retrieval` is a GPUI-free crate that compiles `files.rs`, `search.rs`, `paths.rs`
@@ -177,7 +189,12 @@ and four 2 MiB blobs under an excluded `target/`, binary assets, an excluded min
 and `.git` objects. Four searches and one listing are measured. Each search reports
 nearest-rank p50 and p95 latency after one warm-up and 30 samples, the result size, and
 precision and recall against the fixture's ground truth: matching lines in files the
-repository does not exclude. It also reports whether the result claimed to be exhaustive
+repository does not exclude. Only the adapter call is timed. The baseline's replay and the
+candidate's counter run happen after the timed samples and after the OS-counted call. A
+`tests/` folder that sorts after the excluded `target/` checks whether an exhaustive result
+is claimed for a search that spent its file budget before reaching tracked files.
+`benches/retrieval` also carries portable conformance tests for the adapters, which run on
+all three runners because the application's own tests do not build on Windows. It also reports whether the result claimed to be exhaustive
 and whether that claim was true, and the entries, files and bytes read. A candidate reads
 these counts from the adapter. A baseline gets them from a replay of the old algorithm,
 because the old code has no counters. On Linux, the process read counter is reported for

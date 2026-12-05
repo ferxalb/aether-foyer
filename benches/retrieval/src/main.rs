@@ -26,6 +26,13 @@ mod paths;
 #[allow(dead_code)]
 #[path = "../../../src/harness/tools/search.rs"]
 mod search;
+#[cfg(not(feature = "baseline"))]
+#[allow(dead_code)]
+#[path = "../../../src/harness/tools/walked.rs"]
+mod walked;
+
+#[cfg(all(test, not(feature = "baseline")))]
+mod conformance;
 
 #[cfg(feature = "baseline")]
 mod baseline;

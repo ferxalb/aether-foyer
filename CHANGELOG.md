@@ -15,8 +15,12 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   is searched. `search_text` accepts optional `regex`, `ignore_case` and `glob` inputs;
   existing calls stay valid. Every search result ends with `[complete: …]` or
   `[incomplete: …]` and the reason: match, file, byte or result size limit, files over 1 MiB,
-  or unreadable entries. Path confinement, cancellation, tool names and the event contract are
-  unchanged. Written without a local compiler run; its tests are pending the CI run.
+  folders past the 32-level depth limit, or unreadable entries. Skipped entries are counted,
+  and only the first three are named. Result paths use `/` on every platform. On Windows,
+  drive-relative, rooted and UNC paths and NTFS streams (`name:stream`) are refused. A file
+  replaced by a symlink after the walk is not read through it. Cancellation, tool names and
+  the event contract are unchanged. Written without a local compiler run; its tests are
+  pending the CI run.
 
 - `agent.conf` gains optional `provider`, `base_url`, `api`, `openai.model`, `openai.effort`
   and `key_url` lines for the OpenAI-compatible provider; existing files read as before. The
@@ -48,7 +52,8 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   `Retrieval comparison` workflow for macOS, Windows and Linux. It compares `search_text` and
   `list_files` with a baseline revision on one shared fixture: p50/p95 latency, result size,
   precision and recall, whether a result's claim of completeness was true, and the files and
-  bytes read. No measurements have been collected yet.
+  bytes read. Only the adapter call is timed. The benchmark crate also runs portable
+  conformance tests for the adapters on all three platforms.
 
 - **OpenAI and OpenAI-compatible providers.** Agent turns can go to OpenAI, through its
   Responses API (reasoning models keep their reasoning across tool calls with `store: false`,

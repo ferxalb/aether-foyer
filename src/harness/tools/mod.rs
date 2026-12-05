@@ -12,6 +12,7 @@ pub mod git;
 mod parse;
 pub mod paths;
 pub mod search;
+mod walked;
 
 #[cfg(test)]
 mod search_tests;

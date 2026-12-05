@@ -5,7 +5,7 @@
 //! Layout, in the name order every walker uses: `.git` (object blobs), `.gitignore`,
 //! `app.min.js` (excluded), `assets` (binary), `docs`, `node_modules` (excluded, 2,000 files
 //! that mention the symbol), `src` (300 source files: the relevant code), `target` (excluded,
-//! 4,000 generated sources and four blobs over 1 MiB).
+//! 4,000 generated sources and four blobs over 1 MiB), `tests` (30 tracked files after it).
 
 use std::fs;
 use std::io;
@@ -14,6 +14,9 @@ use std::path::{Path, PathBuf};
 pub const SYMBOL: &str = "resolve_handle";
 pub const COMMON: &str = "pub fn";
 pub const ABSENT: &str = "zq_absent_symbol_qz";
+/// Only in `tests/`, which sorts after the excluded `target/`: a walk that spends its file
+/// budget on excluded files never reaches it.
+pub const TAIL: &str = "late_bound_marker";
 /// A source module that contains the symbol, for the scoped search.
 pub const SCOPE: &str = "src/module_9";
 
@@ -64,7 +67,7 @@ impl Repo {
 pub fn ensure(dir: &Path) -> io::Result<Repo> {
     let root = dir.join("repo");
     let files = generate();
-    let done = dir.join("written");
+    let done = dir.join("written-2");
     if !done.exists() {
         let _ = fs::remove_dir_all(&root);
         for file in &files {
@@ -148,6 +151,15 @@ fn generate() -> Vec<File> {
     for i in 0..4000 {
         let text = rust(&mut rng, &format!("gen_{i}"), true, 40);
         add(format!("target/debug/deps/gen_{i}.rs"), text, true);
+    }
+    for i in 0..30 {
+        let marker = if i % 3 == 0 {
+            "    // late_bound_marker\n"
+        } else {
+            ""
+        };
+        let text = format!("#[test]\nfn case_{i}() {{\n{marker}    assert!(true);\n}}\n");
+        add(format!("tests/case_{i}.rs"), text.into_bytes(), false);
     }
     for i in 0..4 {
         let blob = (0..(2 << 20)).map(|_| rng.next() as u8).collect();

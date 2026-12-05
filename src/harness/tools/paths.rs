@@ -6,6 +6,10 @@
 //! remaining components must be plain names. The check is repeated right before a write, so a
 //! symlink swapped in after the approval is still caught; a race inside that window is
 //! possible and documented (Local runs with the user's permissions; this is not a sandbox).
+//!
+//! On Windows the root is a verbatim (`\\?\`) path, so every component is pushed as a
+//! plain name: drive-relative (`C:x`), rooted (`\x`) and UNC paths are rejected as prefixes
+//! or roots, device names are not special, and a `:` (an NTFS stream) is refused.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -42,6 +46,12 @@ impl Root {
         let mut joined = self.0.clone();
         for part in rel.components() {
             match part {
+                // Windows: `name:stream` would open an NTFS alternate data stream.
+                Component::Normal(name)
+                    if cfg!(windows) && name.to_string_lossy().contains(':') =>
+                {
+                    return Err(format!("{relative} names a file stream; use a plain path."));
+                }
                 Component::Normal(name) => joined.push(name),
                 Component::CurDir => {}
                 _ => return Err(format!("{relative} leaves the project folder.")),
@@ -68,12 +78,15 @@ impl Root {
         Ok(full)
     }
 
-    /// `path` relative to the root, for display.
+    /// `path` relative to the root, for display, with `/` separators on every platform (a
+    /// Windows path is accepted back either way, since `resolve` splits on both).
     pub fn display(&self, path: &Path) -> String {
         let rel = path.strip_prefix(&self.0).unwrap_or(path);
         let s = rel.to_string_lossy();
         if s.is_empty() {
             ".".into()
+        } else if cfg!(windows) {
+            s.replace('\\', "/")
         } else {
             s.into_owned()
         }

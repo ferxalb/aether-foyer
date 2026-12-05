@@ -5,30 +5,40 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use crate::fixture::{ABSENT, COMMON, Repo, SCOPE, SYMBOL};
+use crate::fixture::{ABSENT, COMMON, Repo, SCOPE, SYMBOL, TAIL};
 use crate::harness::provider::Cancel;
 use crate::paths::Root;
 use crate::report::{Io, nearest_rank};
 
-/// What one adapter call read, and how that was established.
+/// One `search_text` call through the tree's adapter: the only thing that is timed.
 #[cfg(not(feature = "baseline"))]
-fn search(root: &Root, query: &str, path: &str) -> (String, Io) {
+fn search(root: &Root, query: &str, path: &str) -> String {
     let options = crate::search::Options::default();
-    let (text, stats) =
+    crate::search::search(root, query, path, &options, &Cancel::default()).expect("search")
+}
+
+#[cfg(feature = "baseline")]
+fn search(root: &Root, query: &str, path: &str) -> String {
+    crate::files::search(root, query, path, &Cancel::default()).expect("search")
+}
+
+/// What one call reads, established outside the timed and OS-counted calls.
+#[cfg(not(feature = "baseline"))]
+fn io(root: &Root, query: &str, path: &str) -> Io {
+    let options = crate::search::Options::default();
+    let (_, stats) =
         crate::search::run(root, query, path, &options, &Cancel::default()).expect("search");
-    let io = Io {
+    Io {
         entries: stats.entries,
         files: stats.files,
         bytes: stats.bytes,
         method: "adapter counters",
-    };
-    (text, io)
+    }
 }
 
 #[cfg(feature = "baseline")]
-fn search(root: &Root, query: &str, path: &str) -> (String, Io) {
-    let text = crate::files::search(root, query, path, &Cancel::default()).expect("search");
-    (text, crate::baseline::replay(root, query, path))
+fn io(root: &Root, query: &str, path: &str) -> Io {
+    crate::baseline::replay(root, query, path)
 }
 
 fn list(root: &Root, path: &str, depth: u32) -> String {
@@ -42,6 +52,7 @@ pub fn run_all(repo: &Repo, samples: usize, label: &str, revision: &str) -> Valu
         ("symbol_scoped", SYMBOL, SCOPE),
         ("common_repo", COMMON, "."),
         ("absent_repo", ABSENT, "."),
+        ("tail_repo", TAIL, "."),
     ];
     let mut cases: Vec<Value> = searches
         .iter()
@@ -80,10 +91,12 @@ fn search_case(
     query: &str,
     path: &str,
 ) -> Value {
-    let (text, times) = timed(samples, || search(root, query, path).0);
+    let (text, times) = timed(samples, || search(root, query, path));
+    // The OS counters bracket one plain adapter call; the counts are taken separately.
     let before = crate::report::os_reads();
-    let (_, io) = search(root, query, path);
+    search(root, query, path);
     let after = crate::report::os_reads();
+    let io = io(root, query, path);
     let truth: HashSet<(String, usize)> = repo.truth(query, path).into_iter().collect();
     let returned = returned(&text);
     let relevant = returned.iter().filter(|hit| truth.contains(*hit)).count();

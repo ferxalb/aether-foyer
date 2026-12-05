@@ -6,10 +6,9 @@
 //!
 //! Every result ends with one status line saying whether the search was exhaustive
 //! (`[complete: …]`) or why it was not (`[incomplete: …]`): the match, file, byte or result
-//! size limit, files too large to search, or entries that could not be read.
+//! size limit, files too large to search, folders past the depth limit, or entries that could
+//! not be read (including a file replaced by a symlink after it was walked: see [`walked`]).
 
-use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 
 use ignore::DirEntry;
@@ -21,6 +20,7 @@ use crate::harness::provider::Cancel;
 use super::RESULT_LIMIT;
 use super::files::{MAX_FILE, walker};
 use super::paths::Root;
+use super::walked::{self, Skipped};
 
 const MAX_MATCHES: usize = 100;
 /// Files read in one search.
@@ -31,8 +31,6 @@ const MAX_DEPTH: usize = 32;
 const LINE_CHARS: usize = 300;
 /// Room kept for the status line.
 const BODY_LIMIT: usize = RESULT_LIMIT - 1024;
-/// Files over [`MAX_FILE`] named in the status line.
-const NAMED: usize = 3;
 
 /// How `search_text` matches, beyond the query and path.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -138,7 +136,9 @@ struct Scan<'a> {
     stats: Stats,
     /// Why the search stopped before the walk ended.
     stop: Option<String>,
-    large: Vec<String>,
+    large: Skipped,
+    /// Non-empty folders at [`MAX_DEPTH`], whose contents were not walked.
+    deep: Skipped,
     unreadable: usize,
     binary: usize,
     files_with_matches: usize,
@@ -152,7 +152,8 @@ impl<'a> Scan<'a> {
             out: String::new(),
             stats: Stats::default(),
             stop: None,
-            large: Vec::new(),
+            large: Skipped::default(),
+            deep: Skipped::default(),
             unreadable: 0,
             binary: 0,
             files_with_matches: 0,
@@ -162,6 +163,10 @@ impl<'a> Scan<'a> {
     /// Searches one walked entry; false once a limit stops the search.
     fn entry(&mut self, entry: &DirEntry, cancel: &Cancel) -> Result<bool, String> {
         self.stats.entries += 1;
+        let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+        if is_dir && entry.depth() == MAX_DEPTH && walked::has_entries(entry.path()) {
+            self.deep.push(self.root.display(entry.path()));
+        }
         // The entry's own type: a symlink, even to a file inside the project, is not followed.
         if !entry.file_type().is_some_and(|kind| kind.is_file()) {
             return Ok(true);
@@ -187,7 +192,7 @@ impl<'a> Scan<'a> {
             ));
             return Ok(false);
         }
-        let Some(bytes) = read_bounded(entry.path()) else {
+        let Some(bytes) = walked::read(entry.path(), &meta, MAX_FILE) else {
             self.unreadable += 1;
             return Ok(true);
         };
@@ -293,16 +298,10 @@ impl<'a> Scan<'a> {
             n => format!("; {} skipped", count(n, "binary file", "binary files")),
         };
         let mut gaps: Vec<String> = self.stop.iter().cloned().collect();
-        if !self.large.is_empty() {
-            let mut names = self.large[..self.large.len().min(NAMED)].join(", ");
-            if self.large.len() > NAMED {
-                names.push_str(", …");
-            }
-            gaps.push(format!(
-                "{} over {MAX_FILE} bytes not searched ({names})",
-                count(self.large.len(), "file", "files")
-            ));
-        }
+        let too_large = format!("over {MAX_FILE} bytes not searched");
+        gaps.extend(self.large.describe("file", "files", &too_large));
+        let too_deep = format!("past the {MAX_DEPTH}-level depth limit not searched");
+        gaps.extend(self.deep.describe("folder", "folders", &too_deep));
         if self.unreadable > 0 {
             gaps.push(format!(
                 "{} could not be read",
@@ -322,14 +321,6 @@ impl<'a> Scan<'a> {
             )
         }
     }
-}
-
-/// The file's bytes, reading at most one byte past [`MAX_FILE`].
-fn read_bounded(path: &Path) -> Option<Vec<u8>> {
-    let file = File::open(path).ok()?;
-    let mut bytes = Vec::new();
-    file.take(MAX_FILE + 1).read_to_end(&mut bytes).ok()?;
-    Some(bytes)
 }
 
 fn count(n: usize, one: &str, many: &str) -> String {
