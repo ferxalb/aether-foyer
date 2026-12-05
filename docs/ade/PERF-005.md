@@ -290,24 +290,62 @@ larger of the macOS and Windows selections.
 
 ### Results
 
-Not available. The first GitHub Actions runs on this branch (commits `5835c4d` and
-`84e9a1d`) failed, so no width has been selected. `Limits::read_width` defaults to a
-provisional 4.
+Two `Retrieval comparison` runs on `main` at `58ee7b1` (runs 47531224470 and 47531460835;
+the benchmarked harness and benchmark code are the same as in `5f3fecf`), on GitHub-hosted
+runners with 3 logical CPUs on macOS and 4 on Windows and Linux. Numbers vary with hardware.
+At every width, in every workload, on every platform and in both runs, each result matched
+width 1 byte for byte. The window's own tests (order, width bound, a slow oldest job, the
+bound on results waiting behind it, width 1 on the caller's thread) passed in the benchmark
+crate on macOS, Windows and Linux in both runs.
 
-- `Retrieval comparison` failed on macOS, Windows and Linux while building the benchmark for
-  the baseline tree. `scripts/perf/retrieval.sh` copies the candidate's `benches/retrieval`
-  sources into a baseline tree from `origin/main`, which has no `src/harness/tools/ordered.rs`.
-  The width step never ran. The benchmark crate's own tests passed on that runner.
-- `macOS universal CI` failed on arm64 and x86_64: 451 tests passed, 8 were ignored and
+Batch p50 in ms, first run / second run:
+
+| Workload | Platform | Width 1 | Width 2 | Width 4 | Width 8 | Smallest effective |
+| --- | --- | --- | --- | --- | --- | --- |
+| `explore_8` | macOS | 14.5 / 13.2 | 12.5 / 11.2 | 7.9 / 7.0 | 7.9 / 6.9 | 4 / 4 |
+| `explore_8` | Windows | 38.1 / 30.9 | 32.3 / 25.8 | 23.3 / 19.1 | 23.9 / 19.6 | 4 / 4 |
+| `searches_8` | macOS | 29.2 / 27.8 | 19.9 / 18.8 | 13.5 / 13.6 | 11.9 / 12.2 | 8 / 8 |
+| `searches_8` | Windows | 62.4 / 52.6 | 48.8 / 41.6 | 34.8 / 29.7 | 32.4 / 27.7 | 4 / 4 |
+| `reads_8` | macOS | 0.31 / 0.31 | 0.56 / 0.35 | 0.41 / 0.33 | 0.45 / 0.32 | 1 / 1 |
+| `reads_8` | Windows | 0.89 / 0.76 | 1.42 / 1.23 | 1.04 / 0.93 | 1.00 / 0.87 | 1 / 1 |
+| `search_and_read_2` | macOS | 5.9 / 6.5 | 6.1 / 6.7 | 6.3 / 6.7 | 6.2 / 6.5 | 1 / 1 |
+| `search_and_read_2` | Windows | 13.7 / 11.6 | 13.7 / 11.7 | 13.8 / 11.7 | 13.8 / 11.7 | 1 / 1 |
+
+Selected width: 8 on macOS and 4 on Windows in both runs, so `Limits::read_width`
+(`parallel::READ_WIDTH`) is now 8. macOS selects 8 only through `searches_8`, where width 4
+was 13% and 12% slower than width 8. The width 4 and width 8 samples there barely overlap
+(width 4 sorted: 12.6 to 26.3 ms; width 8: 10.6 to 20.0 ms), so this is not one outlier.
+On Windows width 8 was within 3% of width 4 in every workload and faster in `searches_8`.
+Windows p95 for `explore_8` was 52.0 ms at width 8 against 33.5 ms at width 4 in the first run,
+and 23.1 against 21.7 ms in the second.
+
+What parallelism buys and costs:
+
+- Batches of searches are where it pays: `searches_8` ran 2.0–2.5× faster than serial on
+  macOS and 1.8–1.9× on Windows. `explore_8` gained 1.6–1.9×.
+- A batch of small reads is slower in parallel. `reads_8` takes under 1 ms serially, and
+  spawning workers costs more than it saves (0.55–0.97× of serial speed at widths 2–8).
+- A response with one call pays the cost of one worker thread: `read_1` went from 0.04–0.05
+  to 0.06–0.08 ms on macOS and from 0.15–0.16 to 0.25–0.30 ms on Windows; `search_1` rose
+  5–16%. These are fractions of a millisecond against a model response.
+- `search_and_read_2` is bounded by its search: every width is within 7% of serial.
+- With width 8 a crash during a batch leaves at most `2 × 8 = 16` reads recorded as
+  `tool.unknown`, against 8 with width 4.
+
+Linux, which is secondary here, selected 4 in both runs, with the same pattern as Windows.
+
+### CI
+
+- `Linux CI` on `main` failed at `55c4b38`:
   `harness::parallel_tests::reads_overlap_within_the_width_and_are_recorded_in_proposal_order`
-  failed. At width 4 the journal recorded five reads as running at once. Workers stayed within
-  the width. Results that finish early and wait behind a slower, older read are not
-  bounded, so more calls than the width can be started without a recorded result. A crash at
-  that point would record each of them as `tool.unknown`.
-- `Linux CI` was still running when this was written. `Installer integrity` passed.
-
-Fixes written after those runs, not yet run in CI: `Window::has_room` now also requires fewer
-than `PENDING` (2) times the width jobs submitted and not yet taken, and `make_room` hands
-every in-order finished result to the loop before waiting, so a crash leaves at most
-`2 × read_width` reads running. The loop test now asserts that bound and the window has a test
-for a slow oldest job. `retrieval.sh` copies `ordered.rs` into a baseline tree that lacks it.
+  (five reads running at width 4, the unbounded-pending bug) and two
+  `work::store::tests::universal_*` writer-restart tests. It passed at `5f3fecf`, which bounds
+  pending results (453 passed, 8 ignored, including all four `parallel_tests` and the two store
+  tests). Those two store tests did not fail again; the failure was not investigated further.
+- The latest failure, `Linux CI` on `main` at `58ee7b1`, is unrelated to this cut. The
+  updater commit pasted its new sidebar footer item into the closure of the settings
+  "Back to projects" item, so `src/workspace/sidebar.rs` did not compile. That closure is
+  restored; the footer item itself was already in the right place.
+- Earlier, `Retrieval comparison` failed on all three platforms while building the baseline
+  tree, which lacked `ordered.rs`. `retrieval.sh` now copies it, and both runs above passed
+  that step against baseline `fa19fce`.
