@@ -233,6 +233,6 @@ same pattern as Windows: common 51.4 → 0.79 ms, absent and tail 124–126 → 
 The same runs passed the benchmark crate's five conformance tests on macOS, Windows and
 Linux. The conformance tests skip their link checks where the platform refuses to create a
 link, and the log does not show whether the Windows junction and symlink were created. The
-application's own tests passed on macOS arm64 (445 passed, 8 ignored, including the five
-`search_tests`) and on Linux (445 passed, 8 ignored). The application does not build on
+application's own tests passed on macOS arm64 and x86_64 (445 passed, 8 ignored each,
+including the five `search_tests`; the universal package step also passed) and on Linux (445 passed, 8 ignored). The application does not build on
 Windows, so on Windows only the conformance tests and the benchmark cover these adapters.
