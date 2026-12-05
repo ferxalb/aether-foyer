@@ -6,7 +6,9 @@
 //! reads ([`RESULT_LIMIT`]); large content is cut with an explicit marker.
 
 mod bound;
+mod context;
 pub mod edit;
+mod excerpt;
 pub mod files;
 pub mod git;
 pub mod ordered;
@@ -15,6 +17,8 @@ pub mod paths;
 pub mod search;
 mod walked;
 
+#[cfg(test)]
+mod context_tests;
 #[cfg(test)]
 mod search_tests;
 #[cfg(test)]
@@ -136,11 +140,12 @@ pub fn specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "search_text",
-            description: "Search the project's text files under `path` (default: the project root) for a literal, case-sensitive string, or a regular expression with `regex: true`. `ignore_case: true` ignores case. `glob` limits the files searched (gitignore syntax relative to `path`, e.g. `*.rs`; a leading `!` excludes). Follows the repository's exclusions (.gitignore, .ignore, .git/info/exclude) and skips .git, binary files, symlinks and files over 1 MiB. Returns up to 100 matching lines as path:line: text, then one status line: [complete: …] when every eligible file was searched, or [incomplete: …] with why (match, file, byte or result size limit; files too large or unreadable).",
+            description: "Search the project's text files under `path` (default: the project root) for a literal, case-sensitive string, or a regular expression with `regex: true`. `ignore_case: true` ignores case. `glob` limits the files searched (gitignore syntax relative to `path`, e.g. `*.rs`; a leading `!` excludes). Follows the repository's exclusions (.gitignore, .ignore, .git/info/exclude) and skips .git, binary files, symlinks and files over 1 MiB. Returns up to 100 matching lines as path:line: text, then one status line: [complete: …] when every eligible file was searched, or [incomplete: …] with why (match, file, byte or result size limit; files too large or unreadable). `context_lines` (0-10, default 0) also shows that many lines before and after each match, as path-line- text, merging overlapping excerpts and separating the others with --; prefer it to reading files only to see the code around a match. `max_matches` (1-100, default 100) stops after fewer matches. A line over 300 characters is shown around its match, with … where it is cut.",
             schema: object(
                 json!({"query": {"type": "string"}, "path": path,
                     "ignore_case": {"type": "boolean"}, "regex": {"type": "boolean"},
-                    "glob": {"type": "string"}}),
+                    "glob": {"type": "string"}, "context_lines": {"type": "integer"},
+                    "max_matches": {"type": "integer"}}),
                 &["query"],
             ),
         },

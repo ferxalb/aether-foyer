@@ -10,15 +10,27 @@
 //!
 //! `parallel` (cut 005.3.2, candidate only) times batches of real retrieval calls through
 //! the harness's ordered window at concurrency widths 1, 2, 4 and 8.
+//!
+//! `workflows` (cut 005.3.3, candidate only) runs identical evidence-gathering tasks as
+//! search-plus-read workflows and as one contextual search, and reports evidence coverage,
+//! result bytes, tool calls and latency for each.
 
 #![forbid(unsafe_code)]
 
 #[allow(dead_code)]
 #[path = "../../../src/harness/tools/bound.rs"]
 mod bound;
+#[cfg(not(feature = "before_context"))]
+#[allow(dead_code)]
+#[path = "../../../src/harness/tools/context.rs"]
+mod context;
 #[allow(dead_code)]
 #[path = "../../../src/harness/deadline.rs"]
 mod deadline;
+#[cfg(not(feature = "before_context"))]
+#[allow(dead_code)]
+#[path = "../../../src/harness/tools/excerpt.rs"]
+mod excerpt;
 #[allow(dead_code)]
 #[path = "../../../src/harness/tools/files.rs"]
 mod files;
@@ -40,6 +52,8 @@ mod walked;
 
 #[cfg(all(test, not(feature = "baseline")))]
 mod conformance;
+#[cfg(all(test, not(feature = "before_context")))]
+mod conformance_context;
 
 #[cfg(feature = "baseline")]
 mod baseline;
@@ -48,6 +62,8 @@ mod fixture;
 #[cfg(not(feature = "baseline"))]
 mod parallel;
 mod report;
+#[cfg(not(feature = "before_context"))]
+mod workflows;
 
 pub use bound::{RESULT_LIMIT, bounded};
 
@@ -87,6 +103,15 @@ fn main() {
             let report = parallel::run_all(&repo, samples, &revision);
             println!("{}", serde_json::to_string_pretty(&report).unwrap());
         }
+        #[cfg(not(feature = "before_context"))]
+        Some("workflows") => {
+            let fixture = PathBuf::from(flag("--fixture").expect("--fixture <dir>"));
+            let samples = flag("--samples").map_or(30, |n| n.parse().expect("--samples"));
+            let revision = flag("--revision").unwrap_or_default();
+            let repo = fixture::ensure(&fixture).expect("fixture");
+            let report = workflows::run_all(&repo, &fixture, samples, &revision);
+            println!("{}", serde_json::to_string_pretty(&report).unwrap());
+        }
         Some("compare") => {
             let read = |i: usize| -> serde_json::Value {
                 let path = args
@@ -101,7 +126,8 @@ fn main() {
             eprintln!(
                 "usage: foyer-retrieval-bench run --fixture <dir> [--samples n] [--label l] \
                  [--revision r]\n       foyer-retrieval-bench parallel --fixture <dir> \
-                 [--samples n] [--revision r]\n       foyer-retrieval-bench compare <baseline.json> \
+                 [--samples n] [--revision r]\n       foyer-retrieval-bench workflows --fixture \
+                 <dir> [--samples n] [--revision r]\n       foyer-retrieval-bench compare <baseline.json> \
                  <candidate.json>"
             );
             std::process::exit(2);

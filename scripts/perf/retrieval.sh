@@ -28,6 +28,9 @@ if [ ! -f "$tools/search.rs" ]; then
     features="--features baseline"
     # The baseline keeps `bounded` in tools/mod.rs; bound.rs is the same function, moved.
     cp src/harness/tools/bound.rs "$tools/"
+elif [ ! -f "$tools/context.rs" ]; then
+    # Before cut 005.3.3: no contextual search, so no workflow comparison in that build.
+    features="--features before_context"
 fi
 
 # The benchmark crate also compiles ordered.rs (cut 005.3.2); older baselines lack it.

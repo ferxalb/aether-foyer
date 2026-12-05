@@ -8,6 +8,8 @@ mod panes;
 mod startup;
 mod terminal;
 mod terminal_view;
+#[cfg(test)]
+mod test_script;
 // Some error variants and helpers are exercised only by tests until the release pipeline
 // publishes updates.
 #[allow(dead_code)]

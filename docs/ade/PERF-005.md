@@ -356,3 +356,143 @@ Linux, which is secondary here, selected 4 in both runs, with the same pattern a
 - Earlier, `Retrieval comparison` failed on all three platforms while building the baseline
   tree, which lacked `ordered.rs`. `retrieval.sh` now copies it, and both runs above passed
   that step against baseline `fa19fce`.
+
+## Cut 005.3.3 context-aware retrieval
+
+### Change
+
+`search_text` takes two more optional inputs. `context_lines` (0–10, default 0) shows that
+many lines before and after each match. `max_matches` (1–100, default 100) stops the search
+after fewer matches. Calls without them parse to the same invocation as before and give the
+same result, with one exception: a line cut at 300 characters now ends with `…`. No tool,
+dependency or UI changed.
+
+With context, each line keeps its reference. A match is `path:N: text`, which is the format
+without context, and a context line is `path-N- text`. `--` separates excerpts that are not
+contiguous, including excerpts from different files, the way ripgrep prints them. A result is
+built from units, where each unit is one match plus the context lines it adds. Leading context
+starts after the last line already shown from that file, and trailing context stops before
+the next match. As a result, overlapping and adjacent excerpts merge, and no line appears
+twice. A match past the limit is never shown as context of the one before it. At the result
+size limit a unit is dropped whole, as single lines were before. Line boundaries are still
+located only around matches (`src/harness/tools/context.rs`).
+
+Previously a long line kept only its first 300 characters, so a match further along was
+reported without the text that matched. Now a line over 300 characters is shown as a
+300-character window around its first match, with `…` on each side that is cut
+(`src/harness/tools/excerpt.rs`). Context lines keep their head.
+
+Completeness reporting is unchanged. A `max_matches` stop is reported as
+`stopped at max_matches (n)` and makes the result `[incomplete: …]`, but only when another
+match exists. Confinement, exclusions, cancellation checks and the parallel-safe
+classification are the same code paths as before. One of the parallel loop tests and new
+adapter tests run contextual searches through the ordered window and compare them with
+serial results.
+
+### Benchmark
+
+`foyer-retrieval-bench workflows` (`scripts/perf/workflows.sh <out>`, a step of the
+`Retrieval comparison` workflow) runs identical tasks four ways on the cut 005.3.1 fixture
+and on one extra file:
+
+| Task | Query and scope | Evidence per match | `k` |
+| --- | --- | --- | --- |
+| `callers_with_body` | the helper symbol in `src` (10 files) | the signature above the call, through the closing brace | 2 |
+| `marked_tests` | the tail marker in `tests` (10 tests) | the test's signature, the marker and the assertion | 1 |
+| `functions_in_file` | the 15 functions of one source file | the signature, body and closing brace (excerpts overlap) | 2 |
+| `key_in_long_line` | a key in the middle of an 8,400-character minified line | the key and its value | 0 |
+
+| Workflow | Calls |
+| --- | --- |
+| `search_only` | one `search_text` |
+| `search_read_file` | that search, then one default `read_file` per file named |
+| `search_read_window` | that search, then one `read_file` per match, covering `n - k` to `n + k` |
+| `contextual` | one `search_text` with `context_lines = k` |
+
+Evidence lines come from the fixture's own contents. An evidence line counts as covered
+when a result shows that line under its own path and number, with its text. The report gives
+coverage, result bytes and tool calls for each workflow. Latency is the nearest-rank p50 and
+p95 of the summed wall time of the workflow's responses. Each response's calls run through the
+harness's ordered window at the turn loop's width (8). Model time between responses is not
+included, and each extra response costs one model round trip that this benchmark does not
+measure. Workflows are timed round-robin after one warm-up round, with 30 samples each.
+
+### Results
+
+These results come from the `Retrieval comparison` run on `e79c582` (run 47565646418), against
+baseline `6e8baa4`. It ran on GitHub-hosted macOS (arm64, 3 logical CPUs), Windows (x86_64, 4)
+and Linux runners, with 30 samples per workflow. Numbers vary with hardware.
+
+Evidence coverage, result bytes and tool calls were identical on macOS and Windows:
+
+| Task (matches, evidence lines) | Workflow | Coverage | Result bytes | Tool calls |
+| --- | --- | --- | --- | --- |
+| `callers_with_body` (10, 40) | search only | 10/40 | 712 | 1 |
+| | search + read files | 40/40 | 16,963 | 11 |
+| | search + read windows | 40/40 | 2,452 | 11 |
+| | contextual (`k = 2`) | 40/40 | 2,431 | 1 |
+| `marked_tests` (10, 30) | search only | 10/30 | 499 | 1 |
+| | search + read files | 30/30 | 1,485 | 11 |
+| | search + read windows | 30/30 | 1,705 | 11 |
+| | contextual (`k = 1`) | 30/30 | 1,254 | 1 |
+| `functions_in_file` (15, 45) | search only | 15/45 | 1,042 | 1 |
+| | search + read files | 45/45 | 2,650 | 2 |
+| | search + read windows | 45/45 | 3,316 | 16 |
+| | contextual (`k = 2`) | 45/45 | 2,801 | 1 |
+| `key_in_long_line` (1, 1) | search only | 1/1 | 381 | 1 |
+| | search + read files | 1/1 | 8,388 | 2 |
+| | search + read windows | 1/1 | 8,388 | 2 |
+| | contextual (`k = 0`) | 1/1 | 381 | 1 |
+
+Tool time p50 / p95 in ms (search + read files, search + read windows, contextual):
+
+| Task | macOS | Windows |
+| --- | --- | --- |
+| `callers_with_body` | 8.6 / 15.4, 8.3 / 16.4, 6.4 / 15.2 | 20.7 / 29.9, 20.9 / 25.8, 19.3 / 26.2 |
+| `marked_tests` | 1.07 / 3.51, 1.15 / 3.55, 0.66 / 2.12 | 4.67 / 7.88, 4.63 / 7.76, 2.83 / 4.88 |
+| `functions_in_file` | 0.24 / 1.15, 1.02 / 1.74, 0.18 / 0.57 | 1.27 / 1.40, 8.14 / 9.12, 1.00 / 1.38 |
+| `key_in_long_line` | 0.28 / 0.39, 0.27 / 0.83, 0.21 / 0.71 | 1.67 / 1.78, 1.71 / 1.91, 1.35 / 1.40 |
+
+What the comparison shows:
+
+- Contextual search gathered all the evidence in one call on every task, on both platforms. A
+  plain search covered only the matching lines (25–33%), except where the evidence was the
+  match itself. Search plus reads also reached full coverage, but needed one extra model
+  response and 2 to 16 tool calls.
+- Against reading whole files, contextual search returned 86% fewer bytes for the callers task
+  (2,431 against 16,963) and 95% fewer for the long line (381 against 8,388). Against
+  reading windows of the same lines, it returned fewer bytes in every task, because merged
+  excerpts print each line once. One case is larger: `functions_in_file` is 151 bytes
+  bigger than reading the one file whole, because each context line repeats its path.
+- Contextual p50 was the lowest of the three workflows that reached full coverage in every task
+  on both platforms. For `callers_with_body` the margin is small (6.4 against 8.3 ms on macOS,
+  19.3 against 20.7 ms on Windows), because the 300-file search, which every workflow runs once,
+  dominates. Contextual p95 was below search plus whole-file reads in 7 of 8 task and platform
+  pairs. The exception is the long line on macOS (0.71 against 0.39 ms). It was also below
+  search plus windowed reads in 7 of 8, the exception being callers on Windows (26.2 against
+  25.8 ms). p95 on these shared runners is noisy, and the plain search also showed a 14.1 ms
+  p95 against a 0.67 ms p50 on macOS for `marked_tests`. These times exclude the model round
+  trip that each extra response costs, which is far larger than any difference here.
+- Reading a window per match costs one call per match. With 15 matches in one file that was
+  8.1 ms p50 on Windows, against 1.0 ms for one contextual search.
+- The long-line task shows the excerpt fix. The search result shows the key and its value
+  from the middle of an 8,400-character line, so no read is needed.
+
+Compatibility and the parallel path:
+
+- In the same run, searches without the new inputs returned results byte-identical to the
+  baseline on macOS, Windows and Linux in all five comparison cases (same result bytes, recall
+  and completeness claims). Every parallel batch at every width matched width 1 byte for byte.
+- The benchmark crate's 21 tests passed on macOS, Windows and Linux. They include the four new
+  contextual conformance tests (slashes and references on context lines, CRLF, merging,
+  `max_matches`, long lines, parallel against serial) and the `context` and `excerpt` unit
+  tests.
+
+Application tests on `e79c582`: `macOS universal CI` passed on arm64 and x86_64 (511 passed, 8 ignored each; packaging passed;
+including `context_tests`, the `context` and `excerpt` unit tests, `search_tests` and all four
+`parallel_tests`, one of which now runs a contextual search). `Linux CI` ran 510 passed and 1
+failed: `usage::codex_rpc::tests::missing_binary_and_server_errors`, with "Text file busy"
+when the test executed a stand-in script it had just written. That code is unrelated to this
+cut, and the race is fixed in `09d55b6`. On that commit the `Linux CI` application test step
+passed (run 47567564325) and `macOS universal CI` passed on arm64 (run 47567566355). The
+x86_64 job was still running when these results were recorded.

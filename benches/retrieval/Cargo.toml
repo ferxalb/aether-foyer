@@ -12,7 +12,9 @@ publish = false
 
 [features]
 # The tree under test predates `search.rs` (main before cut 005.3.1).
-baseline = []
+baseline = ["before_context"]
+# The tree under test predates contextual search (`context.rs`, cut 005.3.3).
+before_context = []
 
 [dependencies]
 ignore = "0.4.35"

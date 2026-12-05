@@ -6,6 +6,30 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- **Context-aware retrieval (cut 005.3.3).** `search_text` accepts optional `context_lines`
+  (0–10) and `max_matches` (1–100). Context lines keep their path and line number
+  (`path-N- text`), overlapping or adjacent excerpts merge, `--` separates excerpts that are
+  not contiguous, and a match past `max_matches` is reported as `[incomplete: …]` and is never
+  shown as context. A line over 300 characters is shown around its match, with `…` where it is
+  cut; before, a match past the first 300 characters was not shown. Calls without the new
+  inputs give the same results as before, except that a cut line now ends with `…`.
+  Confinement, exclusions, cancellation and parallel execution use the same paths as before.
+  No tools, dependencies or UI were added. A contextual search was added to the parallel loop
+  test. In the `Retrieval comparison` run on `e79c582` against `6e8baa4`, searches without the
+  new inputs gave byte-identical results on macOS, Windows and Linux, and every parallel width
+  matched serial. On identical tasks, one contextual search covered all of the evidence on
+  macOS and Windows, against 25–33% for a plain search. Search plus reads also covered it, but
+  took 2–16 tool calls and one more model response. Against reading whole files, the
+  contextual result was 86% smaller for function bodies around ten call sites and 95% smaller
+  for a key inside an 8,400-character line. It was 151 bytes larger for one file's 15
+  overlapping functions. Contextual tool time had the lowest p50 of the full-coverage
+  workflows on every task. Details are in `docs/ade/PERF-005.md`. Application tests on
+  `e79c582`: macOS arm64 and x86_64 passed (511 passed, 8 ignored each, and packaging passed), including the 15 new contextual,
+  context and excerpt tests and all parallel and search tests). Linux ran 510 passed and 1
+  failed, the unrelated ETXTBSY flake fixed below; the contextual and parallel tests passed
+  there. On `09d55b6`, with that fix, the Linux application test step and macOS arm64 CI
+  passed; macOS x86_64 was still running when this was recorded.
+
 - **In-app updater (not yet released).** New `src/update/` module modeled on Tauri's updater: version ordering with stable and `-rc.N` releases (no downgrades, RCs opt-in), a parser for the Tauri `latest.json` format with per-platform selection and HTTPS-only URLs, streamed minisign verification (new `minisign-verify` dependency with no transitive dependencies, plus `base64`, `flate2` and `tar`), a bounded HTTPS fetcher, safe tar.gz extraction (no links or escaping paths), staged-bundle checks (version, runnable executable, code signature on macOS) and an in-place swap that keeps one previous version, with restore. The workspace gets an Updates area in Settings › About (check, download and install, cancel, restore previous, automatic check and release-candidate switches), a "Check for updates" palette command and a sidebar entry while an update is pending. The new version applies at the next launch and running sessions are never interrupted. Config gains `update_check` (default on) and `update_rc` (default off). Nothing is verified by CI yet: the code and its unit and UI tests are written but not compiled or run, no public key is pinned (the UI says the build cannot update and downloads nothing) and the release workflow does not yet publish `latest.json` or minisign signatures. `CLAUDE.md` release rules now describe minisign verification instead of SSH-signed `install.sh` artifacts; the install script and SSH signing remain as legacy until the release pipeline is migrated.
 
 - **Parallel read-only tools (cut 005.3.2).** Independent reads in one model response
@@ -70,6 +94,13 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   smaller windows and the output inspector.
 
 ### Added
+
+- `foyer-retrieval-bench workflows` and `scripts/perf/workflows.sh`: run identical
+  evidence-gathering tasks as search-only, search + `read_file` (whole file or a window per
+  match) and contextual search. The report gives evidence coverage, result bytes, tool calls
+  and tool latency, and runs as a step of the `Retrieval comparison` workflow. Portable
+  contextual conformance tests run in the benchmark crate; its 21 tests passed on macOS,
+  Windows and Linux.
 
 - `foyer-retrieval-bench parallel` and `scripts/perf/parallel.sh`: time batches of real
   retrieval calls at concurrency widths 1, 2, 4 and 8, check that results match width 1, and
@@ -166,6 +197,13 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   macOS.
 
 ### Fixed
+
+- Tests that run stand-in `claude`/`codex` scripts no longer fail intermittently on Linux with
+  "Text file busy" (ETXTBSY). That happened when another test thread forked while the test
+  process still held the new script open for writing. Scripts are now made executable by a
+  short-lived `cp` child (`src/test_script.rs`), so the test process never writes the
+  executable itself. Seen once as `usage::codex_rpc::tests::missing_binary_and_server_errors`
+  in Linux CI on `e79c582`.
 - The crate compiles again: the updater change had pasted its pending-update sidebar item into
   the settings "Back to projects" handler in `src/workspace/sidebar.rs`, which failed Linux CI
   on `main`. The handler is restored. With the fix, macOS CI passed on arm64 and x86_64 and

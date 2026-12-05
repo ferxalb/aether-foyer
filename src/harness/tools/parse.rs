@@ -84,7 +84,15 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
             }
         }
         "search_text" => {
-            i.only(&["query", "path", "ignore_case", "regex", "glob"])?;
+            i.only(&[
+                "query",
+                "path",
+                "ignore_case",
+                "regex",
+                "glob",
+                "context_lines",
+                "max_matches",
+            ])?;
             let query = i.required("query")?;
             if query.is_empty() || query.contains('\n') {
                 return Err("search_text: `query` must be one non-empty line".into());
@@ -103,6 +111,13 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
                     ignore_case: i.bool("ignore_case")?,
                     regex: i.bool("regex")?,
                     glob,
+                    context_lines: i.int("context_lines", 0, (0, search::MAX_CONTEXT as u32))?
+                        as usize,
+                    max_matches: i.int(
+                        "max_matches",
+                        search::MAX_MATCHES as u32,
+                        (1, search::MAX_MATCHES as u32),
+                    )? as usize,
                 },
             }
         }
