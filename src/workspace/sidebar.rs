@@ -50,17 +50,7 @@ impl Workspace {
                         .text_color(muted),
                 )
                 .trailing(Kbd::new("Esc"))
-                .on_activate(cx.listener(|            div().debug_selector(|| "open-update".into()).child(
-                SidebarItem::new("open-update", label)
-                    .size(SidebarItemSize::Small)
-                    .icon(hugeicon(HugeIcon::ArrowDown).size(px(16.)).text_color(muted))
-                    .on_activate(cx.listener(|this, _, _, cx| {
-                        this.settings = Some(Section::About);
-                        this.usage.open = false;
-                        cx.notify();
-                    })),
-            )
-        });| {
+                .on_activate(cx.listener(|this, _, _, cx| {
                     this.settings = None;
                     cx.notify();
                 })),
