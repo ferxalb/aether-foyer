@@ -1,0 +1,42 @@
+name: Retrieval comparison
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/retrieval-perf.yml"
+      - "benches/retrieval/**"
+      - "scripts/perf/retrieval.sh"
+      - "src/harness/tools/**"
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Baseline ref
+        required: true
+        default: origin/main
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Keep LF line endings for the shell script on Windows
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compare search and listing with the baseline on the same runner
+        shell: bash
+        env:
+          BASELINE: ${{ inputs.baseline || 'origin/main' }}
+        run: sh scripts/perf/retrieval.sh "$RUNNER_TEMP/retrieval" "$BASELINE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrieval-${{ matrix.os }}
+          path: ${{ runner.temp }}/retrieval

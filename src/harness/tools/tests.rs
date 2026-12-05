@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use serde_json::json;
 
 use super::paths::Root;
-use super::{Invocation, edit, files, git, parse};
+use super::{Invocation, edit, files, git, parse, search};
 
 fn scratch(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("foyer-tools-{name}-{}", std::process::id()));
@@ -72,15 +72,20 @@ fn reads_and_searches_are_bounded_and_text_only() {
             .unwrap_err()
             .contains("binary")
     );
-    let found = files::search(&root, "fn b", ".", &Cancel::default()).unwrap();
-    assert_eq!(found, "src/a.rs:2: fn b() {}");
-    let many = files::search(&root, "line", ".", &Cancel::default()).unwrap();
-    assert!(many.contains("[stopped at 100 matches"), "{many}");
-    assert!(
-        files::search(&root, "absent", "src", &Cancel::default())
-            .unwrap()
-            .starts_with("No matches")
+    let search = |query: &str, path: &str| {
+        search::search(&root, query, path, &Default::default(), &Cancel::default()).unwrap()
+    };
+    assert_eq!(
+        search("fn b", "."),
+        "src/a.rs:2: fn b() {}\n\
+         [complete: 1 match in 1 file; 3 files searched; 1 binary file skipped]"
     );
+    let many = search("line", ".");
+    assert!(
+        many.ends_with("; stopped at 100 matches; narrow the query, path or glob]"),
+        "{many}"
+    );
+    assert!(search("absent", "src").starts_with("No matches"));
 }
 
 #[test]

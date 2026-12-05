@@ -4,7 +4,7 @@
 
 use serde_json::{Map, Value};
 
-use super::Invocation;
+use super::{Invocation, search};
 
 struct Input<'a> {
     tool: &'a str,
@@ -84,14 +84,26 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
             }
         }
         "search_text" => {
-            i.only(&["query", "path"])?;
+            i.only(&["query", "path", "ignore_case", "regex", "glob"])?;
             let query = i.required("query")?;
             if query.is_empty() || query.contains('\n') {
                 return Err("search_text: `query` must be one non-empty line".into());
             }
+            let glob = i.string("glob")?;
+            if glob
+                .as_deref()
+                .is_some_and(|g| g.trim().is_empty() || g.contains('\n'))
+            {
+                return Err("search_text: `glob` must be one non-empty line".into());
+            }
             Invocation::SearchText {
                 query,
                 path: path()?,
+                options: search::Options {
+                    ignore_case: i.bool("ignore_case")?,
+                    regex: i.bool("regex")?,
+                    glob,
+                },
             }
         }
         "edit_file" => {

@@ -1,0 +1,84 @@
+//! Retrieval benchmark (cut 005.3.1): runs the harness's own `search_text` and `list_files`
+//! adapters, compiled from the tree under test, against one deterministic fixture repository.
+//!
+//! `run` prints one revision's measurements as JSON; `compare` joins a baseline and a
+//! candidate report. Measured per case: latency (nearest-rank p50/p95 over warm samples),
+//! result size, relevance against the fixture's ground truth, whether the result claimed to be
+//! exhaustive and whether it was, and files/bytes read. Files and bytes come from the
+//! adapter's own counters on a candidate, from a replay of the old algorithm on a baseline
+//! (`io_method` says which), and, on Linux only, also from the process's read counters.
+
+#![forbid(unsafe_code)]
+
+#[allow(dead_code)]
+#[path = "../../../src/harness/tools/bound.rs"]
+mod bound;
+#[allow(dead_code)]
+#[path = "../../../src/harness/deadline.rs"]
+mod deadline;
+#[allow(dead_code)]
+#[path = "../../../src/harness/tools/files.rs"]
+mod files;
+#[allow(dead_code)]
+#[path = "../../../src/harness/tools/paths.rs"]
+mod paths;
+#[cfg(not(feature = "baseline"))]
+#[allow(dead_code)]
+#[path = "../../../src/harness/tools/search.rs"]
+mod search;
+
+#[cfg(feature = "baseline")]
+mod baseline;
+mod cases;
+mod fixture;
+mod report;
+
+pub use bound::{RESULT_LIMIT, bounded};
+
+/// The module path the adapters import `Cancel` from.
+mod harness {
+    pub mod provider {
+        pub use crate::deadline::Cancel;
+    }
+}
+
+use std::path::PathBuf;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let flag = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+    match args.first().map(String::as_str) {
+        Some("run") => {
+            let fixture = PathBuf::from(flag("--fixture").expect("--fixture <dir>"));
+            let samples = flag("--samples").map_or(30, |n| n.parse().expect("--samples"));
+            let label = flag("--label").unwrap_or_else(|| "candidate".into());
+            let revision = flag("--revision").unwrap_or_default();
+            let repo = fixture::ensure(&fixture).expect("fixture");
+            let report = cases::run_all(&repo, samples, &label, &revision);
+            println!("{}", serde_json::to_string_pretty(&report).unwrap());
+        }
+        Some("compare") => {
+            let read = |i: usize| -> serde_json::Value {
+                let path = args
+                    .get(i)
+                    .expect("compare <baseline.json> <candidate.json>");
+                serde_json::from_str(&std::fs::read_to_string(path).expect("report")).unwrap()
+            };
+            let comparison = report::compare(&read(1), &read(2));
+            println!("{}", serde_json::to_string_pretty(&comparison).unwrap());
+        }
+        _ => {
+            eprintln!(
+                "usage: foyer-retrieval-bench run --fixture <dir> [--samples n] [--label l] \
+                 [--revision r]\n       foyer-retrieval-bench compare <baseline.json> \
+                 <candidate.json>"
+            );
+            std::process::exit(2);
+        }
+    }
+}

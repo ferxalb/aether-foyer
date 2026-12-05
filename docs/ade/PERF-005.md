@@ -119,3 +119,73 @@ deadline is observed, but reaping it can still block. A pipe reader can outlive 
 if a descendant holds its pipe open. The HTTP loop can stop waiting independently of the
 reader. Blocking DNS, connection setup and socket operations inside the HTTP library
 can keep the reader alive after the loop returns.
+
+## Cut 005.3.1 repository retrieval
+
+### Audit of the previous `files.rs`
+
+The previous `list_files` and `search_text` walked every entry except `.git`. Build output,
+dependencies and anything excluded by `.gitignore`, `.ignore` or `.git/info/exclude` were
+listed and read. Each directory was collected and sorted, then each entry was examined with
+`symlink_metadata` and, for files, `is_file`. Each searched file was resolved again through
+`Root::resolve`, which canonicalizes the path, then read whole, validated as UTF-8 and
+scanned line by line with `str::contains`. Text that was not UTF-8 was skipped silently.
+
+Results could look exhaustive when they were not. When the 5,000-file limit was hit with no
+match, the tool returned `No matches` with no marker. Files over 1 MiB, binary files and
+unreadable files were skipped without notice. A search with exactly 100 matches reported
+that it had stopped at 100. Head-and-tail truncation could cut through the middle of the
+match list. Queries were literal and case-sensitive, and files could not be filtered by name.
+
+### Change
+
+Both tools walk with `ignore::WalkBuilder` from the `ignore` crate, the walker ripgrep uses.
+The walker applies `.gitignore` (inside a git repository only, as ripgrep does), `.ignore`,
+`.git/info/exclude` and the user's global git excludes. Dotfiles are kept, `.git` is never
+entered and symlinks are not followed. A path named explicitly is always walked, even when
+the repository excludes it. Entries are visited in name order, so limits cut off the same
+files on every run.
+
+Search compiles one `regex` matcher. A literal query is escaped, so it uses the same
+memchr and Teddy literal paths as ripgrep. Each file is read once with a cap of 1 MiB plus
+one byte, rejected if it contains a NUL byte, and searched as one buffer. Line boundaries
+and numbers are computed only around matches. A match that spans a newline counts only if
+its line matches on its own. Non-UTF-8 lines are shown lossily instead of being dropped.
+The new optional `regex`, `ignore_case` and `glob` inputs narrow a search. The `glob` input
+uses gitignore syntax relative to `path`. Unlike ripgrep's `--glob`, it is checked after
+the repository's exclusions, so it never brings an excluded file back. Existing calls with
+only `query` and `path` parse and behave as before, apart from the exclusions and the
+status line.
+
+Every search result ends with one status line. `[complete: …]` means every eligible file
+was searched. `[incomplete: …]` lists each reason the search was not exhaustive: the
+100-match limit (reached only when a 101st match exists), the 5,000-file or 64 MiB read
+limit, the result size limit (matches are dropped whole, never cut), files over 1 MiB (the
+first three are named) or entries that could not be read. Path confinement is unchanged:
+`Root::resolve` checks the requested path, and the walker never leaves it through a symlink.
+Cancellation and the deadline are checked before every entry and after every read. The tool
+names, the event contract and the stored transcript are unchanged.
+
+### Benchmark
+
+`benches/retrieval` is a GPUI-free crate that compiles `files.rs`, `search.rs`, `paths.rs`
+and `deadline.rs` directly from the tree under test. `scripts/perf/retrieval.sh` builds it
+against the checkout and a baseline tree, `origin/main` by default, on the same runner. Both
+builds then run on one shared deterministic fixture. The fixture has 300 source files, 20
+docs, 2,000 files under a `node_modules/` excluded by `.gitignore`, 4,000 generated sources
+and four 2 MiB blobs under an excluded `target/`, binary assets, an excluded minified bundle
+and `.git` objects. Four searches and one listing are measured. Each search reports
+nearest-rank p50 and p95 latency after one warm-up and 30 samples, the result size, and
+precision and recall against the fixture's ground truth: matching lines in files the
+repository does not exclude. It also reports whether the result claimed to be exhaustive
+and whether that claim was true, and the entries, files and bytes read. A candidate reads
+these counts from the adapter. A baseline gets them from a replay of the old algorithm,
+because the old code has no counters. On Linux, the process read counter is reported for
+both builds as a cross-check. `.github/workflows/retrieval-perf.yml` runs the comparison
+on macOS, Windows and Linux runners and uploads the JSON reports.
+
+### Status
+
+This change was written without a local compiler run, as the repository rules require.
+Its unit tests, the benchmark build and all macOS, Windows and Linux measurements are
+pending GitHub Actions. No latency, relevance or I/O numbers have been collected yet.

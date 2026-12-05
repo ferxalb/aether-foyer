@@ -6,6 +6,18 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- **Repository retrieval (cut 005.3.1).** `list_files` and `search_text` now walk the
+  project with the `ignore` crate (ripgrep's walker). They skip what the repository excludes
+  (`.gitignore` inside a git repository, `.ignore`, `.git/info/exclude` and global git
+  excludes), keep dotfiles, never enter `.git` and never follow a symlink. A path named
+  explicitly is still searched. Search reads each file once and runs one `regex` matcher over
+  its bytes. It no longer canonicalizes every file or scans line by line, and non-UTF-8 text
+  is searched. `search_text` accepts optional `regex`, `ignore_case` and `glob` inputs;
+  existing calls stay valid. Every search result ends with `[complete: …]` or
+  `[incomplete: …]` and the reason: match, file, byte or result size limit, files over 1 MiB,
+  or unreadable entries. Path confinement, cancellation, tool names and the event contract are
+  unchanged. Written without a local compiler run; its tests are pending the CI run.
+
 - `agent.conf` gains optional `provider`, `base_url`, `api`, `openai.model`, `openai.effort`
   and `key_url` lines for the OpenAI-compatible provider; existing files read as before. The
   Anthropic fixture server now records each request path, and the Anthropic request leaves
@@ -31,6 +43,12 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   smaller windows and the output inspector.
 
 ### Added
+
+- A GPUI-free retrieval benchmark (`benches/retrieval`, `scripts/perf/retrieval.sh`) and a
+  `Retrieval comparison` workflow for macOS, Windows and Linux. It compares `search_text` and
+  `list_files` with a baseline revision on one shared fixture: p50/p95 latency, result size,
+  precision and recall, whether a result's claim of completeness was true, and the files and
+  bytes read. No measurements have been collected yet.
 
 - **OpenAI and OpenAI-compatible providers.** Agent turns can go to OpenAI, through its
   Responses API (reasoning models keep their reasoning across tool calls with `store: false`,
@@ -114,6 +132,9 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   macOS.
 
 ### Fixed
+- `search_text` no longer reports `No matches` when it stopped at its file limit, or says it
+  stopped at 100 matches when there were exactly 100. It also no longer skips files over
+  1 MiB without saying so, or cuts its match list in the middle.
 - Anthropic endpoint validation no longer accepts a URL whose real host differs from a loopback-looking prefix (for example `http://127.0.0.1:80@host`), so the API key cannot be sent over plain HTTP to a remote host. The provider HTTP agent now also refuses redirects and, for non-loopback endpoints, anything but HTTPS. Covered by new unit cases in `request.rs`; not yet compiled or run (Rust builds and tests run in GitHub Actions).
 
 - The Universal Render performance fixture now completes visualization tools before
