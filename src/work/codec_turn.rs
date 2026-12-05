@@ -97,10 +97,15 @@ pub(super) fn encode_turn(event: &TurnEvent) -> Value {
 }
 
 fn encode_usage(usage: &Usage) -> Value {
-    json!({
+    let mut value = json!({
         "input": usage.input, "output": usage.output,
         "cache_read": usage.cache_read, "cache_write": usage.cache_write,
-    })
+    });
+    // Written only when reported, so logs of providers without it stay byte-identical.
+    if let Some(reasoning) = usage.reasoning {
+        value["reasoning"] = json!(reasoning);
+    }
+    value
 }
 
 /// Decodes a turn event of `kind`, or `None` if `kind` is not one.
@@ -177,6 +182,7 @@ impl Fields<'_> {
             output: get("output"),
             cache_read: get("cache_read"),
             cache_write: get("cache_write"),
+            reasoning: get("reasoning"),
         }
     }
 }

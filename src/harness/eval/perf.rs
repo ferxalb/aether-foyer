@@ -175,6 +175,7 @@ pub fn measure(base: &Path, samples: usize) -> Value {
             "text_coalescing": coalescing(base),
             "loopback_streaming": streaming(),
             "session_restoration": restoration(base),
+            "context_accounting": super::accounting_perf::headline(),
             "tool_read": super::perf_tools::read(base),
             "tool_command_scripted": super::perf_tools::command(base),
             "cancellation_scripted": super::perf_tools::cancel(base),
@@ -203,5 +204,6 @@ pub fn measure(base: &Path, samples: usize) -> Value {
         }
         summary.insert(scenario.clone(), Value::Object(timings));
     }
-    json!({"warmup_runs": 1, "summary": summary, "runs": rows})
+    let growth = super::accounting_perf::growth();
+    json!({"warmup_runs": 1, "summary": summary, "context_accounting_growth": growth, "runs": rows})
 }

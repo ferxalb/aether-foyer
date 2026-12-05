@@ -337,6 +337,10 @@ impl Assembler {
         u.cache_read = cached.or(u.cache_read);
         u.cache_write = written.or(u.cache_write);
         u.output = get(usage, "completion_tokens").or(u.output);
+        let reasoning = usage.get("completion_tokens_details");
+        u.reasoning = reasoning
+            .and_then(|d| get(d, "reasoning_tokens"))
+            .or(u.reasoning);
     }
 }
 

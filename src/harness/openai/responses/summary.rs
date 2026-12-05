@@ -23,6 +23,7 @@ pub(super) fn merge_usage(u: &mut Usage, usage: &Value) {
     u.cache_read = cached.or(u.cache_read);
     u.cache_write = written.or(u.cache_write);
     u.output = get(usage, "output_tokens").or(u.output);
+    u.reasoning = get(&usage["output_tokens_details"], "reasoning_tokens").or(u.reasoning);
 }
 
 /// The text of a finished `message` item (a refusal counts: the user should see it).

@@ -328,3 +328,24 @@ fn reasoning_fields_are_never_shown_but_a_refusal_is() {
 #[cfg(test)]
 #[path = "chunks_edge_tests.rs"]
 mod edge;
+
+#[test]
+fn reasoning_tokens_are_a_part_of_output_and_stay_unreported_when_absent() {
+    let reasoning = |u: Value| {
+        let events = run(&[
+            data(json!({"content": "x"}), Some("stop")),
+            json!({"choices": [], "usage": u}).to_string(),
+            "[DONE]".into(),
+        ])
+        .unwrap();
+        let u = done(&events).usage;
+        (u.output, u.reasoning)
+    };
+    let with = json!({"prompt_tokens": 9, "completion_tokens": 40,
+        "completion_tokens_details": {"reasoning_tokens": 30}});
+    assert_eq!(reasoning(with), (Some(40), Some(30)));
+    assert_eq!(
+        reasoning(json!({"prompt_tokens": 9, "completion_tokens": 40})),
+        (Some(40), None)
+    );
+}

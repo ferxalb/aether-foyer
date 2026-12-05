@@ -2,6 +2,7 @@
 //! Nothing here depends on GPUI; the workspace drives it from a background thread and the
 //! evaluation runner drives it directly.
 
+pub mod accounting;
 pub mod anthropic;
 pub mod calls;
 pub mod context;
@@ -22,6 +23,8 @@ pub mod testkit;
 pub mod tools;
 pub mod turn_loop;
 
+#[cfg(test)]
+mod accounting_tests;
 #[cfg(test)]
 mod deadline_perf;
 #[cfg(test)]

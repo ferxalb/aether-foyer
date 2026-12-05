@@ -350,3 +350,15 @@ fn limits_end_a_runaway_response() {
     }
     assert_eq!(result.unwrap_err().kind, ErrorKind::Protocol);
 }
+
+#[test]
+fn reasoning_tokens_are_reported_apart_and_never_added_to_output() {
+    let events = run(&[completed(json!({"usage": {"input_tokens": 10, "output_tokens": 50,
+        "output_tokens_details": {"reasoning_tokens": 35}}}))])
+    .unwrap();
+    let usage = done(&events).usage;
+    assert_eq!((usage.output, usage.reasoning), (Some(50), Some(35)));
+    let plain = run(&[completed(json!({"usage": {"input_tokens": 10, "output_tokens": 50}}))])
+        .unwrap();
+    assert_eq!(done(&plain).usage.reasoning, None);
+}

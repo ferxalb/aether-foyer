@@ -496,3 +496,35 @@ when the test executed a stand-in script it had just written. That code is unrel
 cut, and the race is fixed in `09d55b6`. On that commit the `Linux CI` application test step
 passed (run 47567564325) and `macOS universal CI` passed on arm64 (run 47567566355). The
 x86_64 job was still running when these results were recorded.
+
+## Cut 005.3.4 provider-aware context and token accounting
+
+### Change
+
+The audit found one real gap: OpenAI's reasoning tokens (a part of `output`) were dropped.
+`Usage` now carries `reasoning`, parsed from both OpenAI APIs and left unreported for
+Anthropic, whose `output_tokens` include thinking without a split. The journal writes it only
+when reported. Context selection, the estimate (bytes / 3), the request body and every other
+usage rule are unchanged. `src/harness/accounting.rs` adds the per-provider reading (prompt
+total and whether it is exact, visible output, estimate against reported, and a footprint of
+a projection: wire bytes and opaque replay payload such as signatures, redacted thinking and
+encrypted reasoning). The rules are in `PROVIDERS.md`.
+
+### Measurement
+
+The evaluator's performance run adds `context_accounting` (per-sample projection time of 200
+earlier turns with opaque blocks under the default budget) and
+`context_accounting_growth`: projection of 10, 50, 200 and 800 turns, with and without
+opaque blocks, under the default budget and a budget nothing exceeds. Each row records
+projection p50/p95, estimated tokens, wire bytes, opaque bytes and the most the estimate can
+overcount from them (the opaque bytes counted as text). Live runs add `estimate_vs_reported`
+per request (estimate, reported prompt, delta, ratio, and whether the reported figure is only
+a lower bound). That is the only source of estimation error: no provider count exists
+offline, and no figure is claimed without one. Memory is reported as serialized bytes of the
+projection, not allocator statistics.
+
+### Results
+
+None yet. This cut was written without a local build, as the repository rules require, and
+has not been compiled or run in CI. No timing, size, error or macOS and Windows result is
+recorded here until it is.

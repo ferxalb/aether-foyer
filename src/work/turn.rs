@@ -220,6 +220,7 @@ impl Turn {
             output: sum(|u| u.output),
             cache_read: sum(|u| u.cache_read),
             cache_write: sum(|u| u.cache_write),
+            reasoning: sum(|u| u.reasoning),
         }
     }
 }

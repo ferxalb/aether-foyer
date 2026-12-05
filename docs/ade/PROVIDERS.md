@@ -159,6 +159,18 @@ Foyer keeps `input` as the **uncached** prompt tokens for every provider. OpenAI
 `output = completion_tokens` / `output_tokens` (reasoning tokens included, as billed). Responses reports the same two under `input_tokens_details` (`cached_tokens`, `cache_write_tokens`). A value the server did
 not report stays unreported; it is never shown as zero.
 
+`reasoning` (OpenAI: `completion_tokens_details.reasoning_tokens` /
+`output_tokens_details.reasoning_tokens`) is a part of `output`, never added to it. Anthropic
+bills thinking inside `output_tokens` and reports no separate count, so `reasoning` stays
+unreported there and the visible part of the output is unknown, not equal to `output`. It is
+written to the journal only when reported, so existing logs are unchanged and still decode.
+
+`src/harness/accounting.rs` reads these back per provider. Anthropic's prompt is
+`input + cache_read + cache_write`, exact only when both cache counts were reported (else a
+lower bound). OpenAI's is the same sum, which restores `prompt_tokens`, and is exact whenever
+`input` was reported. Estimates (`request.started` `estimate`, bytes / 3) steer which turns a
+request carries and are only ever compared with reported counts, never mixed into them.
+
 ## Errors and retries
 
 Statuses follow the SDK's classes (400/422/404 invalid request, 401 auth, 403/402
