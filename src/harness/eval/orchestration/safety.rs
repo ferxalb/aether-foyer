@@ -87,8 +87,10 @@ pub(super) fn exhaustion(base: &Path) -> Graded {
     // Every agent keeps asking for new reads until its budget ends it.
     let brain = Brain::new(0, |r| {
         if is_child(r) {
-            let path = format!("missing-{}", round(r));
-            return tools("", &[("k", "read_file", json!({ "path": path }))]);
+            // A new call id each round, and inputs that vary so no repeat limit applies.
+            let id = format!("r{}", round(r));
+            let input = json!({"path": ".", "depth": 1 + (round(r) % 4)});
+            return tools("", &[(id.as_str(), "list_files", input)]);
         }
         match round(r) {
             0 => tools("", &[spawn("s1", "a"), spawn("s2", "b"), spawn("s3", "c")]),

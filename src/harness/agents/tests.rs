@@ -176,7 +176,8 @@ fn agents_run_side_by_side_not_one_after_another() {
         &Cancel::default(),
     );
     assert_eq!(outcome(&t), Outcome::Completed);
-    assert_eq!(brain.peak(), 3, "all three were in the provider at once");
+    // The turn's own next request may overlap them, so this is a floor, not an exact count.
+    assert!(brain.peak() >= 3, "all three were in the provider at once");
     assert!((1..=3).all(|n| end_of(&t, n).0 == Outcome::Completed));
 }
 
