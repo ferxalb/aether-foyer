@@ -527,29 +527,41 @@ pub fn presence_with(
         .sample(window, cx)
 }
 
-/// Entrance for modal surfaces: `ease-out` at the theme's `fast` duration.
-/// Returns the sample and how far the surface may travel (1 or 0). Under the
-/// platform's Reduce Motion the fade keeps its timing and the travel drops to 0,
-/// so the dialog is still legible as a state change; `motion.reduced` still snaps.
-#[doc(hidden)]
-pub fn presence_entrance(
+/// Fade an opening dialog with the theme's fast duration and ease-out curve.
+pub(super) fn dialog_entrance(
     id: impl Into<ElementId>,
-    present: bool,
+    open: bool,
     window: &mut Window,
     cx: &mut App,
-) -> (gpui_kit::base::motion::PresenceSample, f32) {
+) -> f32 {
+    use gpui_kit::base::motion::{ReducedMotion, Transition, TransitionState};
+
     let motion = UiTheme::read(cx).motion;
-    let gentle = cx.reduce_motion() && !motion.reduced;
-    let policy = if gentle {
-        gpui_kit::base::motion::Transition::new(motion.fast)
-            .ease(|progress| UiEasing::EaseOut.sample(progress))
-    } else {
-        motion_policy(motion.fast, UiEasing::EaseOut, cx)
-    };
-    let sample = gpui_kit::base::motion::Presence::new(id.into(), present)
-        .transition(policy)
-        .sample(window, cx);
-    (sample, if gentle { 0. } else { 1. })
+    let instant = Transition::new(Duration::ZERO);
+    let state = window
+        .use_keyed_state(id.into(), cx, |window, cx| {
+            let state = TransitionState::<f32>::default();
+            state.sample(0., instant.clone(), window, cx);
+            state
+        })
+        .read(cx)
+        .clone();
+    // Kit unmounts the popup on close. Reset immediately so we never request
+    // frames for a hidden exit, and the next opening starts from transparent.
+    if !open || motion.reduced {
+        return state.sample(if open { 1. } else { 0. }, instant, window, cx).value;
+    }
+
+    state
+        .sample(
+            1.,
+            Transition::new(motion.fast)
+                .ease(|progress| UiEasing::EaseOut.sample(progress))
+                .reduced_motion(ReducedMotion::Continue),
+            window,
+            cx,
+        )
+        .value
 }
 
 /// The one place motion honors the theme and platform reduced-motion settings.

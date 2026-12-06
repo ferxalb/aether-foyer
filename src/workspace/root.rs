@@ -21,7 +21,7 @@ use crate::ui::{
     command::{CommandEvent, CommandItem, CommandState, command_dialog_popup},
     dialog::{
         DialogHandle, dialog_description, dialog_footer, dialog_header, dialog_popup, dialog_title,
-        dialog_with,
+        dialog_with, immediate_dialog_with,
     },
     enter_motion,
     input::{Input, InputEvent, InputState},

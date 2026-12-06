@@ -90,6 +90,29 @@ pub(super) fn encode_turn(event: &TurnEvent) -> Value {
             call, ok, result, ..
         } => json!({ "call": call, "ok": ok, "result": result }),
         E::ToolUnknown { call, reason, .. } => json!({ "call": call, "reason": reason }),
+        E::AgentSpawned {
+            agent,
+            parent,
+            depth,
+            call,
+            task,
+            ..
+        } => json!({
+            "agent": agent, "parent": parent, "depth": depth, "call": call, "task": task,
+        }),
+        E::AgentEnded {
+            agent,
+            outcome,
+            reason,
+            result,
+            requests,
+            calls,
+            output_tokens,
+            ..
+        } => json!({
+            "agent": agent, "outcome": outcome.name(), "reason": reason, "result": result,
+            "requests": requests, "calls": calls, "output_tokens": output_tokens,
+        }),
         E::Ended {
             outcome, reason, ..
         } => json!({ "outcome": outcome.name(), "reason": reason }),
@@ -139,6 +162,8 @@ pub(super) fn decode_turn(
             | "tool.started"
             | "tool.completed"
             | "tool.unknown"
+            | "agent.spawned"
+            | "agent.ended"
             | "turn.ended"
     );
     known.then(|| decode_known(kind, step, &Fields(map)).map(Event::Turn))
@@ -161,6 +186,15 @@ impl Fields<'_> {
             .and_then(Value::as_u64)
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| *n > 0 || key == "index")
+            .ok_or(Unsupported::InvalidFields(key))
+    }
+
+    /// Like [`Self::u32`], but zero is allowed.
+    fn count(&self, key: &'static str) -> Result<u32, Unsupported> {
+        self.0
+            .get(key)
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
             .ok_or(Unsupported::InvalidFields(key))
     }
 
@@ -301,6 +335,29 @@ fn decode_known(kind: &str, step: StepId, f: &Fields) -> Result<TurnEvent, Unsup
             step,
             call: f.u32("call")?,
             reason: f.str("reason")?,
+        },
+        "agent.spawned" => E::AgentSpawned {
+            step,
+            agent: f.u32("agent")?,
+            parent: f.count("parent")?,
+            depth: f.u32("depth")?,
+            call: f.u32("call")?,
+            task: f.str("task")?,
+        },
+        "agent.ended" => E::AgentEnded {
+            step,
+            agent: f.u32("agent")?,
+            outcome: Outcome::from_name(&f.str("outcome")?)
+                .ok_or(Unsupported::InvalidFields("outcome"))?,
+            reason: f.str("reason").unwrap_or_default(),
+            result: f.str("result").unwrap_or_default(),
+            requests: f.count("requests")?,
+            calls: f.count("calls")?,
+            output_tokens: f
+                .0
+                .get("output_tokens")
+                .and_then(Value::as_u64)
+                .ok_or(Unsupported::InvalidFields("output_tokens"))?,
         },
         _ => E::Ended {
             step,

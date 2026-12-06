@@ -187,6 +187,31 @@ pub enum TurnEvent {
         call: CallId,
         reason: String,
     },
+    /// A sub-agent started (cut 005.4.1). `agent` numbers the turn's agents 1, 2, ... in start
+    /// order (0 is the turn itself, which is never recorded as spawned); `parent` is the agent
+    /// that started it and `call` that agent's own call number, which names a call of this turn
+    /// only when `parent` is 0. Recorded by the turn's loop, never by the user.
+    AgentSpawned {
+        step: StepId,
+        agent: u32,
+        parent: u32,
+        depth: u32,
+        call: CallId,
+        task: String,
+    },
+    /// A sub-agent ended, once. `result` is its bounded final answer; the counts are what it
+    /// used (output tokens are charged: a response that reported none is charged in full).
+    /// Recovery records `interrupted` for agents that never ended; nothing restarts them.
+    AgentEnded {
+        step: StepId,
+        agent: u32,
+        outcome: Outcome,
+        reason: String,
+        result: String,
+        requests: u32,
+        calls: u32,
+        output_tokens: u64,
+    },
     Ended {
         step: StepId,
         outcome: Outcome,
@@ -212,6 +237,8 @@ impl TurnEvent {
             | Self::ToolStarted { step, .. }
             | Self::ToolCompleted { step, .. }
             | Self::ToolUnknown { step, .. }
+            | Self::AgentSpawned { step, .. }
+            | Self::AgentEnded { step, .. }
             | Self::Ended { step, .. } => *step,
         }
     }
@@ -233,6 +260,8 @@ impl TurnEvent {
             Self::ToolStarted { .. } => "tool.started",
             Self::ToolCompleted { .. } => "tool.completed",
             Self::ToolUnknown { .. } => "tool.unknown",
+            Self::AgentSpawned { .. } => "agent.spawned",
+            Self::AgentEnded { .. } => "agent.ended",
             Self::Ended { .. } => "turn.ended",
         }
     }

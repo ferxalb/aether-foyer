@@ -111,7 +111,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let palette = self.palette.clone();
-        dialog_with(
+        immediate_dialog_with(
             "palette",
             &self.palette_handle,
             move |_, cx| command_dialog_popup("palette-popup", &palette, cx),
@@ -130,7 +130,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let switcher = self.switcher.clone();
-        dialog_with(
+        immediate_dialog_with(
             "switcher",
             &self.switcher_handle,
             move |_, cx| command_dialog_popup("switcher-popup", &switcher, cx),

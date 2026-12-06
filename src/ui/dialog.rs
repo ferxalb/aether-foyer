@@ -6,8 +6,8 @@ use super::{
     button::{Button, ButtonSize, ButtonVariant},
     theme::{
         UiText, UiTheme,
+        dialog_entrance,
         locale::{self, DirectionalStyled as _},
-        presence_entrance,
         primitives::{dismiss, surface, text},
     },
 };
@@ -137,6 +137,18 @@ pub fn dialog_with<E: IntoElement>(
     dialog(id, handle, popup, window, cx)
 }
 
+/// A lazy dialog for frequently used keyboard overlays that appear immediately.
+pub fn immediate_dialog_with<E: IntoElement>(
+    id: impl Into<ElementId>,
+    handle: &DialogHandle,
+    build: impl FnOnce(&mut Window, &mut App) -> E,
+    window: &mut Window,
+    cx: &mut App,
+) -> Dialog {
+    let popup = lazy_popup(handle, build, window, cx);
+    render_dialog(id.into(), handle, popup, false, window, cx)
+}
+
 /// The popup `build` returns while `handle` is open, and an empty element
 /// while it is closed.
 #[doc(hidden)]
@@ -164,14 +176,30 @@ pub fn dialog(
     window: &mut Window,
     cx: &mut App,
 ) -> Dialog {
-    let id = id.into();
+    render_dialog(id.into(), handle, popup, true, window, cx)
+}
+
+fn render_dialog(
+    id: ElementId,
+    handle: &DialogHandle,
+    popup: impl IntoElement,
+    animate: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Dialog {
     let open = handle.is_open();
     let focus = modal_focus::prepare(id.clone(), open, window, cx);
     let scope = modal_focus::ModalFocus::new(id.clone());
-    // Kit removes the popup when the handle closes, so only the entrance is
-    // animated: a fade with a short rise, as in shadcn's `zoom-in-95`.
-    let (sample, travel) = presence_entrance((id.clone(), "presence"), open, window, cx);
-    let entrance = sample.progress;
+    let entrance = if animate {
+        dialog_entrance((id.clone(), "presence"), open, window, cx)
+    } else {
+        1.
+    };
+    let rise = if cx.reduce_motion() {
+        px(0.)
+    } else {
+        px(4.) * (1. - entrance)
+    };
     let t = UiTheme::read(cx).clone();
     let popup = dismiss::on_escape(scope.trap(div(), true), |window, cx| {
         window.dispatch_action(Box::new(gpui_kit::base::actions::Cancel), cx);
@@ -183,7 +211,7 @@ pub fn dialog(
     // wider sheet overrides that with its own `max_w`.
     .w_full()
     .relative()
-    .top(t.space(2.) * (1. - entrance) * travel)
+    .top(rise)
     .opacity(entrance)
     .child(scope.boundary(false))
     .child(scope.boundary(true))
@@ -597,6 +625,42 @@ mod tests {
             assert_eq!(popup.size.width, px(expected));
             assert_eq!(popup.center().x, viewport.width / 2.);
         }
+    }
+
+    #[gpui_kit::test]
+    fn dialog_rise_replays_after_close_and_respects_reduced_motion(cx: &mut TestAppContext) {
+        use std::time::Duration;
+
+        cx.update(super::super::theme::init);
+        let handle = DialogHandle::new(true);
+        let (_, cx) = cx.add_window_view({
+            let handle = handle.clone();
+            move |_, _| SizedDialog {
+                handle,
+                width: None,
+            }
+        });
+        let draw = |window: &mut Window, cx: &mut App| window.draw(cx).clear(cx);
+        cx.update(draw);
+        let opening = cx.debug_bounds("sized-popup").unwrap();
+        cx.executor().advance_clock(Duration::from_millis(150));
+        cx.update(draw);
+        let settled = cx.debug_bounds("sized-popup").unwrap();
+        assert_eq!(opening.top() - settled.top(), px(4.));
+
+        cx.update(|window, cx| handle.close(window, cx));
+        cx.update(draw);
+        assert!(cx.debug_bounds("sized-popup").is_none());
+        cx.update(|window, cx| handle.open(window, cx));
+        cx.update(draw);
+        assert_eq!(cx.debug_bounds("sized-popup").unwrap(), opening);
+
+        cx.update(|window, cx| {
+            cx.set_reduce_motion(true);
+            window.refresh();
+        });
+        cx.update(draw);
+        assert_eq!(cx.debug_bounds("sized-popup").unwrap(), settled);
     }
 
     struct LazyDialog {

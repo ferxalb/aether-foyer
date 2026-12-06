@@ -6,6 +6,8 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- Occasional dialogs open with a short fade and rise. System Reduce Motion removes the rise, and the command palette and project switcher open immediately.
+
 - Project rows collapse and expand their work sessions. Session context menus can archive or delete history, and archived sessions can be reopened and restored from the history palette.
 
 - OpenAI and Anthropic are built into the Agent provider picker. Agents settings configure additional OpenAI-compatible endpoints.
