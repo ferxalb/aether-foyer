@@ -110,14 +110,14 @@ fn brain_alpha_beta() -> std::sync::Arc<Brain> {
 #[test]
 fn an_agent_starts_agents_of_its_own_and_every_start_is_recorded_before_its_end() {
     let brain = Brain::new(|r| match (is_child(r), task(r).as_str(), round(r)) {
-        (false, _, 0) => tools("", &[spawn("s1", "mid")]),
-        (false, _, 1) => tools("", &[await_a("w1", "a1")]),
-        (false, _, _) => answer("done"),
-        (true, "mid", 0) => tools("", &[spawn("m1", "leaf")]),
-        (true, "mid", 1) => tools("", &[await_a("m2", "a2")]),
-        (true, "mid", _) if results(r).contains("found-leaf") => answer("mid:leaf-ok"),
-        (true, "mid", _) => answer("mid:leaf-missing"),
-        _ => answer("found-leaf"),
+        (false, _, 0) => tools_using(&[spawn("s1", "mid")], 50),
+        (false, _, 1) => tools_using(&[await_a("w1", "a1")], 50),
+        (false, _, _) => answer_using("done", 50),
+        (true, "mid", 0) => tools_using(&[spawn("m1", "leaf")], 50),
+        (true, "mid", 1) => tools_using(&[await_a("m2", "a2")], 50),
+        (true, "mid", _) if results(r).contains("found-leaf") => answer_using("mid:leaf-ok", 50),
+        (true, "mid", _) => answer_using("mid:leaf-missing", 50),
+        _ => answer_using("found-leaf", 50),
     });
     let t = run_tree(
         "agents-nested",

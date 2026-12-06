@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::TreeLimits;
 use super::tests_support::*;
 use crate::harness::provider::Cancel;
-use crate::harness::scripted::{answer, tools};
+use crate::harness::scripted::answer;
 use crate::harness::testkit::project;
 use crate::harness::turn_loop::Limits;
 use crate::work::codec::{Decoded, decode, encode};
@@ -18,14 +18,14 @@ use crate::work::turn_event::Outcome;
 fn run_nested(name: &str) -> Tree {
     let brain = Brain::new(|r| match (is_child(r), task(r).as_str(), round(r)) {
         // The leaf is a2 because the turn waits for a1 before it starts a3.
-        (false, _, 0) => tools("", &[spawn("s1", "mid")]),
-        (false, _, 1) => tools("", &[await_a("w1", "a1")]),
-        (false, _, 2) => tools("", &[spawn("s2", "side"), await_a("w2", "a3")]),
-        (false, _, _) => answer("done"),
-        (true, "mid", 0) => tools("", &[spawn("m1", "leaf")]),
-        (true, "mid", 1) => tools("", &[await_a("m2", "a2")]),
-        (true, "mid", _) => answer("mid"),
-        (true, other, _) => answer(other),
+        (false, _, 0) => tools_using(&[spawn("s1", "mid")], 50),
+        (false, _, 1) => tools_using(&[await_a("w1", "a1")], 50),
+        (false, _, 2) => tools_using(&[spawn("s2", "side"), await_a("w2", "a3")], 50),
+        (false, _, _) => answer_using("done", 50),
+        (true, "mid", 0) => tools_using(&[spawn("m1", "leaf")], 50),
+        (true, "mid", 1) => tools_using(&[await_a("m2", "a2")], 50),
+        (true, "mid", _) => answer_using("mid", 50),
+        (true, other, _) => answer_using(other, 50),
     });
     run_tree(
         name,
