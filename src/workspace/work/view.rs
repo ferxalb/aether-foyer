@@ -28,7 +28,6 @@ impl Render for WorkSurface {
         let theme = Rc::new(UiTheme::read(cx).clone());
         if std::mem::take(&mut self.update_placeholder_later) {
             self.update_placeholder(window, cx);
-            self.sync_provider_widgets(false, window, cx);
         }
         if std::mem::take(&mut self.focus_composer) {
             let composer = self.composer.clone();

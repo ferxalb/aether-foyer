@@ -2,56 +2,36 @@
 //! OpenAI family has. Rendered with `provider_settings`' rows and this entity's listeners.
 
 use gpui_kit::{
-    AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    SharedString, Styled as _, div, px,
 };
 
 use super::WorkSurface;
-use super::provider_kind::ProviderKind;
 use super::provider_settings::Row;
 use crate::harness::openai::Api;
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     input::Input,
     tabs::{Tab, Tabs, TabsSize},
+    theme::UiTheme,
 };
 
 impl WorkSurface {
-    pub(super) fn kind_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
-        let weak = cx.entity().downgrade();
-        Tabs::new("provider-kind")
-            .size(TabsSize::Sm)
-            .aria_label("Provider")
-            .selected(self.provider.kind.id())
-            .item(Tab::new(
-                "provider-kind-anthropic",
-                ProviderKind::Anthropic.id(),
-                "Anthropic",
-            ))
-            .item(Tab::new(
-                "provider-kind-openai",
-                ProviderKind::OpenAi.id(),
-                "OpenAI & compatible",
-            ))
-            .on_change(move |value, window, cx| {
-                let kind = ProviderKind::parse(value);
-                weak.update(cx, |this, cx| this.set_provider_kind(kind, window, cx))
-                    .ok();
-            })
-            .into_any_element()
-    }
-
     pub(super) fn endpoint_row(&mut self, row: Row, cx: &mut Context<Self>) -> gpui_kit::Div {
         let apply = Button::new("provider-apply-endpoint")
             .variant(ButtonVariant::Outline)
             .size(ButtonSize::Sm)
-            .label("Apply")
+            .label("Add endpoint")
             .on_click(cx.listener(|this, _, window, cx| {
                 let text = this.provider_inputs.endpoint.read(cx).value().to_string();
                 this.apply_endpoint(&text, window, cx);
             }));
         let note: SharedString = match &self.provider.endpoint_error {
             Some(e) => e.clone().into(),
-            None => format!("Using {}.", self.provider.credential_url()).into(),
+            None if self.provider.uses_compatible_endpoint() => {
+                format!("Using {}.", self.provider.credential_url()).into()
+            }
+            None => "".into(),
         };
         let control = self.field_with_button(
             Input::new(&self.provider_inputs.endpoint)
@@ -62,7 +42,7 @@ impl WorkSurface {
             cx,
         );
         row(
-            "Endpoint".into(),
+            "OpenAI-compatible endpoint".into(),
             "The base URL of the API, with its version path. Keys are only sent over https, or to a \
              server on this computer such as http://localhost:11434/v1, which needs no key."
                 .into(),
@@ -75,7 +55,8 @@ impl WorkSurface {
         let tabs = Tabs::new("provider-api")
             .size(TabsSize::Sm)
             .aria_label("API")
-            .selected(self.provider.effective_api().id())
+            .selected(self.provider.api.map_or("auto", Api::id))
+            .item(Tab::new("provider-api-auto", "auto", "Auto"))
             .item(Tab::new(
                 "provider-api-responses",
                 Api::Responses.id(),
@@ -87,16 +68,13 @@ impl WorkSurface {
                 "Chat Completions",
             ))
             .on_change(move |value, _, cx| {
-                if let Some(api) = Api::parse(value) {
-                    weak.update(cx, |this, cx| this.set_api(api, cx)).ok();
-                }
+                let api = Api::parse(&value);
+                weak.update(cx, |this, cx| this.set_api(api, cx)).ok();
             })
             .into_any_element();
         row(
             "API".into(),
-            "Responses is OpenAI's current API, built for its newest models: they keep their \
-             reasoning across tool calls without the provider storing your conversation. Chat \
-             Completions is what most other servers implement; choose it for those."
+            "Auto uses Responses for OpenAI and Chat Completions for compatible endpoints. Choose an API if your server requires one."
                 .into(),
             tabs,
         )
@@ -111,19 +89,72 @@ impl WorkSurface {
                 let text = this.provider_inputs.model.read(cx).value().to_string();
                 this.apply_model(&text, window, cx);
             }));
-        let note: SharedString = format!("Using {}.", self.provider.model).into();
-        let control = self.field_with_button(
-            Input::new(&self.provider_inputs.model)
-                .aria_label("Custom model ID")
-                .into_any_element(),
-            apply,
-            note,
-            cx,
-        );
+        let theme = UiTheme::read(cx);
+        let weak = cx.entity().downgrade();
+        let models = self.provider.models().into_iter().map(|model| {
+            let selected = model == self.provider.model;
+            let model = model.to_owned();
+            let weak = weak.clone();
+            div()
+                .flex()
+                .items_center()
+                .gap(theme.space(2.))
+                .child(div().flex_1().min_w_0().truncate().child(model.clone()))
+                .child(if selected {
+                    Button::new(format!("provider-selected-model-{model}"))
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Sm)
+                        .label("Active")
+                        .disabled(true)
+                } else {
+                    Button::new(format!("provider-select-model-{model}"))
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::Sm)
+                        .label("Use")
+                        .aria_label(format!("Use {model}"))
+                        .on_click(move |_, _, cx| {
+                            weak.update(cx, |this, cx| {
+                                this.provider.model.clone_from(&model);
+                                this.provider.save();
+                                cx.notify();
+                            })
+                            .ok();
+                        })
+                })
+        });
+        let control = div()
+            .w(px(280.))
+            .flex()
+            .flex_col()
+            .gap(theme.space(2.))
+            .children(models)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme.space(2.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.provider_inputs.model).aria_label("Model ID")),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "provider-add-model".into())
+                            .child(apply),
+                    ),
+            )
+            .children(self.provider_inputs.model_error.map(|error| {
+                div()
+                    .text_size(theme.text(12.))
+                    .text_color(theme.colors.destructive)
+                    .child(error)
+            }));
         row(
-            "Custom model".into(),
-            "Add a model ID served by this endpoint to the Agent model menu.".into(),
-            control,
+            "Models".into(),
+            "Add the exact model ID served by this endpoint. Added models appear in the Agent selector.".into(),
+            control.into_any_element(),
         )
     }
 
@@ -147,9 +178,13 @@ impl WorkSurface {
                     .items_center()
                     .gap(gap)
                     .child(div().w(px(220.)).child(field))
-                    .child(apply),
+                    .child(
+                        div()
+                            .debug_selector(|| "provider-apply-endpoint".into())
+                            .child(apply),
+                    ),
             )
-            .child(div().text_size(px(12.)).child(note))
+            .children((!note.is_empty()).then(|| div().text_size(px(12.)).child(note)))
             .into_any_element()
     }
 }

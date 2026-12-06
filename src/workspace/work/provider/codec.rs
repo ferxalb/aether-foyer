@@ -31,6 +31,18 @@ impl ProviderPrefs {
         for (url, model) in &self.custom_models {
             text.push_str(&format!("openai.custom_model={url}\t{model}\n"));
         }
+        for (url, (profile, api)) in &self.endpoint_profiles {
+            let fields = (
+                url,
+                &profile.model,
+                effort(profile),
+                api.map_or("auto", Api::id),
+            );
+            text.push_str(&format!(
+                "openai.endpoint_profile={}\n",
+                serde_json::json!(fields)
+            ));
+        }
         text
     }
 
@@ -46,7 +58,22 @@ impl ProviderPrefs {
                 "provider" => kind = ProviderKind::parse(value),
                 "model" if !value.is_empty() => anthropic.model = value.into(),
                 "effort" => decode_effort(value, &EFFORTS, &mut anthropic.effort),
-                "openai.model" if !value.is_empty() => openai_profile.model = value.into(),
+                "openai.model" if valid_model(value) => openai_profile.model = value.into(),
+                "openai.endpoint_profile" => {
+                    if let Ok((url, model, effort, api)) =
+                        serde_json::from_str::<(String, String, String, String)>(value)
+                        && let Ok(base) = openai::check_base(&url)
+                        && valid_model(&model)
+                    {
+                        let mut profile = Profile {
+                            model,
+                            effort: None,
+                        };
+                        decode_effort(&effort, &openai::WIRE_EFFORTS, &mut profile.effort);
+                        self.endpoint_profiles
+                            .insert(base.url, (profile, Api::parse(&api)));
+                    }
+                }
                 "openai.custom_model" => {
                     if let Some((url, model)) = value.split_once('\t')
                         && openai::check_base(url).is_ok()
@@ -62,7 +89,11 @@ impl ProviderPrefs {
                 "openai.effort" => {
                     decode_effort(value, &openai::WIRE_EFFORTS, &mut openai_profile.effort)
                 }
-                "base_url" if openai::check_base(value).is_ok() => self.base_url = value.into(),
+                "base_url" => {
+                    if let Ok(base) = openai::check_base(value) {
+                        self.base_url = base.url;
+                    }
+                }
                 "api" => self.api = Api::parse(value),
                 "key_saved" if value == "1" => self.key_urls.push(CREDENTIAL_URL.into()),
                 "key_url" if !value.is_empty() => self.key_urls.push(value.into()),
@@ -84,4 +115,8 @@ impl ProviderPrefs {
         };
         (self.model, self.effort, self.idle) = (active.model, active.effort, idle);
     }
+}
+
+fn valid_model(model: &str) -> bool {
+    !model.chars().any(|c| c.is_whitespace() || c.is_control())
 }

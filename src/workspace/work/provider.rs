@@ -8,6 +8,7 @@
 //! model and effort are plain preferences in `agent.conf` beside the work history (written
 //! atomically).
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -47,6 +48,7 @@ pub(super) struct ProviderPrefs {
     /// The credential store entries a key was saved to (an endpoint URL each).
     key_urls: Vec<String>,
     custom_models: Vec<(String, String)>,
+    endpoint_profiles: BTreeMap<String, (Profile, Option<Api>)>,
     pub kind: ProviderKind,
     /// The base URL of the OpenAI family.
     pub base_url: String,
@@ -69,6 +71,7 @@ impl Default for ProviderPrefs {
             file: None,
             key_urls: Vec::new(),
             custom_models: Vec::new(),
+            endpoint_profiles: BTreeMap::new(),
             kind: ProviderKind::Anthropic,
             base_url: openai::OPENAI_BASE_URL.into(),
             api: None,
@@ -100,6 +103,9 @@ impl ProviderPrefs {
 
     /// The OpenAI-family configuration, if the endpoint is usable and has the key it needs.
     fn openai_config(&self) -> Option<OpenAiConfig> {
+        if self.model.is_empty() {
+            return None;
+        }
         let mut config = OpenAiConfig::compatible(self.base_url.clone(), self.key.clone());
         config.api = self.effective_api();
         config.request_url().ok()?;
@@ -137,6 +143,21 @@ impl ProviderPrefs {
         openai::host_of(&self.base_url).as_deref() == Some("api.openai.com")
     }
 
+    pub(super) fn uses_compatible_endpoint(&self) -> bool {
+        self.kind == ProviderKind::OpenAi && !self.uses_official_openai_endpoint()
+    }
+
+    pub(super) fn compatible_endpoints(&self) -> Vec<&str> {
+        let mut endpoints: Vec<_> = std::iter::once(self.base_url.as_str())
+            .chain(self.endpoint_profiles.keys().map(String::as_str))
+            .chain(self.custom_models.iter().map(|(url, _)| url.as_str()))
+            .filter(|url| openai::host_of(url).is_some_and(|host| host != "api.openai.com"))
+            .collect();
+        endpoints.sort_unstable();
+        endpoints.dedup();
+        endpoints
+    }
+
     fn openai_builtin_models(&self) -> &'static [&'static str] {
         if self.uses_official_openai_endpoint() {
             &openai::MODELS
@@ -158,7 +179,7 @@ impl ProviderPrefs {
                 }
             }
         }
-        if !models.contains(&self.model.as_str()) {
+        if !self.model.is_empty() && !models.contains(&self.model.as_str()) {
             models.push(&self.model);
         }
         models
@@ -178,6 +199,35 @@ impl ProviderPrefs {
         if !self.custom_models.contains(&entry) {
             self.custom_models.push(entry);
         }
+    }
+
+    pub(super) fn change_openai_endpoint(&mut self, url: String) -> bool {
+        let previous = self.credential_url();
+        if previous == url {
+            return false;
+        }
+        let profile = Profile {
+            model: std::mem::take(&mut self.model),
+            effort: self.effort.take(),
+        };
+        self.endpoint_profiles
+            .insert(previous, (profile, self.api.take()));
+        let saved = self.endpoint_profiles.remove(&url);
+        self.base_url = url;
+        if let Some((profile, api)) = saved {
+            self.model = profile.model;
+            self.effort = profile.effort;
+            self.api = api;
+        } else if self.uses_official_openai_endpoint() {
+            self.model = openai::DEFAULT_MODEL.into();
+        } else if let Some((_, model)) = self
+            .custom_models
+            .iter()
+            .find(|(url, _)| url == &self.base_url)
+        {
+            self.model.clone_from(model);
+        }
+        true
     }
 
     pub(super) fn select_model(&mut self, model: &str) {
@@ -286,11 +336,14 @@ impl WorkSurface {
         let prefs = &mut self.provider;
         if prefs.key_saved() && prefs.fixture.is_none() {
             prefs.key_state = KeyState::Loading;
-            let read = cx.read_credentials(&prefs.credential_url());
+            let endpoint = prefs.credential_url();
+            let read = cx.read_credentials(&endpoint);
             cx.spawn(async move |this, cx| {
                 let result = read.await;
                 this.update(cx, |this, cx| {
-                    this.key_loaded(result.map_err(|e| e.to_string()), cx)
+                    if this.provider.credential_url() == endpoint {
+                        this.key_loaded(result.map_err(|e| e.to_string()), cx);
+                    }
                 })
             })
             .detach();
@@ -364,12 +417,6 @@ impl WorkSurface {
 
     pub(super) fn set_model(&mut self, model: &str, cx: &mut Context<Self>) {
         self.provider.select_model(model);
-        self.provider.save();
-        cx.notify();
-    }
-
-    pub(super) fn set_effort(&mut self, effort: Option<&str>, cx: &mut Context<Self>) {
-        self.provider.effort = effort.map(Into::into);
         self.provider.save();
         cx.notify();
     }

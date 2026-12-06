@@ -219,3 +219,35 @@ fn legacy_and_new_custom_models_survive_switching_models_and_restarting() {
     assert!(!restored.models().contains(&"llama3.2"));
     assert!(!restored.models().contains(&"qwen3:8b"));
 }
+
+#[test]
+fn compatible_endpoints_restore_their_own_model_and_api_after_restart() {
+    let local = "http://localhost:11434/v1";
+    let second = "http://localhost:1234/v1";
+    let mut prefs = openai_prefs(openai::OPENAI_BASE_URL, key());
+    assert!(prefs.change_openai_endpoint(local.into()));
+    assert!(prefs.models().is_empty());
+    assert!(!prefs.configured());
+    assert_eq!(prefs.effective_api(), Api::Chat);
+    prefs.select_model("qwen3:8b");
+    prefs.effort = Some("high".into());
+    prefs.api = Some(Api::Responses);
+    assert!(prefs.change_openai_endpoint(second.into()));
+    assert_eq!(prefs.effective_api(), Api::Chat);
+    assert!(prefs.effort.is_none());
+
+    let mut restored = ProviderPrefs::default();
+    restored.decode(&prefs.encode());
+    assert!(restored.models().is_empty());
+    assert!(restored.change_openai_endpoint(local.into()));
+    assert_eq!(restored.models(), vec!["qwen3:8b"]);
+    assert_eq!(restored.model, "qwen3:8b");
+    assert_eq!(restored.effort.as_deref(), Some("high"));
+    assert_eq!(restored.effective_api(), Api::Responses);
+    assert_eq!(
+        restored.openai_config().unwrap().request_url().unwrap(),
+        format!("{local}/responses")
+    );
+    assert!(restored.change_openai_endpoint(openai::OPENAI_BASE_URL.into()));
+    assert_eq!(restored.model, openai::DEFAULT_MODEL);
+}

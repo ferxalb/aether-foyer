@@ -182,6 +182,11 @@ impl Workspace {
         self._subs.extend(subscriptions);
         let work = self.subscribe_work(window, cx);
         self._subs.push(work);
+        self._subs.push(cx.observe(&self.work, |this, _, cx| {
+            if this.settings == Some(Section::Agents) {
+                cx.notify();
+            }
+        }));
     }
 
     fn observe_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {

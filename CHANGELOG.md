@@ -6,6 +6,11 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- OpenAI and Anthropic are built into the Agent provider picker. Agents settings configure additional OpenAI-compatible endpoints.
+
+- Agents settings show the active model and the models available for the current endpoint.
+  Compatible endpoints keep their own model selection, reasoning preference, and API format.
+
 - The Agent model menu lists the current OpenAI and Claude flagships and retains custom model IDs for each endpoint.
 
 - The Agent composer shows readable model names and lets you select reasoning effort from the model menu.

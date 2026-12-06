@@ -291,7 +291,10 @@ pub fn host_of(base_url: &str) -> Option<String> {
 pub fn check_base(raw: &str) -> Result<Base, String> {
     let text = raw.trim();
     let text = text.trim_end_matches('/');
-    let text = text.strip_suffix("/chat/completions").unwrap_or(text);
+    let text = text
+        .strip_suffix("/chat/completions")
+        .or_else(|| text.strip_suffix("/responses"))
+        .unwrap_or(text);
     let bad = |c: char| c.is_whitespace() || c.is_control() || !c.is_ascii() || "\\@?#".contains(c);
     if text.chars().any(bad) {
         return Err("the endpoint holds a character that is not allowed in a base URL".into());

@@ -12,7 +12,7 @@ use gpui_kit::{AppContext as _, Context, Entity, Window};
 
 use super::WorkSurface;
 use super::provider::KeyState;
-use crate::harness::openai::Api;
+use crate::harness::openai::{Api, config::OPENAI_BASE_URL};
 use crate::ui::input::InputState;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,38 +49,53 @@ pub(super) struct Profile {
 pub(super) struct ProviderInputs {
     pub endpoint: Entity<InputState>,
     pub model: Entity<InputState>,
-    /// The fields show the saved preferences. Until a change is applied they are left alone,
-    /// so what the user is typing is never overwritten.
-    filled: bool,
+    pub model_error: Option<&'static str>,
 }
 
 impl ProviderInputs {
     pub fn new(window: &mut Window, cx: &mut Context<WorkSurface>) -> Self {
         Self {
             endpoint: cx
-                .new(|cx| InputState::new(window, cx).placeholder("https://api.openai.com/v1")),
-            model: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Model id, e.g. gpt-6-luna")),
-            filled: false,
+                .new(|cx| InputState::new(window, cx).placeholder("https://server.example/v1")),
+            model: cx.new(|cx| InputState::new(window, cx).placeholder("Model ID")),
+            model_error: None,
         }
     }
 }
 
 impl WorkSurface {
-    /// Switches the provider family. The inactive family's model and effort are kept.
-    pub(super) fn set_provider_kind(
+    pub(super) fn select_provider(
         &mut self,
         kind: ProviderKind,
+        endpoint: Option<&str>,
+        api: Option<Api>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.provider.kind == kind {
-            return;
-        }
+        let previous = (self.provider.kind, self.provider.credential_url());
         self.provider.switch_kind(kind);
+        if kind == ProviderKind::OpenAi {
+            self.provider
+                .change_openai_endpoint(endpoint.unwrap_or(OPENAI_BASE_URL).into());
+            if let Some(api) = api {
+                self.provider.api = Some(api);
+            }
+        }
+        if previous != (self.provider.kind, self.provider.credential_url()) {
+            self.provider_changed(window, cx);
+        }
         self.provider.save();
-        self.reload_key(cx);
         self.after_provider_change(window, cx);
+    }
+
+    fn provider_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.provider_inputs.model_error = None;
+        self.provider_inputs
+            .model
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.key_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.reload_key(cx);
     }
 
     /// Uses `text` as the OpenAI-compatible base URL. An unusable one is reported and not kept.
@@ -90,22 +105,39 @@ impl WorkSurface {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let text = text.trim();
-        match crate::harness::openai::config::check_base(text) {
-            Ok(base) => {
-                self.provider.base_url = base.url;
-                self.provider.endpoint_error = None;
-                self.provider.save();
-                self.reload_key(cx);
+        let text = text.trim().trim_end_matches('/');
+        let base = match crate::harness::openai::config::check_base(text) {
+            Ok(base) if base.https || base.loopback => base,
+            Ok(_) => {
+                self.provider.endpoint_error = Some("Use HTTPS for a remote endpoint.".into());
+                cx.notify();
+                return;
             }
-            Err(e) => self.provider.endpoint_error = Some(e),
+            Err(error) => {
+                self.provider.endpoint_error = Some(error);
+                cx.notify();
+                return;
+            }
+        };
+        if crate::harness::openai::config::host_of(&base.url).as_deref() == Some("api.openai.com") {
+            self.provider.endpoint_error =
+                Some("Choose OpenAI from the Agent provider menu.".into());
+            cx.notify();
+            return;
         }
-        self.after_provider_change(window, cx);
+        let api = [Api::Responses, Api::Chat]
+            .into_iter()
+            .find(|api| text.ends_with(api.path()));
+        self.provider.endpoint_error = None;
+        self.select_provider(ProviderKind::OpenAi, Some(&base.url), api, window, cx);
+        self.provider_inputs
+            .endpoint
+            .update(cx, |input, cx| input.set_value("", window, cx));
     }
 
     /// Sends the OpenAI family's requests to `api`.
-    pub(super) fn set_api(&mut self, api: Api, cx: &mut Context<Self>) {
-        self.provider.api = Some(api);
+    pub(super) fn set_api(&mut self, api: Option<Api>, cx: &mut Context<Self>) {
+        self.provider.api = api;
         self.provider.save();
         cx.notify();
     }
@@ -113,10 +145,16 @@ impl WorkSurface {
     /// Uses `text` as the model id (OpenAI family).
     pub(super) fn apply_model(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let model = text.trim();
-        if !model.is_empty() && !model.chars().any(char::is_whitespace) {
-            self.set_model(model, cx);
+        if model.is_empty() || model.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            self.provider_inputs.model_error = Some("Enter a model ID without spaces.");
+            cx.notify();
+            return;
         }
-        self.after_provider_change(window, cx);
+        self.provider_inputs.model_error = None;
+        self.set_model(model, cx);
+        self.provider_inputs
+            .model
+            .update(cx, |input, cx| input.set_value("", window, cx));
     }
 
     /// Forgets the key in use and reads the one saved for the current endpoint, if any.
@@ -126,41 +164,21 @@ impl WorkSurface {
             return;
         }
         self.provider.key_state = KeyState::Loading;
-        let read = cx.read_credentials(&self.provider.credential_url());
+        let endpoint = self.provider.credential_url();
+        let read = cx.read_credentials(&endpoint);
         cx.spawn(async move |this, cx| {
             let result = read.await;
             this.update(cx, |this, cx| {
-                this.key_loaded(result.map_err(|e| e.to_string()), cx)
+                if this.provider.credential_url() == endpoint {
+                    this.key_loaded(result.map_err(|e| e.to_string()), cx);
+                }
             })
         })
         .detach();
     }
 
-    /// The model picker, the settings fields and the composer follow the preferences.
     pub(super) fn after_provider_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.sync_provider_widgets(true, window, cx);
         self.update_placeholder(window, cx);
         cx.notify();
-    }
-
-    /// Shows the preferences the first time or when `force`d in the
-    /// settings fields. It asks for nothing further, so the render that calls it cannot loop.
-    pub(super) fn sync_provider_widgets(
-        &mut self,
-        force: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.provider_inputs.filled && !force {
-            return;
-        }
-        self.provider_inputs.filled = true;
-        let (endpoint, model) = (self.provider.base_url.clone(), self.provider.model.clone());
-        self.provider_inputs
-            .endpoint
-            .update(cx, |input, cx| input.set_value(endpoint, window, cx));
-        self.provider_inputs
-            .model
-            .update(cx, |input, cx| input.set_value(model, window, cx));
     }
 }

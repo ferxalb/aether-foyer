@@ -72,7 +72,7 @@ impl WorkSurface {
                         )
                         .child(controls),
                 )
-                .child(self.composer_note(context, theme)),
+                .child(self.composer_note(context, theme, cx)),
         )
     }
 
@@ -130,7 +130,12 @@ impl WorkSurface {
             })
     }
 
-    fn composer_note(&self, context: &ProjectContext, theme: &UiTheme) -> gpui_kit::Div {
+    fn composer_note(
+        &self,
+        context: &ProjectContext,
+        theme: &UiTheme,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Div {
         let text: SharedString = match self.mode {
             Mode::Shell => {
                 let place = display_path(&context.cwd());
@@ -140,12 +145,24 @@ impl WorkSurface {
                 "The agent needs a project folder. Instructions are recorded, not sent.".into()
             }
             Mode::Instruct if self.provider.configured() => {
-                self.provider.endpoint_label().into()
+                if self.provider.is_fixture() {
+                    self.provider.endpoint_label().into()
+                } else {
+                    "".into()
+                }
+            }
+            Mode::Instruct if self.provider.model.is_empty() => {
+                "Add a model for this endpoint in Settings › Agents.".into()
             }
             Mode::Instruct => match &self.provider.key_state {
-                super::provider::KeyState::Error(e) => format!("The API key could not be read: {e}").into(),
+                super::provider::KeyState::Error(e) => {
+                    format!("The API key could not be read: {e}").into()
+                }
                 super::provider::KeyState::Loading => "Reading the API key…".into(),
-                _ => "No model provider is set up (Settings › Agents). Instructions are recorded, not sent.".into(),
+                _ if self.provider.uses_compatible_endpoint() => {
+                    "Add an API key in Settings › Agents.".into()
+                }
+                _ => "Add an API key in Provider.".into(),
             },
         };
         let mut note = div().flex_1().min_w_0().child(text);
@@ -158,6 +175,10 @@ impl WorkSurface {
             .gap(theme.space(2.))
             .text_size(theme.text(12.))
             .text_color(theme.colors.muted_foreground)
+            .children(
+                (self.mode == Mode::Instruct && !self.provider.is_fixture())
+                    .then(|| self.provider_picker(cx)),
+            )
             .child(note)
             .child(
                 div()

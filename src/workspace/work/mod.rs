@@ -42,6 +42,7 @@ mod persist;
 mod provider;
 mod provider_kind;
 mod provider_openai_settings;
+mod provider_picker;
 mod provider_settings;
 mod recall;
 mod runs;

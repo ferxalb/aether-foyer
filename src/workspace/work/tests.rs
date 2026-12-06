@@ -356,3 +356,61 @@ fn the_composer_model_menu_changes_reasoning_effort(cx: &mut TestAppContext) {
         assert_eq!(work.provider.effort.as_deref(), Some("minimal"));
     });
 }
+
+#[gpui_kit::test]
+fn agents_settings_add_models_to_the_selected_compatible_endpoint(cx: &mut TestAppContext) {
+    let (view, cx, _) = work_project(cx, "agent-model-settings");
+    let work = work(&view, cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.settings = Some(Section::Agents);
+            cx.notify();
+        });
+        work.update(cx, |work, cx| {
+            work.provider_inputs.endpoint.update(cx, |input, cx| {
+                input.set_value("http://localhost:11434/v1/responses", window, cx);
+            });
+        });
+    });
+    draw(cx);
+    click(cx, "provider-apply-endpoint");
+    for model in ["qwen3:8b", "llama3.2"] {
+        cx.update(|window, cx| {
+            let field = work.read(cx).provider_inputs.model.clone();
+            field.update(cx, |input, cx| input.set_value(model, window, cx));
+        });
+        draw(cx);
+        click(cx, "provider-add-model");
+    }
+    work.read_with(cx, |work, cx| {
+        assert_eq!(work.provider.models(), vec!["qwen3:8b", "llama3.2"]);
+        assert_eq!(work.provider.model, "llama3.2");
+        assert!(work.provider_inputs.model.read(cx).value().is_empty());
+        assert_eq!(work.provider.effective_api(), crate::harness::openai::Api::Responses);
+    });
+}
+
+#[gpui_kit::test]
+fn agent_provider_picker_selects_built_in_openai_after_a_custom_endpoint(cx: &mut TestAppContext) {
+    let (view, cx, _) = work_project(cx, "builtin-agent-provider");
+    let work = work(&view, cx);
+    cx.update(|window, cx| {
+        work.update(cx, |work, cx| {
+            work.apply_endpoint("http://localhost:11434/v1", window, cx);
+            work.apply_model("llama3.2", window, cx);
+        });
+    });
+    cx.simulate_keystrokes(MODE_KEY);
+    draw(cx);
+    click(cx, "agent-provider-picker");
+    click(cx, "agent-provider-OpenAI");
+    work.read_with(cx, |work, _| {
+        assert!(!work.provider.uses_compatible_endpoint());
+        assert!(work.provider.models().contains(&"gpt-6-luna"));
+        assert!(!work.provider.models().contains(&"llama3.2"));
+        assert_eq!(
+            work.provider.compatible_endpoints(),
+            vec!["http://localhost:11434/v1"],
+        );
+    });
+}
