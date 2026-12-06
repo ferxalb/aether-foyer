@@ -39,6 +39,9 @@ pub enum Effect {
     Edit,
     /// Runs a shell command with the user's permissions: anything is possible.
     Shell,
+    /// Starts, observes or stops sub-agents of the turn (cut 005.4.1). It changes nothing
+    /// itself; what a sub-agent may do is bounded by its own capability and budget.
+    Delegate,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +75,21 @@ pub enum Invocation {
         path: Option<String>,
         staged: bool,
     },
+    SpawnAgent {
+        task: String,
+        max_requests: Option<u32>,
+        max_calls: Option<u32>,
+    },
+    AgentStatus {
+        agent: Option<String>,
+    },
+    AwaitAgent {
+        agent: String,
+        timeout_secs: u32,
+    },
+    CancelAgent {
+        agent: String,
+    },
 }
 
 impl Invocation {
@@ -104,7 +122,21 @@ impl Invocation {
         )
     }
 
+    /// Whether this is one of the agent tools (cut 005.4.1).
+    pub fn delegation(&self) -> bool {
+        matches!(
+            self,
+            Self::SpawnAgent { .. }
+                | Self::AgentStatus { .. }
+                | Self::AwaitAgent { .. }
+                | Self::CancelAgent { .. }
+        )
+    }
+
     pub fn effect(&self) -> Effect {
+        if self.delegation() {
+            return Effect::Delegate;
+        }
         match self {
             Self::EditFile { .. } => Effect::Edit,
             Self::RunCommand { .. } => Effect::Shell,

@@ -103,10 +103,14 @@ impl WorkSession {
             E::ToolCompleted { call, .. } | E::ToolUnknown { call, .. } => {
                 matches!(call_state(*call), Some(CallState::Running { .. }))
             }
-            E::Ended { .. } => !turn
-                .calls
-                .iter()
-                .any(|c| matches!(c.state, CallState::Running { .. })),
+            E::AgentSpawned { .. } | E::AgentEnded { .. } => super::reduce_agent::fits(turn, event),
+            E::Ended { .. } => {
+                !turn
+                    .calls
+                    .iter()
+                    .any(|c| matches!(c.state, CallState::Running { .. }))
+                    && turn.agents.iter().all(|a| !a.running())
+            }
         };
         ok.then_some(()).ok_or(Rejected::OutOfOrder)
     }
@@ -254,6 +258,7 @@ fn apply(turn: &mut Turn, at_ms: u64, event: &TurnEvent) {
                 surface.change(component, *value);
             }
         }
+        E::AgentSpawned { .. } | E::AgentEnded { .. } => super::reduce_agent::apply(turn, event),
         E::Ended {
             outcome, reason, ..
         } => end(turn, at_ms, *outcome, reason),

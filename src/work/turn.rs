@@ -136,6 +136,34 @@ pub struct Attachment {
     pub truncated: bool,
 }
 
+/// How a sub-agent ended (cut 005.4.1), as recorded by `agent.ended`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AgentEnd {
+    pub outcome: Outcome,
+    pub reason: String,
+    pub result: String,
+    pub requests: u32,
+    pub calls: u32,
+    pub output_tokens: u64,
+}
+
+/// A sub-agent of the turn: identity, provenance and, once recorded, its outcome.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AgentRun {
+    pub agent: u32,
+    pub parent: u32,
+    pub depth: u32,
+    pub call: CallId,
+    pub task: String,
+    pub end: Option<AgentEnd>,
+}
+
+impl AgentRun {
+    pub fn running(&self) -> bool {
+        self.end.is_none()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Turn {
     pub text: String,
@@ -144,6 +172,8 @@ pub struct Turn {
     pub attachments: Vec<Attachment>,
     pub requests: Vec<Request>,
     pub calls: Vec<ToolCall>,
+    /// Sub-agents in start order (empty unless the turn delegated).
+    pub agents: Vec<AgentRun>,
     pub cancel_requested: bool,
     pub outcome: Option<(Outcome, String)>,
 }
@@ -157,6 +187,7 @@ impl Turn {
             attachments: Vec::new(),
             requests: Vec::new(),
             calls: Vec::new(),
+            agents: Vec::new(),
             cancel_requested: false,
             outcome: None,
         }

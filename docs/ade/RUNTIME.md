@@ -51,6 +51,8 @@ PERSISTENCE.md.
 | `tool.started` | `call`, `authority` (`policy`/`user`), `command` | Execution begins. A command links its own command step. |
 | `tool.completed` | `call`, `ok`, `result` | What happened. `result` is what the model reads (≤24 KiB). |
 | `tool.unknown` | `call`, `reason` | It started and its end was never recorded. It may have partly run. |
+| `agent.spawned` | `agent`, `parent`, `depth`, `call`, `task` | A sub-agent started (cut 005.4.1; see below). Agents are numbered 1, 2, … in start order; 0 is the turn itself. |
+| `agent.ended` | `agent`, `outcome`, `reason`, `result`, `requests`, `calls`, `output_tokens` | It ended, once. `interrupted` when recovery closed it. |
 | `turn.ended` | `outcome`, `reason` | `completed`, `failed`, `cancelled`, `budget_exhausted` or `interrupted`. |
 
 ### Lifecycle rules enforced by the reducer
@@ -140,6 +142,36 @@ exhausted.
 24 model requests, 64 tool calls, 16,000 output tokens per response, 150,000 estimated input
 tokens, 20 minutes, 3 declines, and 3 identical calls. Reaching one ends the turn with a
 reason. Nothing is cut silently.
+
+## Agents (cut 005.4.1)
+
+`harness::agents::run_root` runs a turn as the first agent of a tree; ordinary turns are
+unchanged (no agent tools, no new records). Each agent is the same turn loop over its own
+in-memory conversation that starts empty (it sees its task and the repository instructions, nothing
+else) and its own `Cancel` descending from its parent's.
+
+- **Tools** (turn's agent and any agent below the depth limit): `spawn_agent {task,
+  max_requests?, max_calls?}` starts a read-only agent and returns its name (`a1`, …);
+  `agent_status {agent?}`, `await_agent {agent, timeout_secs?}` and `cancel_agent {agent}` work
+  on agents the caller started, never on siblings, ancestors or itself.
+- **Budget** (`TreeLimits`, defaults 64 requests, 160 calls, 200,000 output tokens, 8 agents,
+  depth 2, 4 running at once). Every agent holds an allowance. A spawn moves a slice (at most
+  8 requests, 16 calls, 32,000 tokens) from the parent, which keeps at least one request, one call
+  and 1,024 tokens to read the answers; the unused part comes back when the agent ends. A request
+  reserves its `max_tokens` first and is settled against the reported output tokens (unreported
+  means charged in full). A spawn that does not fit is refused, never queued, so no agent ever waits
+  for capacity. Waits are only on descendants, so they cannot cycle.
+- **Authority.** Descendants are read-only (reads, search, git status and diff, and the agent
+  tools). It is enforced when the call runs (`agents::permits`) and not only by the schemas, and a
+  descendant's approvals are declined, so it can never reach the user.
+- **Stop.** Cancelling an agent, a turn's stop or deadline, or the end of a turn stops the
+  whole subtree, and each agent returns only after its own descendants ended.
+- **Journal.** Only the turn's loop owns the journal, so it records `agent.spawned` and
+  `agent.ended` after each batch of tool calls and when the turn winds down (all starts before
+  ends, so a parent precedes its children). An agent's private conversation is not stored; its
+  answer (bounded) and what it was charged are. Recovery records `agent.ended` with outcome
+  `interrupted` for agents without an end, before the turn's own end, and never restarts them.
+  Older builds read these records as unknown types and leave them untouched.
 
 ## Recovery guarantees
 

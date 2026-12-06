@@ -262,6 +262,33 @@ impl WorkSession {
             };
             let _ = self.apply(at_ms, Event::Turn(event));
         }
+        // Sub-agents that never recorded an end are interrupted, newest first; nothing
+        // restarts them (cut 005.4.1).
+        let agents: Vec<u32> = self
+            .step(step)
+            .and_then(|s| s.turn())
+            .map(|t| {
+                t.agents
+                    .iter()
+                    .rev()
+                    .filter(|a| a.running())
+                    .map(|a| a.agent)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for agent in agents {
+            let event = TurnEvent::AgentEnded {
+                step,
+                agent,
+                outcome: Outcome::Interrupted,
+                reason: reason.name().into(),
+                result: String::new(),
+                requests: 0,
+                calls: 0,
+                output_tokens: 0,
+            };
+            let _ = self.apply(at_ms, Event::Turn(event));
+        }
         let ended = TurnEvent::Ended {
             step,
             outcome,

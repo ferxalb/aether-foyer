@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use super::agents::{self, Scope};
 use super::execute::{self, CommandCall};
 use super::journal::Recorder;
 use super::policy::{self, Scope, Verdict};
@@ -33,6 +34,8 @@ pub struct CallEnv<'a> {
     pub root: &'a Root,
     pub shell: &'a Path,
     pub max_repeats: u32,
+    /// The calling agent's place in its tree, if the turn runs agents (cut 005.4.1).
+    pub scope: Option<&'a Scope>,
 }
 
 /// Records a complete proposal. Input that could not be parsed is rejected at once.
@@ -123,6 +126,7 @@ pub fn screen(turn: &Turn, env: &CallEnv, call: u32, in_flight: &[u32]) -> Optio
     if !invocation.parallel_safe() || runs(turn, c, in_flight) >= env.max_repeats as usize {
         return None;
     }
+    agents::permits(env.scope, &c.name, &invocation).ok()?;
     let verdict = policy::decide(
         &scope(env, call),
         &c.name,
@@ -164,6 +168,10 @@ pub fn handle(
         Ok(i) => i,
         Err(e) => return reject(rec, call, &format!("Not run: {e}")).map(|_| CallOutcome::Done),
     };
+    // Authority is checked here, where the call runs, whatever the agent was shown.
+    if let Err(why) = agents::permits(env.scope, &c.name, &invocation) {
+        return reject(rec, call, &why).map(|_| CallOutcome::Done);
+    }
     let ran = runs(rec.turn(), &c, &[]);
     if ran >= env.max_repeats as usize {
         let reason = format!(
@@ -179,7 +187,12 @@ pub fn handle(
     match verdict {
         Verdict::Allow => {
             start_read(rec, call)?;
-            let result = execute::read_only(env.root, &invocation, cancel);
+            let result = match env.scope {
+                Some(scope) if invocation.delegation() => {
+                    agents::run(scope, call, &invocation, rec, cancel)?
+                }
+                _ => execute::read_only(env.root, &invocation, cancel),
+            };
             let (ok, result) = tool_result(result);
             complete(rec, call, ok, &result)?;
             Ok(CallOutcome::Done)

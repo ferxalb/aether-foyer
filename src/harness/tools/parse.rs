@@ -151,6 +151,43 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
                 staged: i.bool("staged")?,
             }
         }
+        "spawn_agent" => {
+            i.only(&["task", "max_requests", "max_calls"])?;
+            let task = i.required("task")?;
+            if task.trim().is_empty() || task.len() > 8000 {
+                return Err("spawn_agent: `task` must be 1 to 8000 bytes".into());
+            }
+            let optional = |key: &str| {
+                i.map
+                    .contains_key(key)
+                    .then(|| i.int(key, 1, (1, 1000)))
+                    .transpose()
+            };
+            Invocation::SpawnAgent {
+                task,
+                max_requests: optional("max_requests")?,
+                max_calls: optional("max_calls")?,
+            }
+        }
+        "agent_status" => {
+            i.only(&["agent"])?;
+            Invocation::AgentStatus {
+                agent: i.string("agent")?,
+            }
+        }
+        "await_agent" => {
+            i.only(&["agent", "timeout_secs"])?;
+            Invocation::AwaitAgent {
+                agent: i.required("agent")?,
+                timeout_secs: i.int("timeout_secs", 60, (1, 600))?,
+            }
+        }
+        "cancel_agent" => {
+            i.only(&["agent"])?;
+            Invocation::CancelAgent {
+                agent: i.required("agent")?,
+            }
+        }
         other => return Err(format!("There is no tool named `{other}`.")),
     })
 }

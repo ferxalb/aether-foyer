@@ -31,6 +31,7 @@ pub mod markdown;
 pub mod output;
 pub mod process_group;
 pub mod reduce;
+mod reduce_agent;
 mod reduce_turn;
 pub mod runtime;
 pub mod session;
@@ -40,6 +41,8 @@ pub mod synthetic_gallery;
 pub mod store;
 pub mod turn;
 pub mod universal;
+#[cfg(test)]
+mod reduce_agent_tests;
 #[cfg(test)]
 mod turn_codec_tests;
 pub mod turn_event;

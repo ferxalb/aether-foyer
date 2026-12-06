@@ -25,6 +25,9 @@ impl Stop {
 pub struct Cancel {
     user: Arc<Mutex<Option<Instant>>>,
     deadline: Option<Instant>,
+    /// The cancellation this one descends from (a sub-agent's, cut 005.4.1): a stop of the
+    /// parent, by the user or its deadline, is a stop here too. Never the other way round.
+    parent: Option<Arc<Cancel>>,
     #[cfg(test)]
     clock: Option<Arc<Mutex<Instant>>>,
 }
@@ -34,9 +37,25 @@ impl Cancel {
         self.user.lock().unwrap().get_or_insert_with(|| self.now());
     }
 
-    /// Whether the user explicitly requested cancellation.
+    /// Whether the user explicitly requested cancellation, here or in an ancestor.
     pub fn requested(&self) -> bool {
-        self.user.lock().unwrap().is_some()
+        self.user.lock().unwrap().is_some() || self.parent.as_ref().is_some_and(|p| p.requested())
+    }
+
+    /// A cancellation for a descendant: it stops when this one stops, and stopping it leaves
+    /// this one running. Its deadline is this one's, or `budget` from now if that is sooner.
+    pub(crate) fn child(&self, budget: Option<Duration>) -> Self {
+        let mut child = Self {
+            user: Arc::default(),
+            deadline: self.deadline,
+            parent: Some(Arc::new(self.clone())),
+            #[cfg(test)]
+            clock: self.clock.clone(),
+        };
+        if let Some(budget) = budget {
+            child = child.with_budget(budget);
+        }
+        child
     }
 
     pub(crate) fn with_budget(&self, budget: Duration) -> Self {
@@ -59,6 +78,11 @@ impl Cancel {
     }
 
     pub fn stop(&self) -> Option<Stop> {
+        self.own_stop()
+            .or_else(|| self.parent.as_ref().and_then(|p| p.stop()))
+    }
+
+    fn own_stop(&self) -> Option<Stop> {
         // A late Stop must not overwrite an already expired turn.
         let user = self.user.lock().unwrap();
         if let Some(deadline) = self.deadline

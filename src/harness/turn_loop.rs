@@ -17,13 +17,14 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use super::agents::{self, Scope};
 use super::calls;
 use super::context;
 use super::journal::{Journal, Recorder};
 use super::parallel::{self, Flow};
 use super::provider::{Cancel, ModelRequest, Provider, Stop};
 use super::response::{guard, not_run_reason, stop_reason_end, stream_event};
-use super::tools::{self, paths::Root};
+use super::tools::paths::Root;
 use crate::work::event::{Event, StepId};
 use crate::work::ids::SessionId;
 use crate::work::session::ProjectRef;
@@ -124,6 +125,18 @@ pub fn run_turn(
     decider: &mut dyn Decider,
     cancel: &Cancel,
 ) -> Result<Ended, String> {
+    run_turn_with(setup, None, journal, decider, cancel)
+}
+
+/// [`run_turn`] as one agent of a tree (`scope`, cut 005.4.1). The turn's own agent records
+/// the tree's agents in its journal; every agent returns only after its descendants ended.
+pub fn run_turn_with(
+    setup: TurnSetup,
+    scope: Option<Scope>,
+    journal: &mut dyn Journal,
+    decider: &mut dyn Decider,
+    cancel: &Cancel,
+) -> Result<Ended, String> {
     let cancel = &cancel.with_budget(setup.limits.wall_clock);
     let mut rec = Recorder::new(journal, setup.session, setup.project.clone(), setup.step);
     rec.turn_event(T::Submitted {
@@ -142,10 +155,15 @@ pub fn run_turn(
         })?;
     }
     let ended = if let Some(stop) = cancel.stop() {
-        stopped(stop)
+        Ok(stopped(stop))
     } else {
-        run_in_root(&setup, &mut rec, decider, cancel)?
+        run_in_root(&setup, scope.clone(), &mut rec, decider, cancel)
     };
+    if let Some(scope) = &scope {
+        scope.wind_down();
+        agents::sync(scope, &mut rec)?;
+    }
+    let ended = ended?;
     if cancel.requested() && ended.outcome == Outcome::Cancelled && rec.turn().is_open() {
         rec.emit(Event::CancelRequested { step: setup.step })?;
     }
@@ -159,6 +177,7 @@ pub fn run_turn(
 
 fn run_in_root(
     setup: &TurnSetup,
+    scope: Option<Scope>,
     rec: &mut Recorder,
     decider: &mut dyn Decider,
     cancel: &Cancel,
@@ -174,6 +193,7 @@ fn run_in_root(
                 setup,
                 root,
                 declines: 0,
+                scope,
                 projector: context::Projector::new(&earlier),
             }
             .run(rec, decider, cancel)
@@ -186,6 +206,8 @@ struct Loop<'a> {
     setup: &'a TurnSetup,
     root: Root,
     declines: u32,
+    /// This agent's place in its tree, if the turn runs agents.
+    scope: Option<Scope>,
     /// The earlier turns' projection, derived once and reused by every request of the turn.
     projector: context::Projector,
 }
@@ -232,14 +254,27 @@ impl Loop<'_> {
                 calls::reject_all(rec, &calls, &not_run_reason(&completion))?;
                 return Ok(stop_reason_end(&completion));
             }
+            let exhausted = match &self.scope {
+                Some(scope) => scope.charge(rec, &calls)?,
+                None => false,
+            };
             let bounds = (limits.max_calls, limits.read_width);
             match parallel::run_calls(rec, &self.call_env(), &calls, bounds, decider, cancel)? {
                 Flow::Next { declined } => self.declines += declined,
                 Flow::Stop => return Ok(stopped(cancel.stop().unwrap_or(Stop::User))),
                 Flow::Failed(reason) => return Ok(end(Outcome::Failed, reason)),
             }
+            if let Some(scope) = &self.scope {
+                agents::sync(scope, rec)?;
+            }
             if let Some(stop) = cancel.stop() {
                 return Ok(stopped(stop));
+            }
+            if exhausted {
+                return Ok(end(
+                    Outcome::BudgetExhausted,
+                    "The agent tree reached its limit of tool calls.",
+                ));
             }
             if rec.turn().calls.len() as u32 > limits.max_calls {
                 let reason = format!(
@@ -271,6 +306,7 @@ impl Loop<'_> {
             root: &self.root,
             shell: &self.setup.shell,
             max_repeats: self.setup.limits.max_repeats,
+            scope: self.scope.as_ref(),
         }
     }
 
@@ -304,7 +340,7 @@ impl Loop<'_> {
             root: &self.root.path().display().to_string(),
             environment: "local",
         });
-        let specs = tools::specs();
+        let specs = agents::visible(self.scope.as_ref());
         let fixed = context::estimate(
             system.len()
                 + json!(specs.iter().map(|s| &s.schema).collect::<Vec<_>>())
@@ -320,6 +356,13 @@ impl Loop<'_> {
         if let Some(stop) = cancel.stop() {
             return Ok(Err(stopped(stop)));
         }
+        let mut max_tokens = setup.limits.max_tokens;
+        if let Some(scope) = &self.scope {
+            match scope.tree.reserve_request(scope.me, max_tokens) {
+                Ok(reserved) => max_tokens = reserved,
+                Err(reason) => return Ok(Err(end(Outcome::BudgetExhausted, reason))),
+            }
+        }
         rec.turn_event(T::ModelRequested {
             step: setup.step,
             request: n,
@@ -331,9 +374,13 @@ impl Loop<'_> {
             system,
             tools: specs,
             messages,
-            max_tokens: setup.limits.max_tokens,
+            max_tokens,
         };
-        self.stream(rec, n, cancel, &request)
+        let result = self.stream(rec, n, cancel, &request);
+        if let Some(scope) = &self.scope {
+            scope.settle(rec.turn(), n, max_tokens);
+        }
+        result
     }
 
     fn stream(

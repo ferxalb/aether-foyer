@@ -67,7 +67,9 @@ pub fn decide(
         return Verdict::Deny(reason);
     }
     match invocation.effect() {
-        Effect::ReadOnly => Verdict::Allow,
+        // Whether the calling agent may delegate is checked where the call runs
+        // (`agents::permits`), with the agent's own capability.
+        Effect::ReadOnly | Effect::Delegate => Verdict::Allow,
         Effect::Edit => {
             let Invocation::EditFile {
                 path,

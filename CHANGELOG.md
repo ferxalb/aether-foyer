@@ -259,6 +259,26 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Added
 
+- **Recursive agent runtime (cut 005.4.1).** The turn loop can now run as a tree of agents
+  (`harness::agents`, started with `run_root`; off for every existing turn, and not wired into the
+  workspace). An agent is the same loop over a private, empty conversation with its own
+  cancellation. The turn's agent has four typed tools: `spawn_agent` (read-only sub-agent on one
+  task, returns at once), `agent_status`, `await_agent` and `cancel_agent`, which only reach agents
+  the caller started. One shared budget covers the whole tree: model requests, tool calls, output
+  tokens (each request reserves its maximum before it is sent; a response that reports no tokens is
+  charged in full), agents started, depth and concurrency. Starting an agent moves a slice out of its
+  parent's allowance, and the unused part returns when it ends. Nothing waits for capacity: a start that
+  does not fit is refused with the reason, so nested agents cannot deadlock. Descendants are
+  read-only: their schemas omit edits, commands and visualizations, and the call is refused again
+  when it runs, whatever the model proposes; they never reach the user. Cancelling or expiring an
+  agent, or ending its turn, stops its whole subtree, and no agent outlives its turn. The turn
+  records `agent.spawned` and `agent.ended` (parent, depth, spawning call, task, outcome, bounded
+  answer, charged usage) in the existing event contract version 1; restoring a session records
+  `interrupted` for agents that never ended and restarts nothing. Functional tests cover recursion,
+  isolation, real concurrency, exhaustion of every budget, cancellation, deadlines, provider failures,
+  authority and recovery after a stop at every record. They were written without compiling locally
+  (see the repository rules) and have not been run yet.
+
 - `foyer-retrieval-bench workflows` and `scripts/perf/workflows.sh`: run identical
   evidence-gathering tasks as search-only, search + `read_file` (whole file or a window per
   match) and contextual search. The report gives evidence coverage, result bytes, tool calls

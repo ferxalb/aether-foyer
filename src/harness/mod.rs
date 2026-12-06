@@ -3,6 +3,7 @@
 //! evaluation runner drives it directly.
 
 pub mod accounting;
+pub mod agents;
 pub mod anthropic;
 pub mod calls;
 pub mod context;
