@@ -149,7 +149,18 @@ fn only_one_of_two_agents_that_claim_a_task_at_once_owns_it() {
     let brain = Brain::gated(2, |r| {
         if is_child(r) {
             return match round(r) {
-                0 => tools("", &[tasks("c1", json!({"action": "claim", "task": "t1"}))]),
+                // The owner finishes the task, so a late claimer finds it done rather than
+                // reopened by an owner that ended.
+                0 => tools(
+                    "",
+                    &[
+                        tasks("c1", json!({"action": "claim", "task": "t1"})),
+                        tasks(
+                            "c2",
+                            json!({"action": "complete", "task": "t1", "result": "x"}),
+                        ),
+                    ],
+                ),
                 _ => answer(if results(r).contains("You own t1") {
                     "won"
                 } else {

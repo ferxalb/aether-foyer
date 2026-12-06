@@ -15,6 +15,7 @@ use crate::work::turn_event::Outcome;
 /// Runs `setup` as the first agent of a new tree: the turn's own loop, with the agent tools
 /// available and `limits` shared by everything it starts. Like [`run_turn`](crate::harness::turn_loop::run_turn),
 /// it returns only after every agent has ended. Agents inherit the turn's provider and model.
+#[allow(dead_code)] // The plain entry point; not yet wired into the workspace.
 pub fn run_root(
     setup: TurnSetup,
     limits: TreeLimits,
