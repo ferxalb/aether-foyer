@@ -261,8 +261,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Added
 
-- **Production integration of agent orchestration (cut 005.4.3, not yet built or run: written
-  without a local build, per the repository rule, so CI has not seen it).** Agent turns in the Work
+- **Production integration of agent orchestration (cut 005.4.3).** Agent turns in the Work
   surface now run as the first agent of a tree (`run_root_controlled`); a turn whose model never
   delegates is the single-agent turn it was. A turn that delegates shows an Agents section in the log:
   hierarchy, model, task, standing, reported result and a Stop button per running agent (stops that
@@ -279,7 +278,21 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   path (verified success, requests, reported and estimated tokens separately, prefix reuse, latency,
   concurrency, peak RSS); gates are facts, efficiency numbers are reported, never gated. No live run
   was made, so no provider token counts or cache hits are claimed. See `docs/ade/RUNTIME.md` and
-  `docs/ade/EVALUATION.md`.
+  `docs/ade/EVALUATION.md`. Built and run only in GitHub Actions. Results on the final commit:
+  Linux CI 692 of 692 application tests (two reruns were needed for unrelated flakes in
+  terminal and writer-restart tests, which also failed on a commit before this cut; the agent
+  concurrency test now asserts a floor of three, since the turn's own next request may overlap);
+  macOS arm64 test, build and package passed; the evaluator passed 28 of 28 scenarios, O1 to O8
+  included, and all five comparison gates, on macOS and Linux (including native agent
+  cancellation, authority, recovery at 19 cut points and aggregate usage: 11 requests and
+  11,000 reported input tokens for the delegated survey, each agent counted once). Two
+  defects of the new evaluator were fixed on the way (instructions missing in the tree runner,
+  duplicate call ids in O6). Findings, on fixtures only: agent tool definitions add about 4.9 KB to
+  every request, and on the three-file survey delegation cost more than it saved (11 requests, 7,639
+  estimated tokens and 216 ms against 4, 2,640 and 154 ms on Linux, with a 30 ms scripted latency per
+  request), so the harness does not choose delegation for small tasks. Not covered: the Intel macOS job
+  had not finished when this was written; Windows has only the portable retrieval benchmark (it
+  passed); peak RSS was 117 MB on Linux and is unavailable in-process on macOS; no live run.
 
 - **Adaptive agent orchestration (cut 005.4.2).** Agents in a tree can now coordinate
   (`harness::agents`, only inside `run_root`/`run_root_with`; a turn without agents is unchanged
