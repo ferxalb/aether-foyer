@@ -8,9 +8,12 @@ on:
       - "scripts/perf/parallel.sh"
       - "scripts/perf/workflows.sh"
       - "scripts/perf/accounting.sh"
+      - "scripts/perf/efficiency.sh"
       - "src/harness/context_window.rs"
       - "src/harness/footprint.rs"
       - "src/harness/eval/rss.rs"
+      - "src/harness/eval/efficiency/**"
+      - "src/harness/projector.rs"
       - "src/harness/parallel.rs"
       - "src/harness/tools/**"
   workflow_dispatch:
@@ -54,8 +57,45 @@ jobs:
       - name: Time context projection over growing histories, with peak RSS
         shell: bash
         run: sh scripts/perf/accounting.sh "$RUNNER_TEMP/retrieval"
+      - name: Compare pre-Phase II and current tool use over 120-turn sessions
+        shell: bash
+        run: sh scripts/perf/efficiency.sh "$RUNNER_TEMP/retrieval"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: retrieval-${{ matrix.os }}
           path: ${{ runner.temp }}/retrieval
+  evaluator:
+    # The application's own evaluator: real loop, projection, compaction and recovery under the
+    # pre-Phase II and current profiles (`efficiency` in the report). It needs the application
+    # build and /bin/sh, so it runs on macOS and Linux; Windows is covered by the portable
+    # benchmark above.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install GPUI system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libxcb1-dev libxcb-xkb-dev libx11-xcb-dev \
+            libfontconfig1-dev libvulkan-dev xvfb xauth mesa-vulkan-drivers
+      - name: Run the evaluator, scripted scenarios and efficiency profiles
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/evaluator"
+          cargo run --release --locked -- --agent-eval --perf-samples 1 --json "$RUNNER_TEMP/evaluator/eval.json" | tee "$RUNNER_TEMP/evaluator/eval.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluator-${{ matrix.os }}
+          path: ${{ runner.temp }}/evaluator

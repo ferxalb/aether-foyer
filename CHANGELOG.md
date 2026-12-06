@@ -13,6 +13,28 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 - The Agent composer footer shows the provider and keyboard shortcuts on one line.
   The model remains visible in the selector, and setup messages can still wrap.
 
+- **End-to-end reasoning efficiency (cut 005.3.9, not yet built or run).** The evaluator
+  (`--agent-eval --json`) gains an `efficiency` section that compares a reconstructed baseline
+  with the current harness on deterministic fixtures: a long coding task through the real loop
+  (test, locate, edit, test, with a planted injection note), a 72-turn session under a budget
+  with native compaction simulated, and session recovery (live and restored sessions must project
+  to the same bytes). It reports verified success, estimated prompt tokens, the byte-identical
+  prefix a provider cache could reuse and how often it broke, harness latency, peak RSS where the
+  process can read it, and whether the user's authority held and the journal's facts about declined,
+  failed and unobserved actions stayed visible. Scenario `E1` gates correctness only (`correctness_gates` in the report):
+  both profiles verify the task, authority holds, the current projection keeps every recorded fact and
+  a restored session projects like the live one. Requests, tokens, prefix breaks and latency are
+  `efficiency_metrics`: reported, never gated. The reconstructed baseline is NOT the pre-Phase II binary: it is
+  the current build with Phase II features switched off where a switch exists (serial reads, plain search plus a `read_file` window, and the new `Projector::window_only`,
+  which leaves out the journal digest and native compaction). A portable
+  `efficiency` subcommand in `benches/retrieval` and `scripts/perf/efficiency.sh` turn the
+  retrieval workflows into 120-turn sessions under the real window selection and run on macOS,
+  Windows and Linux; the `Retrieval comparison` workflow runs it and adds an evaluator job on macOS
+  and Linux. `--live` adds an `efficiency` summary (usage totals, cache read share, verification);
+  provider token counts and cache hits come only from there. Production code changes only by
+  `Projector::window_only`, which the application never calls. Nothing was compiled or run locally
+  (CI only), so there are no results yet. See `docs/ade/PERF-005.md`.
+
 - **Native compaction (cut 005.3.7, not yet built or run).** Foyer now asks the providers'
   documented server-side compaction to run, and uses its result. Anthropic: the
   `compact_20260112` edit (trigger 100,000 input tokens, never below the documented 50,000,

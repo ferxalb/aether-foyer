@@ -58,6 +58,9 @@ pub struct Projector {
     /// How the last earlier turn ended, said at the start of the current one.
     notice: Option<String>,
     rendered: Option<Rendered>,
+    /// Whether a provider's compaction in the log is used. Always true except for
+    /// [`Projector::window_only`].
+    native: bool,
     /// How many times the earlier turns were rendered (not reused).
     #[cfg(test)]
     pub(super) renders: usize,
@@ -90,9 +93,22 @@ impl Projector {
             parts,
             notice,
             rendered: None,
+            native: true,
             #[cfg(test)]
             renders: 0,
         }
+    }
+
+    /// The projection as it was before native compaction (cut 005.3.7) and evidence-aware
+    /// retention (cut 005.3.8): earlier turns are only left out by the window, with the
+    /// omission note and nothing else, and a provider compaction in the log is ignored. For the
+    /// evaluator's pre-Phase II profile (`eval/efficiency`); the application never uses it.
+    pub fn window_only(earlier: &[&Turn]) -> Self {
+        let mut projector = Self::new(earlier);
+        projector.facts = vec![Vec::new(); earlier.len()];
+        projector.covered = vec![None; earlier.len()];
+        projector.native = false;
+        projector
     }
 
     /// The messages for the next request of `current` and their estimate (`fixed` plus the
@@ -114,7 +130,7 @@ impl Projector {
     /// an earlier turn written by the same provider and model.
     fn cut(&self, current: &Parts) -> Option<Cut> {
         let asked = current.origin();
-        if !asked.native_compaction() {
+        if !self.native || !asked.native_compaction() {
             return None;
         }
         let n = self.parts.len();

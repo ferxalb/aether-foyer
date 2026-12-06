@@ -31,7 +31,7 @@ use crate::report::nearest_rank;
 use crate::search::{Options, run, search};
 
 /// `parallel::READ_WIDTH` in `src/harness/parallel.rs`, which the benchmark cannot import.
-const READ_WIDTH: usize = 8;
+pub(crate) const READ_WIDTH: usize = 8;
 const WORKFLOWS: [&str; 4] = [
     "search_only",
     "search_read_file",
@@ -39,15 +39,15 @@ const WORKFLOWS: [&str; 4] = [
     "contextual",
 ];
 
-struct Task {
-    name: &'static str,
-    root: PathBuf,
+pub(crate) struct Task {
+    pub(crate) name: &'static str,
+    pub(crate) root: PathBuf,
     query: &'static str,
     path: &'static str,
     /// `context_lines` of the contextual search, and the read window's radius.
     k: usize,
     /// `(path, line, text)` the answer needs.
-    evidence: Vec<(String, usize, String)>,
+    pub(crate) evidence: Vec<(String, usize, String)>,
 }
 
 #[derive(Clone)]
@@ -103,7 +103,7 @@ fn long_line_root(dir: &Path) -> PathBuf {
     root
 }
 
-fn tasks(repo: &Repo, dir: &Path) -> Vec<Task> {
+pub(crate) fn tasks(repo: &Repo, dir: &Path) -> Vec<Task> {
     let item = "pub fn item_9_4_";
     let file = "src/module_9/file_4.rs";
     vec![
@@ -163,10 +163,16 @@ fn execute(root: &Root, task: &Task, call: &Call, cancel: &Cancel) -> Result<Str
 }
 
 /// One model response: its calls through the ordered window; results in proposal order.
-fn response(root: &Root, task: &Task, calls: &[Call], cancel: &Cancel) -> Vec<String> {
+fn response(
+    root: &Root,
+    task: &Task,
+    calls: &[Call],
+    cancel: &Cancel,
+    width: usize,
+) -> Vec<String> {
     let mut out = Vec::with_capacity(calls.len());
     std::thread::scope(|s| {
-        let mut window = Window::new(s, READ_WIDTH);
+        let mut window = Window::new(s, width);
         for call in calls {
             window
                 .make_room(|r| {
@@ -231,23 +237,29 @@ fn follow_up(workflow: &str, task: &Task, found: &str) -> Vec<Call> {
     }
 }
 
-struct Outcome {
-    texts: Vec<(Option<String>, String)>,
-    calls: usize,
-    ms: f64,
+pub(crate) struct Outcome {
+    pub(crate) texts: Vec<(Option<String>, String)>,
+    pub(crate) calls: usize,
+    pub(crate) ms: f64,
 }
 
-fn workflow(root: &Root, task: &Task, name: &str, cancel: &Cancel) -> Outcome {
+pub(crate) fn workflow(
+    root: &Root,
+    task: &Task,
+    name: &str,
+    cancel: &Cancel,
+    width: usize,
+) -> Outcome {
     let context = if name == "contextual" { task.k } else { 0 };
     let first = [Call::Search { context }];
     let start = Instant::now();
-    let found = response(root, task, &first, cancel).remove(0);
+    let found = response(root, task, &first, cancel, width).remove(0);
     let mut ms = start.elapsed().as_secs_f64() * 1000.0;
     let reads = follow_up(name, task, &found);
     let mut texts = vec![(None, found)];
     if !reads.is_empty() {
         let start = Instant::now();
-        let results = response(root, task, &reads, cancel);
+        let results = response(root, task, &reads, cancel, width);
         ms += start.elapsed().as_secs_f64() * 1000.0;
         for (call, text) in reads.iter().zip(results) {
             let Call::Read { path, .. } = call else {
@@ -263,7 +275,7 @@ fn workflow(root: &Root, task: &Task, name: &str, cancel: &Cancel) -> Outcome {
     }
 }
 
-fn covered(task: &Task, outcome: &Outcome) -> usize {
+pub(crate) fn covered(task: &Task, outcome: &Outcome) -> usize {
     let mut shown: HashMap<(String, usize), Vec<String>> = HashMap::new();
     for (path, text) in &outcome.texts {
         let lines = match path {
@@ -294,7 +306,7 @@ pub fn run_all(repo: &Repo, dir: &Path, samples: usize, revision: &str) -> Value
         for round in 0..=samples {
             last.clear();
             for (i, name) in WORKFLOWS.iter().enumerate() {
-                let outcome = workflow(&root, &task, name, &cancel);
+                let outcome = workflow(&root, &task, name, &cancel, READ_WIDTH);
                 if round > 0 {
                     times[i].push(outcome.ms);
                 }

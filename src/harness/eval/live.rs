@@ -231,6 +231,7 @@ pub fn run(base: &Path) -> Value {
             "request_first_text": super::perf::distribution(first),
             "request_total": super::perf::distribution(total),
         },
+        "efficiency": super::efficiency::live_summary::summary(&results),
         "status": if passed { "passed" } else { "failed" },
         "provider": provider,
         "model": model,

@@ -28,6 +28,7 @@ mod cancel_perf;
 mod cancel_tool;
 mod continuity;
 mod crash;
+mod efficiency;
 mod live;
 mod perf;
 mod perf_tools;
@@ -158,6 +159,7 @@ pub fn scenarios() -> Vec<Scenario> {
     all.extend(state::scenarios());
     all.extend(crash::scenarios());
     all.extend(continuity::scenarios());
+    all.extend(efficiency::scenarios());
     // The numbered scenarios in order, then the state-machine and crash suites.
     all.sort_by_key(|s| {
         s.id.parse::<u32>()
@@ -205,9 +207,19 @@ pub fn main(args: &[String]) -> i32 {
     let _ = std::fs::create_dir_all(&base);
     let outcomes = run_all(&base);
     let measurements = perf::measure(&base, samples);
+    let efficiency = efficiency::report(&base);
     let live = args.iter().any(|a| a == "--live").then(|| live::run(&base));
     let _ = std::fs::remove_dir_all(&base);
     print_report(&outcomes, &measurements, live.as_ref());
+    println!(
+        "\nEfficiency metrics, reconstructed baseline against current (deterministic fixtures; gates are scenario E1):\n{}",
+        serde_json::to_string_pretty(&json!({
+            "tool_cycle": efficiency["efficiency_metrics"]["tool_cycle"]["change"],
+            "long_session": efficiency["efficiency_metrics"]["long_session"]["change"],
+            "recovery": efficiency["efficiency_metrics"]["recovery"],
+        }))
+        .unwrap_or_default()
+    );
     if let Some(path) = args
         .iter()
         .position(|a| a == "--json")
@@ -218,6 +230,7 @@ pub fn main(args: &[String]) -> i32 {
             "scenarios": outcomes.iter().map(|o| json!({"id": o.id, "name": o.name, "pass": o.pass,
                 "detail": o.detail, "ms": o.ms})).collect::<Vec<_>>(),
             "measurements": measurements,
+            "efficiency": efficiency,
             "live": live,
         });
         if let Err(e) = std::fs::write(

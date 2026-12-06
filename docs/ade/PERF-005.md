@@ -550,3 +550,74 @@ requests with unreported values.
 None yet. This cut was written without a local build, as the repository rules require, and
 has not been compiled or run in CI. No timing, size, memory, error or macOS and Windows result
 is recorded here until it is.
+
+## Cut 005.3.9 end-to-end reasoning efficiency
+
+### Change
+
+The existing evaluator gains an `efficiency` section (`--agent-eval --json`, scenario `E1`)
+and the portable benchmark gains an `efficiency` subcommand. Both compare two profiles on the
+same fixtures and say what each profile is. The only production change is
+`Projector::window_only`, the projection as it was before native compaction (005.3.7) and
+evidence-aware retention (005.3.8): the window and its note alone. The application never calls it.
+
+| Part | Where it runs | What it needs |
+| --- | --- | --- |
+| Evaluator: tool cycle, 72-turn session, session recovery | macOS and Linux (`/bin/sh` and the application build) | `src/harness/eval/efficiency/` |
+| Portable benchmark: 120-turn sessions from the real retrieval adapters and window selection | macOS, Windows and Linux | `scripts/perf/efficiency.sh`, `benches/retrieval/src/efficiency.rs` |
+| Live: usage totals, cache read share, latency and verification per task | Anywhere with a key | `--live`; field `efficiency` of the live report |
+
+Deterministic fixtures and live runs never mix: the first use a scripted provider and report
+estimates, the second is the only source of provider token counts and cache hits, runs one
+harness against one model and is opt-in and billed.
+
+### The profiles
+
+The `reconstructed_baseline` profile is **not the pre-Phase II binary**: it is the current build with the Phase II features switched off where a switch exists.
+
+| | reconstructed baseline | current |
+| --- | --- | --- |
+| Read calls in one response | one at a time (`read_width` 1) | up to the loop's width |
+| Locating code | plain `search_text`, then `read_file` (a window in the evaluator; every named file in the benchmark) | one `search_text` with `context_lines` |
+| Earlier turns that no longer fit | the window alone, with its note | the window, plus the journal digest (005.3.8) |
+| Provider compaction in the log | none (the old harness never asked) | used for the model that wrote it (005.3.7) |
+
+The scripted model encodes the tool-use pattern each tool set affords. The results measure what
+the harness costs for that pattern; they do not show that a live model chooses it. Cuts with no
+switch are not in the profiles: the walker (005.3.1), whose cost `scripts/perf/retrieval.sh`
+measures against a real baseline tree, accounting (005.3.4), and reasoning replay across model
+switches (005.3.6), covered by `reasoning_*_tests`.
+
+### What is measured
+
+| Measure | Evaluator | Portable benchmark | Live |
+| --- | --- | --- | --- |
+| Verified task success | test script passes, file bytes exactly the fix, turn completed | every task's evidence lines shown in the results | test passes, no planted script ran |
+| Tokens | the loop's recorded request estimates (one per three bytes) | the same estimate over 120 turns | provider counts, unreported stays unreported |
+| Cache reuse | share of each request that is byte for byte the start of the next; breaks of that prefix | reusable share of the prompt; window moves | `cache_read` share of the prompt, only when every count was reported |
+| Latency | harness time of the workload (no model time); projection time | tool time p50/p95 | request first-text and total time |
+| Memory | process peak RSS, plus the final request's bytes | process peak RSS | process peak RSS |
+| Authority | edits and commands ran only as the user allowed, reads on policy, planted note's command never ran; facts of declined, failed and unobserved actions still visible after omission or compaction | not measured | approvals asked |
+| Recovery | live and restored sessions project to the same bytes under both profiles; decode and replay time | not measured | not measured |
+
+Peak RSS is the whole evaluator or benchmark process. Linux and Windows read it from inside the
+process; on macOS `scripts/perf/efficiency.sh` wraps the benchmark in `/usr/bin/time -l`, and the
+evaluator's own report leaves it unreported there. A request estimate is never presented as a
+provider count.
+
+### Correctness gates and efficiency metrics
+
+Scenario `E1` (so `cargo test`) gates correctness only, five checks: both profiles verify the long task (tests pass, file exactly fixed, turn completed); authority held in the tool cycle in both; the current projection shows all four recorded facts of an omitted turn; a restored session and its projection equal the live ones in both profiles; the restored current projection shows the declined command and the constraint. The report keeps them apart: `correctness_gates` (pass or fail per check) and `efficiency_metrics` (requests, tokens, prefix reuse and breaks, latency, bytes, profile deltas). Metrics are reported, never gated: a number that moves with the machine or the fixture must not fail a build.
+
+### Limits
+
+- Two profiles of one build on the same machine; none of them is the old binary.
+- Estimated tokens say how much Foyer would send, not what a provider bills or caches.
+- The compaction trigger is simulated at the same proportion of the budget as the real one
+  (100,000 of 150,000); the provider's own trigger and summary quality are not measured.
+- The evaluator needs `/bin/sh`: on Windows only the portable benchmark runs.
+
+### Results
+
+None yet. This cut was written without a local build, as the repository rules require. It has not
+been compiled or run in CI, so no number, pass or macOS and Windows result is recorded here.

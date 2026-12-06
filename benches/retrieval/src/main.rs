@@ -14,6 +14,10 @@
 //! `accounting` (cut 005.3.4) times the context projection's window selection over growing
 //! histories and reports projection bytes and peak RSS.
 //!
+//! `efficiency` (cut 005.3.9, candidate only) turns those workflows into 120-turn sessions under
+//! the real window selection and compares a reconstructed baseline, parallel and current tool use on
+//! verified success, tokens, reusable prefix, tool latency and peak RSS.
+//!
 //! `workflows` (cut 005.3.3, candidate only) runs identical evidence-gathering tasks as
 //! search-plus-read workflows and as one contextual search, and reports evidence coverage,
 //! result bytes, tool calls and latency for each.
@@ -71,6 +75,8 @@ mod accounting;
 #[cfg(feature = "baseline")]
 mod baseline;
 mod cases;
+#[cfg(not(feature = "before_context"))]
+mod efficiency;
 mod fixture;
 #[cfg(not(feature = "baseline"))]
 mod parallel;
@@ -125,6 +131,15 @@ fn main() {
             let report = workflows::run_all(&repo, &fixture, samples, &revision);
             println!("{}", serde_json::to_string_pretty(&report).unwrap());
         }
+        #[cfg(not(feature = "before_context"))]
+        Some("efficiency") => {
+            let fixture = PathBuf::from(flag("--fixture").expect("--fixture <dir>"));
+            let samples = flag("--samples").map_or(30, |n| n.parse().expect("--samples"));
+            let revision = flag("--revision").unwrap_or_default();
+            let repo = fixture::ensure(&fixture).expect("fixture");
+            let report = efficiency::run_all(&repo, &fixture, samples, &revision);
+            println!("{}", serde_json::to_string_pretty(&report).unwrap());
+        }
         Some("accounting") => {
             let samples = flag("--samples").map_or(30, |n| n.parse().expect("--samples"));
             let revision = flag("--revision").unwrap_or_default();
@@ -146,6 +161,7 @@ fn main() {
                 "usage: foyer-retrieval-bench run --fixture <dir> [--samples n] [--label l] \
                  [--revision r]\n       foyer-retrieval-bench parallel --fixture <dir> \
                  [--samples n] [--revision r]\n       foyer-retrieval-bench workflows --fixture \
+                 <dir> [--samples n] [--revision r]\n       foyer-retrieval-bench efficiency --fixture \
                  <dir> [--samples n] [--revision r]\n       foyer-retrieval-bench accounting [--samples n] \
                  [--revision r]\n       foyer-retrieval-bench compare <baseline.json> \
                  <candidate.json>"
