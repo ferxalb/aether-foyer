@@ -166,6 +166,12 @@ pub(super) fn requests(turn: &Turn) -> Value {
             let accuracy = family.and_then(|f| compare(f, r.estimate, &r.usage));
             json!({"request": r.request, "estimated": r.estimate,
             "reported": accuracy.map(|a| a.reported),
+            "total_input": r.usage.total_input,
+            "ordinary_input": r.usage.input,
+            "cache_read": r.usage.cache_read,
+            "cache_write": r.usage.cache_write,
+            "cache_write_30m": r.usage.cache_write_30m,
+            "cache_write_12h": r.usage.cache_write_12h,
             "delta": accuracy.map(|a| a.delta()),
             "ratio": accuracy.and_then(|a| a.ratio()),
             "reported_is_lower_bound": accuracy.map(|a| a.reported_is_lower_bound)})

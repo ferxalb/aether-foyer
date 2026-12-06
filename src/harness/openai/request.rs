@@ -53,6 +53,7 @@ pub fn body(request: &ModelRequest, config: &OpenAiConfig) -> Value {
     if dialect.store_false {
         body["store"] = json!(false);
     }
+    super::cache::legacy(&mut body, request, config);
     body
 }
 

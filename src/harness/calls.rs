@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::agents::{self, Scope};
+use super::agents::{self, Scope as AgentScope};
 use super::execute::{self, CommandCall};
 use super::journal::Recorder;
 use super::policy::{self, Scope, Verdict};
@@ -35,7 +35,7 @@ pub struct CallEnv<'a> {
     pub shell: &'a Path,
     pub max_repeats: u32,
     /// The calling agent's place in its tree, if the turn runs agents (cut 005.4.1).
-    pub scope: Option<&'a Scope>,
+    pub scope: Option<&'a AgentScope>,
 }
 
 /// Records a complete proposal. Input that could not be parsed is rejected at once.

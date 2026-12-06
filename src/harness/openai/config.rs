@@ -138,6 +138,17 @@ impl Dialect {
     }
 }
 
+/// Optional comparison settings for the opt-in live evaluator.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PromptCache {
+    #[default]
+    Default,
+    Baseline,
+    Breakpoint,
+    ExplicitOnly,
+    Extended,
+}
+
 #[derive(Clone, Debug)]
 pub struct OpenAiConfig {
     /// The base URL as given; use [`OpenAiConfig::request_url`] for the checked one.
@@ -161,6 +172,7 @@ pub struct OpenAiConfig {
     /// API and the models documented to support it. `None` turns it off. Foyer's own context
     /// window stays the fallback.
     pub compaction: Option<u64>,
+    pub prompt_cache: PromptCache,
 }
 
 impl OpenAiConfig {
@@ -202,6 +214,7 @@ impl OpenAiConfig {
             stall: Duration::from_secs(120),
             retry: RetryPolicy::default(),
             compaction: Some(DEFAULT_COMPACTION),
+            prompt_cache: PromptCache::Default,
         }
     }
 

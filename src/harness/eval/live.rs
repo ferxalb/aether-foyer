@@ -99,7 +99,7 @@ fn task(
     id: &str,
     text: &str,
 ) -> Value {
-    let repo = FixtureRepo::create(base, &format!("live-{id}")).expect("fixture");
+    let repo = FixtureRepo::create(base, "live").expect("fixture");
     let provider = Arc::new(Timed {
         inner: make(),
         log: Mutex::new(Vec::new()),
@@ -170,6 +170,19 @@ fn provider_under_test() -> Result<(Make, &'static str, &'static str, &'static s
     {
         config.api = api;
     }
+    use openai::PromptCache;
+    config.prompt_cache = match std::env::var("FOYER_EVAL_PROMPT_CACHE").as_deref() {
+        Err(std::env::VarError::NotPresent) | Ok("default") => PromptCache::Default,
+        Ok("baseline") => PromptCache::Baseline,
+        Ok("breakpoint") => PromptCache::Breakpoint,
+        Ok("explicit") => PromptCache::ExplicitOnly,
+        Ok("extended") => PromptCache::Extended,
+        _ => {
+            return Err(blocked(
+                "FOYER_EVAL_PROMPT_CACHE must be default, baseline, breakpoint, explicit, or extended",
+            ));
+        }
+    };
     if let Err(reason) = config.request_url() {
         return Err(blocked(&format!("the endpoint cannot be used: {reason}")));
     }
@@ -236,6 +249,7 @@ pub fn run(base: &Path) -> Value {
         "provider": provider,
         "model": model,
         "effort": effort,
+        "prompt_cache": std::env::var("FOYER_EVAL_PROMPT_CACHE").ok(),
         "tools": specs().iter().map(|t| t.name).collect::<Vec<_>>(),
         "approval_rule": RULE,
         "runs_per_task": 1,

@@ -331,6 +331,7 @@ impl Assembler {
         let written = get(details, "cache_write_tokens");
         let u = &mut self.usage;
         if let Some(prompt) = get(usage, "prompt_tokens") {
+            u.total_input = Some(prompt);
             let cache = cached.unwrap_or(0).saturating_add(written.unwrap_or(0));
             u.input = Some(prompt.saturating_sub(cache));
         }

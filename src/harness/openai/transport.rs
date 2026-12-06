@@ -14,12 +14,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::Duration;
 
 use super::assemble::Assemble;
-use super::chunks;
 use super::config::{Api, OpenAiConfig};
 use super::errors;
 use super::request::{body, headers};
 use super::responses;
 use super::retry::{Hints, jitter, unix_now};
+use super::{cache, chunks};
 use crate::harness::anthropic::sse::SseParser;
 use crate::harness::provider::{
     Cancel, ErrorKind, ModelRequest, Provider, ProviderError, StreamEvent,
@@ -124,12 +124,11 @@ impl OpenAi {
     }
 
     /// The request body for the API in use.
-    fn payload(&self, request: &ModelRequest) -> String {
+    fn payload(&self, request: &ModelRequest) -> serde_json::Value {
         match self.config.api {
             Api::Chat => body(request, &self.config),
             Api::Responses => responses::request::body(request, &self.config),
         }
-        .to_string()
     }
 }
 
@@ -149,9 +148,18 @@ impl Provider for OpenAi {
             }
         };
         let payload = self.payload(request);
+        let developer_prefix =
+            self.config.api == Api::Responses && payload["input"][0]["role"] == "developer";
+        let payload = payload.to_string();
+        let mut out = |mut event| {
+            if developer_prefix && let StreamEvent::Completed(done) = &mut event {
+                cache::mark_developer_prefix(&mut done.message);
+            }
+            out(event);
+        };
         let mut retries = 0;
         loop {
-            let failure = match self.attempt(&url, &payload, cancel, out) {
+            let failure = match self.attempt(&url, &payload, cancel, &mut out) {
                 Ok(()) => return,
                 Err(failure) => failure,
             };

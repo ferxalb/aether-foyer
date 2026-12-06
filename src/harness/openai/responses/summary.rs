@@ -17,11 +17,15 @@ pub(super) fn merge_usage(u: &mut Usage, usage: &Value) {
         get(details, "cache_write_tokens"),
     );
     if let Some(input) = get(usage, "input_tokens") {
+        u.total_input = Some(input);
         let cache = cached.unwrap_or(0).saturating_add(written.unwrap_or(0));
         u.input = Some(input.saturating_sub(cache));
     }
     u.cache_read = cached.or(u.cache_read);
     u.cache_write = written.or(u.cache_write);
+    let write_details = &details["cache_write_tokens_details"];
+    u.cache_write_30m = get(write_details, "ttl_30m_tokens").or(u.cache_write_30m);
+    u.cache_write_12h = get(write_details, "ttl_12h_tokens").or(u.cache_write_12h);
     u.output = get(usage, "output_tokens").or(u.output);
     u.reasoning = get(&usage["output_tokens_details"], "reasoning_tokens").or(u.reasoning);
 }

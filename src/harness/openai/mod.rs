@@ -21,6 +21,7 @@
 //! server-side tools: Foyer sends plain function tools only.
 
 mod assemble;
+mod cache;
 mod chunks;
 pub mod config;
 mod errors;

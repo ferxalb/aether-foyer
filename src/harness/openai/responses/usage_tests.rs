@@ -59,3 +59,19 @@ fn inconsistent_and_malformed_counts_are_contained() {
         (Some(4), None, None)
     );
 }
+
+#[test]
+fn reports_total_input_and_each_write_lifetime() {
+    let usage = usage_of(json!({
+        "input_tokens": 12000,
+        "input_tokens_details": {
+            "cached_tokens": 4000,
+            "cache_write_tokens": 7000,
+            "cache_write_tokens_details": {"ttl_30m_tokens": 3000, "ttl_12h_tokens": 4000}
+        }
+    }));
+    assert_eq!(usage.total_input, Some(12000));
+    assert_eq!(usage.input, Some(1000));
+    assert_eq!(usage.cache_write_30m, Some(3000));
+    assert_eq!(usage.cache_write_12h, Some(4000));
+}

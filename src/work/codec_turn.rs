@@ -129,6 +129,9 @@ fn encode_usage(usage: &Usage) -> Value {
         value["reasoning"] = json!(reasoning);
     }
     for (key, tokens) in [
+        ("total_input", usage.total_input),
+        ("cache_write_30m", usage.cache_write_30m),
+        ("cache_write_12h", usage.cache_write_12h),
         ("compaction_input", usage.compaction_input),
         ("compaction_output", usage.compaction_output),
     ] {
@@ -224,6 +227,9 @@ impl Fields<'_> {
             output: get("output"),
             cache_read: get("cache_read"),
             cache_write: get("cache_write"),
+            total_input: get("total_input"),
+            cache_write_30m: get("cache_write_30m"),
+            cache_write_12h: get("cache_write_12h"),
             reasoning: get("reasoning"),
             compaction_input: get("compaction_input"),
             compaction_output: get("compaction_output"),

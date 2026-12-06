@@ -6,6 +6,8 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- OpenAI Responses reuses agent instructions on GPT-6.2. Work history records reported cache-write token counts by lifetime.
+
 - Occasional dialogs open with a short fade and rise. System Reduce Motion removes the rise, and the command palette and project switcher open immediately.
 
 - Project rows collapse and expand their work sessions. Session context menus can archive or delete history, and archived sessions can be reopened and restored from the history palette.

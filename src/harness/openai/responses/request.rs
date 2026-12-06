@@ -1,6 +1,7 @@
 //! The Responses request body.
 //!
-//! * `instructions` is the system prompt, `input` the conversation (see [`super::wire`]).
+//! * Reusable GPT-6.2 instructions lead `input`. Other models use `instructions`.
+//!   See [`super::wire`] for the rest of the conversation.
 //! * Function tools are flat (`name` beside `type`), and `strict` is sent as `false`: the
 //!   Responses API defaults it to `true`, which demands a closed schema (`additionalProperties:
 //!   false`, every property required) that Foyer's tool schemas are not.
@@ -63,6 +64,7 @@ pub fn body(request: &ModelRequest, config: &OpenAiConfig) -> Value {
         body["context_management"] =
             json!([{ "type": "compaction", "compact_threshold": threshold }]);
     }
+    crate::harness::openai::cache::responses(&mut body, request, config);
     body
 }
 
@@ -98,6 +100,7 @@ mod tests {
             body,
             json!({
                 "model": "gpt-5.5",
+                "prompt_cache_key": "aether-foyer",
                 "instructions": "system",
                 "input": [{"role": "user", "content": "hi"}],
                 "stream": true,
@@ -137,18 +140,89 @@ mod tests {
 
     #[test]
     fn a_request_extends_the_previous_one_byte_for_byte() {
-        let first = request();
+        let mut first = request();
+        first.model = "gpt-6.2-sol".into();
+        first.tools.push(ToolSpec {
+            name: "list_files",
+            description: "List files",
+            schema: json!({"type": "object"}),
+        });
         let mut second = first.clone();
         second
             .messages
             .push(json!({"role": "assistant", "content": [
             {"type": "text", "text": "ok"}]}));
         let (a, b) = (body(&first, &openai()), body(&second, &openai()));
+        assert_eq!(a["tools"], b["tools"]);
+        assert_eq!(a["tools"][0]["name"], "read_file");
+        assert_eq!(a["tools"][1]["name"], "list_files");
+        assert!(a.get("instructions").is_none());
+        assert_eq!(a["input"][0]["role"], "developer");
+        assert_eq!(a["input"][0]["content"][0]["text"], "system");
         let (a, b) = (
             a["input"].as_array().unwrap(),
             b["input"].as_array().unwrap(),
         );
         assert_eq!(b[..a.len()], a[..]);
-        assert_eq!(body(&first, &openai()), body(&first, &openai()));
+    }
+
+    #[test]
+    fn the_live_cache_options_follow_the_selected_model_and_endpoint() {
+        use crate::harness::openai::config::PromptCache;
+
+        let mut r = request();
+        let mut config = openai();
+        config.prompt_cache = PromptCache::Extended;
+        let legacy = body(&r, &config);
+        assert_eq!(legacy["prompt_cache_retention"], "24h");
+        assert!(legacy.get("prompt_cache_options").is_none());
+
+        r.model = "gpt-5.4-mini".into();
+        assert!(body(&r, &config).get("prompt_cache_retention").is_none());
+
+        for model in [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.2-astra",
+            "gpt-6.1-terra",
+        ] {
+            r.model = model.into();
+            let extended = body(&r, &config);
+            assert_eq!(extended["prompt_cache_options"]["mode"], "implicit");
+            assert_eq!(
+                extended["input"][0]["content"][0]["prompt_cache_breakpoint"]["ttl"],
+                "12h"
+            );
+            assert!(extended.get("prompt_cache_key").is_none());
+        }
+        config.prompt_cache = PromptCache::ExplicitOnly;
+        assert_eq!(
+            body(&r, &config)["prompt_cache_options"]["mode"],
+            "explicit"
+        );
+        let mut compatible = OpenAiConfig::compatible("http://localhost:1234/v1", None);
+        compatible.prompt_cache = PromptCache::ExplicitOnly;
+        let custom = body(&r, &compatible);
+        assert_eq!(custom["instructions"], "system");
+        assert!(custom.get("prompt_cache_options").is_none());
+    }
+
+    #[test]
+    fn restored_reasoning_keeps_its_original_layout() {
+        let mut r = request();
+        r.model = "gpt-6.2-astra".into();
+        let mut assistant = json!({"role": "assistant", "content": [
+            {"type": "openai_reasoning", "item": {"type": "reasoning", "encrypted_content": "opaque"}},
+            {"type": "text", "text": "Done"}
+        ]});
+        r.messages.push(assistant.clone());
+        assert_eq!(body(&r, &openai())["instructions"], "system");
+
+        crate::harness::openai::cache::mark_developer_prefix(&mut assistant);
+        *r.messages.last_mut().unwrap() = assistant;
+        let next = body(&r, &openai());
+        assert_eq!(next["input"][0]["role"], "developer");
+        assert_eq!(next["input"][2]["encrypted_content"], "opaque");
+        assert!(next["input"][2].get("foyer_developer_prefix").is_none());
     }
 }

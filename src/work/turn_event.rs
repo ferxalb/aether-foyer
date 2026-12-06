@@ -21,6 +21,10 @@ pub struct Usage {
     pub output: Option<u64>,
     pub cache_read: Option<u64>,
     pub cache_write: Option<u64>,
+    /// Raw OpenAI prompt total, including cache reads and writes.
+    pub total_input: Option<u64>,
+    pub cache_write_30m: Option<u64>,
+    pub cache_write_12h: Option<u64>,
     /// Reasoning tokens, a part of `output` (never added to it). Only a provider that reports
     /// them separately sets it (OpenAI); Anthropic bills thinking inside `output` and says no more.
     pub reasoning: Option<u64>,
