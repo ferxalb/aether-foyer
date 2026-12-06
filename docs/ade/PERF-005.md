@@ -619,5 +619,50 @@ Scenario `E1` (so `cargo test`) gates correctness only, five checks: both profil
 
 ### Results
 
-None yet. This cut was written without a local build, as the repository rules require. It has not
-been compiled or run in CI, so no number, pass or macOS and Windows result is recorded here.
+Verified in GitHub Actions on the implementation commit `b6236c1`. The `Retrieval comparison`
+workflow (manual run, baseline input unused by this cut) passed on macOS, Windows and Linux for
+the portable benchmark, and on macOS and Linux for the evaluator job. Linux CI on `b6236c1` was
+cancelled by a later push; Linux CI on the next commit, which contains it, passed (application
+tests including scenario `E1`). Scenario `E1` passed on both evaluator runners: 5 of 5
+correctness gates. Not run: any live evaluation (no key was used) and any macOS or Windows
+interactive session.
+
+Portable benchmark, 120-turn sessions (estimated tokens, one per three bytes). The token, call,
+byte, reuse and window numbers were identical on macOS, Windows and Linux, as expected from
+deterministic fixtures; latency is not compared here.
+
+| Profile | Verified | Tool calls (4 tasks) | Result bytes | Estimated prompt tokens | Reusable prefix | Window moves | Turns left out at the end |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `reconstructed_baseline` | all 4 tasks | 26 | 29,486 | 37,705,992 | 93.3 % | 20 | 80 |
+| `parallel_reads` | all 4 tasks | 40 | 15,861 | 34,104,772 | 94.3 % | 15 | 60 |
+| `current` | all 4 tasks | 4 | 6,867 | 14,614,080 | 99.3 % | 0 | 0 |
+
+Peak RSS of the benchmark process: about 26 MiB on macOS (`/usr/bin/time -l`) and Linux
+(`VmHWM`), about 27 MiB on Windows (`PeakWorkingSet64`).
+
+Evaluator, deterministic fixtures (the same on macOS and Linux unless stated):
+
+| Measure | Reconstructed baseline | Current |
+| --- | --- | --- |
+| Tool cycle: requests, tool calls | 7, 8 | 6, 7 |
+| Tool cycle: estimated prompt tokens | 28,409 (macOS), 28,290 (Linux) | 24,118 (macOS), 24,016 (Linux) |
+| Tool cycle: result bytes | 838 | 892 |
+| 72-turn session: estimated prompt tokens | 449,469 | 287,384 |
+| 72-turn session: largest request, final request bytes | 7,767 tokens, 16,014 | 6,280 tokens, 9,825 |
+| 72-turn session: prefix reuse, prefix breaks | 81.5 %, 13 | 94.3 %, 4 |
+| 72-turn session: recorded facts visible in the last request | 0 of 4 | 4 of 4 |
+| Recovery: live and restored projections identical | yes | yes |
+| Recovery: facts visible | 0 of 2 | 2 of 2 |
+
+Wall times of the workloads were a few to a few hundred milliseconds and differed between
+runners without a consistent direction; they are in the artifacts and are not a finding. The
+evaluator's peak RSS was 109 MiB on Linux and unreported on macOS (a process cannot read its own
+there; only the portable benchmark is wrapped in `/usr/bin/time -l`).
+
+What this shows: on these fixtures, with these scripted tool-use patterns, the current harness
+verified every task, kept the user's authority and the journal's facts, restored sessions
+identically, and sent fewer estimated tokens with a more stable prefix. What it does not show: the
+numbers come from a reconstructed baseline, not the old binary; estimated tokens are not billed
+tokens or cache hits; and a live model may not choose the tool-use patterns scripted here. In the
+tool cycle the current profile returned more result bytes (892 against 838) while using one fewer
+request.
