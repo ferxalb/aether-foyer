@@ -177,7 +177,7 @@ fn a_compaction_without_a_summary_covers_nothing() {
         "the empty block is not replayed"
     );
     assert!(
-        everything(&messages).contains("task 0"),
+        everything(&messages).contains("Fix the parser"),
         "every turn is still sent"
     );
     assert!(digest(&messages).is_none());
@@ -200,7 +200,7 @@ fn a_compaction_avoids_the_window_omission_it_would_have_needed() {
 #[test]
 fn a_session_that_still_does_not_fit_falls_back_to_the_window() {
     let turns = history(20, Some((2, Some("SUMMARY-2"))));
-    let (messages, _) = ask(&turns, &now(MODEL), 2_500);
+    let (messages, _) = ask(&turns, &now(MODEL), 3_000);
     let first = text(&messages[0], 0);
     assert!(first.starts_with("[Foyer: "), "{first}");
     assert!(
@@ -342,7 +342,7 @@ fn a_model_that_cannot_compact_never_cuts_even_with_a_compaction_in_the_log() {
     }
     let (messages, _) = ask(&turns, &now("claude-3-7-sonnet"), 100_000);
     assert!(
-        everything(&messages).contains("task 0"),
+        everything(&messages).contains("Fix the parser"),
         "the whole history is sent"
     );
     assert!(digest(&messages).is_none());
