@@ -7,6 +7,8 @@
 
 mod bound;
 mod context;
+pub mod coord;
+mod coord_specs;
 pub mod edit;
 mod excerpt;
 pub mod files;
@@ -19,6 +21,8 @@ mod walked;
 
 #[cfg(test)]
 mod context_tests;
+#[cfg(test)]
+mod coord_tests;
 #[cfg(test)]
 mod search_tests;
 #[cfg(test)]
@@ -79,6 +83,8 @@ pub enum Invocation {
         task: String,
         max_requests: Option<u32>,
         max_calls: Option<u32>,
+        /// A configured route for the agent's model (cut 005.4.2); `None` inherits.
+        route: Option<String>,
     },
     AgentStatus {
         agent: Option<String>,
@@ -90,6 +96,8 @@ pub enum Invocation {
     CancelAgent {
         agent: String,
     },
+    /// A coordination tool of an agent tree (cut 005.4.2).
+    Coord(coord::Op),
 }
 
 impl Invocation {
@@ -103,6 +111,7 @@ impl Invocation {
             Self::GitDiff {
                 path: Some(path), ..
             } => vec![path],
+            Self::Coord(op) => op.paths(),
             _ => Vec::new(),
         }
     }
@@ -133,8 +142,13 @@ impl Invocation {
         )
     }
 
+    /// Whether this is a coordination tool (cut 005.4.2): messages, tasks, evidence, proposals.
+    pub fn coordination(&self) -> bool {
+        matches!(self, Self::Coord(_))
+    }
+
     pub fn effect(&self) -> Effect {
-        if self.delegation() {
+        if self.delegation() || self.coordination() {
             return Effect::Delegate;
         }
         match self {

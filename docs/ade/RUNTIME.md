@@ -173,6 +173,53 @@ else) and its own `Cancel` descending from its parent's.
   `interrupted` for agents without an end, before the turn's own end, and never restarts them.
   Older builds read these records as unknown types and leave them untouched.
 
+## Coordination (cut 005.4.2)
+
+Inside a tree, every agent also has six coordination tools (`agent_message`, `agent_inbox`,
+`agent_tasks`, `agent_evidence`, `agent_propose`, `agent_proposals`). A turn without agents does
+not show them and refuses them. Everything they carry is **data written by agents**: it is
+quoted when shown, grants no permission, and is never stored (a stopped turn restarts nothing).
+
+- **Messages.** To `parent`, an agent you started, or a sibling, while the recipient still runs.
+  At most 2 KiB each (longer is refused, not cut), 8 unread per agent, 64 per tree. A message is
+  never pushed into a conversation: the recipient is told one is waiting (a line added to the
+  result of its next agent tool) and reads it with `agent_inbox`, so it arrives as a new tool
+  result at the end of the conversation and nothing already sent to a provider changes. The sender is
+  stamped by Foyer and the text is JSON-quoted so it cannot forge another line.
+- **Tasks.** A shared board (32 tasks, 8 dependencies each). `claim` is atomic: one owner, and only
+  when every dependency is done. Dependencies can only point at tasks that exist, and `depend`
+  refuses any edge that would make a task wait for itself, directly or through others. A task whose
+  owner ends or is cancelled without completing it reopens. `complete` is the owner's *report*:
+  the board shows it as "reported done, unverified" (dependents may proceed on it). Only the turn's
+  own agent can `verify` it, citing a proposal that was applied and succeeded (an edit written, a
+  command that exited 0, per the journal); then it shows "verified by pN".
+- **Evidence.** `post` cites lines of a project file with a claim and an optional quote that must
+  appear in them. Each item records its author and a fingerprint of the cited lines; `list` compares
+  it with the file again and marks the item stale if the lines changed, vanished or cannot be read.
+  A claim stays its author's word.
+- **Proposals.** Descendants propose an edit (checked against the file as it is, with its diff) or a
+  command (optionally `after` other proposals). Proposing changes nothing. Only the turn's own agent
+  applies one, with `agent_proposals apply`, which becomes the ordinary `edit_file` or `run_command`
+  call: the same policy, the user is shown the exact diff or command and must allow it, the file
+  precondition and durable `tool.started` record are the ones every edit has. Mutations are serialized
+  by the turn's own loop, one call at a time. A proposal is **stale**, and refused before the user is
+  asked, if the file changed after it was proposed (so of two proposals on one file at most one can be
+  applied) or, for a command, if another proposal was applied after it was proposed and is not in its
+  `after`. Declined, rejected and applied proposals are not offered again; an edit that failed to
+  write stays pending. Limits: 16 proposals, 16 KiB per edit side, 2 KiB per command.
+- **Authority.** Descendants stay read-only (`agents::permits`, checked when the call runs): they
+  can propose but not apply or reject; the turn's own agent cannot propose (it edits directly).
+- **Routing.** An agent inherits its parent's provider, model and effort. A caller may configure a
+  `Routing` (named routes, an optional default route for agents) and `spawn_agent` may name one with
+  `route`. A route to a different destination is refused unless the user approved that provider *at
+  that endpoint* for the turn (`Provider::endpoint`: scheme, host and port, no path or credential), so
+  approving a name never covers another server of the same kind, and a default route is no consent; a refused route refuses the spawn and starts nothing, so project data (instructions, every
+  file an agent reads) is never sent elsewhere silently. Without routes the `spawn_agent` schema is
+  unchanged. Preferring direct execution is guidance in the tool descriptions, not a hard gate:
+  Foyer cannot judge a task's size, so the budgets and the spawn limits remain the only refusals.
+- **Usage.** Each agent counts only its own requests, calls and tokens; `Totals` (from
+  `run_root_with`) sums every agent once. Reported counts that no provider reported stay unreported.
+
 ## Recovery guarantees
 
 - **Before an edit or command runs**, `tool.started` is recorded and the session's log is

@@ -261,6 +261,26 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Added
 
+- **Adaptive agent orchestration (cut 005.4.2).** Agents in a tree can now coordinate
+  (`harness::agents`, only inside `run_root`/`run_root_with`; a turn without agents is unchanged
+  and refuses the new tools). Six coordination tools: bounded messages (2 KiB, 8 unread per agent,
+  64 per tree) delivered as quoted, untrusted tool results appended to the reader's conversation, so
+  no earlier context is rewritten; a task board with atomic single-owner claims, dependencies that
+  can never form a cycle, and tasks that reopen when their owner ends or is cancelled; shared
+  evidence that records its author, verifies its quote and is marked stale when the cited lines
+  change; and structured edit and command proposals from descendants. Proposals change nothing: only
+  the turn's own agent applies one, as the ordinary `edit_file` or `run_command` call with the same
+  user approval, file precondition and durable journal record, one at a time, and a stale proposal
+  (file changed, or another proposal applied first) is refused before the user is asked. Descendants
+  stay read-only. Agents inherit their parent's provider, model and effort; a caller can configure
+  named routes, and a route to another destination is refused unless the user approved that provider at that
+  exact endpoint for the turn (approving a name never covers another server of the same kind).
+  A task's `complete` is only a report, shown as unverified; the turn's own agent can verify it
+  against a proposal that was applied and succeeded. Usage is summed once per agent (`Totals`). Tests cover coordination, conflicting proposals,
+  dependency cycles, bounded messaging, authority, cancellation, recovery after a stop at every record,
+  routing and usage; they have not been run yet (CI is pending). The depth-limit test now checks
+  that the agent-management tools, not the coordination tools, are withheld at the limit.
+
 - **Recursive agent runtime (cut 005.4.1).** The turn loop can now run as a tree of agents
   (`harness::agents`, started with `run_root`; off for every existing turn, and not wired into the
   workspace). An agent is the same loop over a private, empty conversation with its own

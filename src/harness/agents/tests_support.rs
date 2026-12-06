@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::{TreeLimits, run_root};
+use super::{Routing, Totals, TreeLimits, run_root_with};
 use crate::harness::fixture_repo::FixtureRepo;
 use crate::harness::journal::MemoryJournal;
 use crate::harness::provider::{Cancel, Completion, ModelRequest, Provider, StreamEvent};
@@ -31,11 +31,25 @@ pub(super) struct Brain {
     active: AtomicUsize,
     peak: AtomicUsize,
     gate: usize,
+    endpoint: &'static str,
 }
 
 impl Brain {
     pub fn new(decide: impl Fn(&ModelRequest) -> Reply + Send + Sync + 'static) -> Arc<Self> {
         Self::gated(0, decide)
+    }
+
+    /// A provider of the same kind that lives at another endpoint.
+    pub fn at(
+        endpoint: &'static str,
+        decide: impl Fn(&ModelRequest) -> Reply + Send + Sync + 'static,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            endpoint,
+            ..Arc::try_unwrap(Self::gated(0, decide))
+                .ok()
+                .expect("one owner")
+        })
     }
 
     pub fn gated(
@@ -48,6 +62,7 @@ impl Brain {
             active: AtomicUsize::new(0),
             peak: AtomicUsize::new(0),
             gate,
+            endpoint: "scripted",
         })
     }
 
@@ -64,6 +79,10 @@ impl Brain {
 impl Provider for Brain {
     fn name(&self) -> &'static str {
         "scripted"
+    }
+
+    fn endpoint(&self) -> String {
+        self.endpoint.into()
     }
 
     fn stream(&self, request: &ModelRequest, cancel: &Cancel, out: &mut dyn FnMut(StreamEvent)) {
@@ -154,6 +173,8 @@ pub(super) fn tools_using(calls: &[(&str, &str, Value)], output: u64) -> Reply {
 
 pub(super) struct Tree {
     pub ended: Result<Ended, String>,
+    /// What the whole tree used, each agent counted once.
+    pub totals: Totals,
     pub journal: MemoryJournal,
     pub user: ScriptedUser,
     pub repo: FixtureRepo,
@@ -202,6 +223,18 @@ pub(super) fn run_tree_as(
     brain: Arc<Brain>,
     tree: TreeLimits,
     limits: Limits,
+    user: ScriptedUser,
+    cancel: &Cancel,
+) -> Tree {
+    run_tree_routed(name, brain, tree, limits, Routing::default(), user, cancel)
+}
+
+pub(super) fn run_tree_routed(
+    name: &str,
+    brain: Arc<Brain>,
+    tree: TreeLimits,
+    limits: Limits,
+    routing: Routing,
     mut user: ScriptedUser,
     cancel: &Cancel,
 ) -> Tree {
@@ -221,11 +254,62 @@ pub(super) fn run_tree_as(
         instructions: Vec::new(),
         limits,
     };
-    let ended = run_root(setup, tree, &mut journal, &mut user, cancel);
+    let ran = run_root_with(setup, tree, routing, &mut journal, &mut user, cancel);
+    let (ended, totals) = match ran {
+        Ok((ended, totals)) => (Ok(ended), totals),
+        Err(e) => (Err(e), Totals::default()),
+    };
     Tree {
         ended,
+        totals,
         journal,
         user,
         repo,
     }
+}
+
+/// What the model read for call `n` (1-based) of the turn's own agent: its result, or why it
+/// was not run.
+pub(super) fn read_by_root(t: &Tree, n: usize) -> String {
+    let c = &t.turn().calls[n - 1];
+    match (&c.result, &c.state) {
+        (Some(r), _) => r.clone(),
+        (None, crate::work::turn::CallState::Rejected(why)) => why.clone(),
+        (None, other) => format!("{other:?}"),
+    }
+}
+
+/// The answer agent `n` ended with.
+pub(super) fn answer_of(t: &Tree, n: u32) -> String {
+    t.turn()
+        .agents
+        .iter()
+        .find(|a| a.agent == n)
+        .and_then(|a| a.end.as_ref())
+        .map(|e| e.result.clone())
+        .expect("the agent ended")
+}
+
+pub(super) fn call(
+    id: &'static str,
+    tool: &'static str,
+    input: Value,
+) -> (&'static str, &'static str, Value) {
+    (id, tool, input)
+}
+
+pub(super) fn tasks(id: &'static str, input: Value) -> (&'static str, &'static str, Value) {
+    call(id, "agent_tasks", input)
+}
+
+pub(super) fn message(
+    id: &'static str,
+    to: &str,
+    text: &str,
+) -> (&'static str, &'static str, Value) {
+    call(id, "agent_message", json!({"to": to, "text": text}))
+}
+
+pub(super) fn inbox(id: &'static str) -> (&'static str, &'static str, Value) {
+    call(id, "agent_inbox", json!({}))
 }

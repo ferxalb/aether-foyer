@@ -9,13 +9,16 @@ use std::time::{Duration, Instant};
 
 use super::budget::{self, Allowance, TreeLimits};
 use super::capability::Capability;
+use super::roster::Roster;
+use super::route::{Config, Routing};
+use super::shared::Shared;
+use super::usage::Totals;
 use super::{AgentId, ROOT, name};
 use crate::harness::provider::{Cancel, Provider};
 use crate::harness::turn_loop::{Instructions, Limits};
-use crate::work::event::StepId;
 use crate::work::ids::SessionId;
 use crate::work::session::ProjectRef;
-use crate::work::turn_event::{Outcome, TurnEvent};
+use crate::work::turn_event::{Outcome, Usage};
 
 const WAIT: Duration = Duration::from_millis(50);
 
@@ -30,6 +33,7 @@ pub struct Base {
     pub shell: PathBuf,
     pub instructions: Vec<Instructions>,
     pub wall_clock: Duration,
+    pub routing: Routing,
 }
 
 /// How an agent ended.
@@ -39,36 +43,41 @@ pub struct Finished {
     pub result: String,
 }
 
-enum State {
+pub(super) enum State {
     Running,
     Ended(Finished),
 }
 
 #[derive(Clone, Copy, Default)]
-struct Spent {
-    requests: u32,
-    calls: u32,
-    tokens: u64,
+pub(super) struct Spent {
+    pub(super) requests: u32,
+    pub(super) calls: u32,
+    pub(super) tokens: u64,
 }
 
-struct Node {
-    parent: AgentId,
-    depth: u32,
-    call: u32,
-    task: String,
+pub(super) struct Node {
+    pub(super) parent: AgentId,
+    pub(super) depth: u32,
+    pub(super) call: u32,
+    pub(super) task: String,
     capability: Capability,
     cancel: Cancel,
     granted: Allowance,
     allowance: Allowance,
-    spent: Spent,
-    state: State,
-    spawn_journaled: bool,
-    end_journaled: bool,
+    pub(super) spent: Spent,
+    /// What the provider reported for this agent's own requests (never its descendants').
+    usage: Totals,
+    /// The provider, model and effort this agent runs on.
+    config: Config,
+    pub(super) state: State,
+    pub(super) spawn_journaled: bool,
+    pub(super) end_journaled: bool,
     handle: Option<JoinHandle<()>>,
 }
 
-struct Inner {
-    nodes: Vec<Node>,
+pub(super) struct Inner {
+    pub(super) nodes: Vec<Node>,
+    shared: Shared,
     spawned: u32,
     /// Agents other than the turn's own that have not ended.
     running: u32,
@@ -78,6 +87,7 @@ struct Inner {
 
 /// What a starting agent needs, copied out of the tree.
 pub struct Job {
+    pub config: Config,
     pub task: String,
     pub depth: u32,
     pub cancel: Cancel,
@@ -107,6 +117,11 @@ impl AgentTree {
     /// A tree whose agent `0` is the turn itself, holding the whole pool.
     pub fn new(limits: TreeLimits, base: Base, cancel: Cancel) -> Arc<Self> {
         let pool = Allowance::pool(&limits);
+        let config = Config {
+            provider: base.provider.clone(),
+            model: base.model.clone(),
+            effort: base.effort.clone(),
+        };
         let root = Node {
             parent: ROOT,
             depth: 0,
@@ -117,6 +132,8 @@ impl AgentTree {
             granted: pool,
             allowance: pool,
             spent: Spent::default(),
+            usage: Totals::default(),
+            config,
             state: State::Running,
             spawn_journaled: true,
             end_journaled: true,
@@ -127,6 +144,7 @@ impl AgentTree {
             base,
             inner: Mutex::new(Inner {
                 nodes: vec![root],
+                shared: Shared::default(),
                 spawned: 0,
                 running: 0,
                 polls: 0,
@@ -135,7 +153,7 @@ impl AgentTree {
         })
     }
 
-    fn lock(&self) -> MutexGuard<'_, Inner> {
+    pub(super) fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -199,6 +217,7 @@ impl AgentTree {
         call: u32,
         task: &str,
         (requests, calls): (Option<u32>, Option<u32>),
+        route: Option<&str>,
     ) -> Result<AgentId, String> {
         let mut g = self.lock();
         let inner = &mut *g;
@@ -225,6 +244,7 @@ impl AgentTree {
                 inner.running
             ));
         }
+        let config = self.base.routing.resolve(&parent.config, route)?;
         let slice = budget::slice(limits, &parent.allowance, requests, calls)?;
         let depth = parent.depth + 1;
         let capability = parent.capability.for_child();
@@ -242,6 +262,8 @@ impl AgentTree {
             granted: slice,
             allowance: slice,
             spent: Spent::default(),
+            usage: Totals::default(),
+            config,
             state: State::Running,
             spawn_journaled: false,
             end_journaled: false,
@@ -256,6 +278,7 @@ impl AgentTree {
         let g = self.lock();
         let n = &g.nodes[id as usize];
         Job {
+            config: n.config.clone(),
             task: n.task.clone(),
             depth: n.depth,
             cancel: n.cancel.clone(),
@@ -284,6 +307,7 @@ impl AgentTree {
         n.state = State::Ended(finished);
         inner.nodes[parent as usize].allowance.add(rest);
         inner.running = inner.running.saturating_sub(1);
+        inner.shared.agent_ended(id);
         drop(g);
         self.changed.notify_all();
     }
@@ -438,45 +462,33 @@ impl AgentTree {
         }
     }
 
-    /// The turn events for agents not yet recorded: every start first, then every end, in
-    /// agent order, so a parent is always recorded before its children.
-    pub fn unjournaled(&self, step: StepId) -> Vec<TurnEvent> {
+    /// Runs `f` on what the agents share, atomically, with who is in the tree and who still runs.
+    pub(super) fn with_shared<R>(&self, f: impl FnOnce(&mut Shared, &Roster) -> R) -> R {
         let mut g = self.lock();
-        let mut spawned = Vec::new();
-        let mut ended = Vec::new();
-        for (i, n) in g.nodes.iter_mut().enumerate().skip(1) {
-            let agent = i as AgentId;
-            if !n.spawn_journaled {
-                n.spawn_journaled = true;
-                spawned.push(TurnEvent::AgentSpawned {
-                    step,
-                    agent,
-                    parent: n.parent,
-                    depth: n.depth,
-                    call: n.call,
-                    task: n.task.clone(),
-                });
-            }
+        let parents = g.nodes.iter().map(|n| n.parent).collect();
+        let running = (0..g.nodes.len())
+            .map(|i| i == 0 || matches!(g.nodes[i].state, State::Running))
+            .collect();
+        f(&mut g.shared, &Roster::new(parents, running))
+    }
+
+    /// Adds what the provider reported for one of `me`'s own requests.
+    pub fn add_usage(&self, me: AgentId, usage: &Usage) {
+        self.lock().nodes[me as usize].usage.add_usage(usage);
+    }
+
+    /// What the whole tree used, each agent counted once: its own requests, calls and tokens.
+    pub fn totals(&self) -> Totals {
+        let g = self.lock();
+        let mut all = Totals::default();
+        for n in &g.nodes {
+            let mut own = n.usage;
+            own.requests = n.spent.requests;
+            own.calls = n.spent.calls;
+            own.charged_output = n.spent.tokens;
+            all.add(&own);
         }
-        for (i, n) in g.nodes.iter_mut().enumerate().skip(1) {
-            if let State::Ended(f) = &n.state
-                && !n.end_journaled
-            {
-                n.end_journaled = true;
-                ended.push(TurnEvent::AgentEnded {
-                    step,
-                    agent: i as AgentId,
-                    outcome: f.outcome,
-                    reason: f.reason.clone(),
-                    result: f.result.clone(),
-                    requests: n.spent.requests,
-                    calls: n.spent.calls,
-                    output_tokens: n.spent.tokens,
-                });
-            }
-        }
-        spawned.extend(ended);
-        spawned
+        all
     }
 }
 

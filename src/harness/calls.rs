@@ -155,6 +155,19 @@ pub fn handle(
     decider: &mut dyn Decider,
     cancel: &Cancel,
 ) -> Result<CallOutcome, String> {
+    let outcome = handle_call(rec, env, call, decider, cancel)?;
+    // If the call applied a proposal, the tree learns what became of it from the record.
+    agents::note_outcome(env.scope, rec.turn(), call);
+    Ok(outcome)
+}
+
+fn handle_call(
+    rec: &mut Recorder,
+    env: &CallEnv,
+    call: u32,
+    decider: &mut dyn Decider,
+    cancel: &Cancel,
+) -> Result<CallOutcome, String> {
     let Some(c) = rec.turn().call(call).cloned() else {
         return Ok(CallOutcome::Done);
     };
@@ -172,6 +185,13 @@ pub fn handle(
     if let Err(why) = agents::permits(env.scope, &c.name, &invocation) {
         return reject(rec, call, &why).map(|_| CallOutcome::Done);
     }
+    // Applying a proposal is the ordinary edit or command it stands for, with the ordinary
+    // approval; a stale or unknown proposal is refused here.
+    let invocation = match agents::resolve_apply(env.scope, &invocation) {
+        Ok(Some(applied)) => applied,
+        Ok(None) => invocation,
+        Err(why) => return reject(rec, call, &why).map(|_| CallOutcome::Done),
+    };
     let ran = runs(rec.turn(), &c, &[]);
     if ran >= env.max_repeats as usize {
         let reason = format!(
@@ -188,7 +208,7 @@ pub fn handle(
         Verdict::Allow => {
             start_read(rec, call)?;
             let result = match env.scope {
-                Some(scope) if invocation.delegation() => {
+                Some(scope) if invocation.delegation() || invocation.coordination() => {
                     agents::run(scope, call, &invocation, rec, cancel)?
                 }
                 _ => execute::read_only(env.root, &invocation, cancel),

@@ -166,9 +166,31 @@ pub trait Provider: Send + Sync {
     /// Stable name recorded with each turn (`anthropic`, `scripted`).
     fn name(&self) -> &'static str;
 
+    /// Where requests are sent: scheme, host and port, never the path or a credential. Two
+    /// providers that share a name but not an endpoint (two compatible servers) are different
+    /// destinations for project data. Defaults to the provider's name.
+    fn endpoint(&self) -> String {
+        self.name().into()
+    }
+
     /// Sends `request` and reports its response through `out`, ending with exactly one
     /// `Completed` or `Failed`.
     fn stream(&self, request: &ModelRequest, cancel: &Cancel, out: &mut dyn FnMut(StreamEvent));
+}
+
+/// The origin (`scheme://host[:port]`, lowercase) of a request URL; empty if it is not one.
+pub fn origin(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return String::new();
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // A credential in the URL is not part of where it goes.
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    format!(
+        "{}://{}",
+        scheme.to_ascii_lowercase(),
+        host.to_ascii_lowercase()
+    )
 }
 
 impl Cancel {

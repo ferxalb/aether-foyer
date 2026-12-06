@@ -4,7 +4,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{Invocation, search};
+use super::{Invocation, coord, search};
 
 struct Input<'a> {
     tool: &'a str,
@@ -152,7 +152,7 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
             }
         }
         "spawn_agent" => {
-            i.only(&["task", "max_requests", "max_calls"])?;
+            i.only(&["task", "max_requests", "max_calls", "route"])?;
             let task = i.required("task")?;
             if task.trim().is_empty() || task.len() > 8000 {
                 return Err("spawn_agent: `task` must be 1 to 8000 bytes".into());
@@ -167,6 +167,7 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
                 task,
                 max_requests: optional("max_requests")?,
                 max_calls: optional("max_calls")?,
+                route: i.string("route")?,
             }
         }
         "agent_status" => {
@@ -188,6 +189,10 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
                 agent: i.required("agent")?,
             }
         }
-        other => return Err(format!("There is no tool named `{other}`.")),
+        other => {
+            return coord::parse(other, input)
+                .unwrap_or_else(|| Err(format!("There is no tool named `{other}`.")))
+                .map(Invocation::Coord);
+        }
     })
 }

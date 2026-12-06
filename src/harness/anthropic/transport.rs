@@ -93,6 +93,13 @@ impl Provider for Anthropic {
         "anthropic"
     }
 
+    fn endpoint(&self) -> String {
+        self.config.url().map_or_else(
+            |_| "anthropic:invalid".into(),
+            |u| crate::harness::provider::origin(&u),
+        )
+    }
+
     fn stream(&self, request: &ModelRequest, cancel: &Cancel, out: &mut dyn FnMut(StreamEvent)) {
         let url = match self.config.url() {
             Ok(url) => url,

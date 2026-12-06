@@ -24,9 +24,13 @@ pub enum Capability {
 
 impl Capability {
     pub fn permits(self, invocation: &Invocation) -> bool {
-        match self {
-            Self::Full => true,
-            Self::ReadOnly => invocation.parallel_safe() || invocation.delegation(),
+        match (self, invocation) {
+            // The turn's own agent edits directly; it has no use for proposing.
+            (Self::Full, Invocation::Coord(op)) => !op.descendant_only(),
+            (Self::Full, _) => true,
+            // Descendants coordinate and propose, but never apply or reject a proposal.
+            (Self::ReadOnly, Invocation::Coord(op)) => !op.root_only(),
+            (Self::ReadOnly, _) => invocation.parallel_safe() || invocation.delegation(),
         }
     }
 

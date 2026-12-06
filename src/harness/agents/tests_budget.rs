@@ -94,8 +94,11 @@ fn depth_is_limited_in_the_schemas_and_again_when_the_call_is_made() {
     assert_eq!(end(&t, 1).result, "refused");
     assert_eq!(t.turn().agents.len(), 1, "no grandchild exists");
     let child = brain.requests().into_iter().find(is_child).unwrap();
+    // The tools that start and manage agents are not offered at the depth limit; the
+    // coordination tools (messages, tasks, evidence, proposals) are, at every depth.
+    let delegation = ["spawn_agent", "agent_status", "await_agent", "cancel_agent"];
     assert!(
-        child.tools.iter().all(|s| !s.name.contains("agent")),
+        child.tools.iter().all(|s| !delegation.contains(&s.name)),
         "not even offered"
     );
 }

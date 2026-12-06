@@ -137,6 +137,13 @@ impl Provider for OpenAi {
         self.config.name()
     }
 
+    fn endpoint(&self) -> String {
+        self.config.request_url().map_or_else(
+            |_| "openai:invalid".into(),
+            |u| crate::harness::provider::origin(&u),
+        )
+    }
+
     fn stream(&self, request: &ModelRequest, cancel: &Cancel, out: &mut dyn FnMut(StreamEvent)) {
         let url = match self.config.request_url() {
             Ok(url) => url,

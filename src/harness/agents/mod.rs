@@ -29,14 +29,33 @@
 //!   are not stored. An agent that never recorded an end when Foyer stopped is restored as
 //!   `interrupted` and is never restarted. No user turn is ever invented.
 //!
+//! * **Coordination (cut 005.4.2).** Agents may send each other bounded messages, share a task
+//!   board (one owner per task, dependencies that cannot form a cycle), post evidence that says who
+//!   found it and goes stale when its lines change, and propose edits and commands. All of it is
+//!   data written by agents: it is quoted when delivered, appended to the reader's conversation
+//!   (nothing already sent is rewritten) and grants no authority. A proposal changes nothing; only
+//!   the turn's own agent can apply one, and applying it is the ordinary `edit_file` or
+//!   `run_command` call: the user's approval, the file or command precondition and the durable
+//!   journal are the ones every edit has always had, one call at a time, and a stale proposal is
+//!   refused. See [`coordinate`] and [`shared`].
+//! * **Routing.** An agent inherits its parent's provider, model and effort. A [`Routing`] the
+//!   caller configures can name cheaper models for agents; a route to another provider is refused
+//!   unless the user approved that provider for the turn, so project data never moves silently.
+//! * **Usage** is counted once per agent ([`Totals`]); a parent's never includes its agents'.
+//!
 //! The scheduler is off unless a caller starts a turn with [`run_root`].
 
 mod budget;
 mod capability;
+mod coordinate;
 mod record;
+mod roster;
+mod route;
 mod runner;
+mod shared;
 mod tools;
 mod tree;
+mod usage;
 
 #[cfg(test)]
 mod tests;
@@ -45,7 +64,15 @@ mod tests_authority;
 #[cfg(test)]
 mod tests_budget;
 #[cfg(test)]
+mod tests_coord;
+#[cfg(test)]
+mod tests_proposals;
+#[cfg(test)]
 mod tests_recovery;
+#[cfg(test)]
+mod tests_routing;
+#[cfg(test)]
+mod tests_shared;
 #[cfg(test)]
 mod tests_support;
 
@@ -53,10 +80,13 @@ use std::sync::Arc;
 
 pub use budget::TreeLimits;
 pub use capability::Capability;
+pub(crate) use coordinate::{note_outcome, resolve_apply};
 pub(crate) use record::sync;
-pub use runner::run_root;
+pub use route::{Route, Routing};
+pub use runner::{run_root, run_root_with};
 pub(crate) use tools::{permits, run, visible};
 pub(crate) use tree::AgentTree;
+pub use usage::Totals;
 
 use super::calls::reject_all;
 use super::journal::Recorder;
@@ -104,6 +134,9 @@ impl Scope {
                 }
             });
         self.tree.settle_request(self.me, reserved, used);
+        if let Some(r) = turn.requests.iter().find(|r| r.request == n) {
+            self.tree.add_usage(self.me, &r.usage);
+        }
     }
 
     /// Charges a response's calls to the tree; the ones past its budget are refused. True if
