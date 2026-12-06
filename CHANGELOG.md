@@ -280,7 +280,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   isolation, real concurrency, exhaustion of every budget, cancellation, deadlines, provider failures,
   authority and recovery after a stop at every record. Observing a running agent (`agent_status`, or an
   `await_agent` that times out) draws on a tree-wide limit (24), so polling cannot be unbounded by
-  varying the input; collecting an agent that has ended is free.
+  varying the input; collecting an agent that has ended is free. The Linux CI run passed with the new agent tests (632 application tests).
 
 - `foyer-retrieval-bench workflows` and `scripts/perf/workflows.sh`: run identical
   evidence-gathering tasks as search-only, search + `read_file` (whole file or a window per
