@@ -16,7 +16,16 @@ impl Workspace {
                 .icon(HugeIcon::Plus)
                 .keywords(["work", "private", "unsaved", "incognito"]),
         ];
-        for (id, title, status) in self.work.read(cx).listed(project) {
+        let work = self.work.read(cx);
+        let active = work
+            .listed(project)
+            .into_iter()
+            .map(|entry| (entry, "Work history"));
+        let archived = work
+            .listed_archived(project)
+            .into_iter()
+            .map(|entry| (entry, "Archived sessions"));
+        for ((id, title, status), group) in active.chain(archived) {
             let label = match status {
                 SessionStatus::Running => format!("{title}  ·  running"),
                 SessionStatus::Failed => format!("{title}  ·  failed"),
@@ -25,9 +34,9 @@ impl Workspace {
             };
             items.push(
                 CommandItem::new(format!("work:open:{}", id.hex()), label)
-                    .group("Work history")
+                    .group(group)
                     .icon(HugeIcon::SquareTerminal)
-                    .keywords(["work", "session", "history"]),
+                    .keywords(["work", "session", "history", group]),
             );
         }
         items

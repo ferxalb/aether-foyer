@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::ui::sidebar::Sidebar;
-use crate::work::SessionStatus;
+use crate::work::{SessionStatus, ids::SessionId};
 use work::{NewWorkSession, ProjectContext, ToggleWorkTerminal, WorkEvent, WorkSurface};
 
 /// Work sessions listed per project in the sidebar; the rest are in the palette (Work history).
@@ -169,12 +169,14 @@ impl Workspace {
         mut sidebar: Sidebar,
         project: usize,
         muted: gpui_kit::Rgba,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Sidebar {
         if self.selected != Some(project) {
             return sidebar;
         }
         let work = self.work.read(cx);
+        let archived = work.listed_archived(project).len();
         let current = work.selected_session(project);
         let on_work = !work.shows_terminals(project);
         let theme = UiTheme::read(cx).clone();
@@ -192,17 +194,26 @@ impl Workspace {
                     this.focus_terminal = true;
                     cx.notify();
                 }));
+            let menu = self.sidebar_session_menu(project, session, window, cx);
             let selector = format!("work-session-row-{}", session.0);
             sidebar = sidebar.child(
                 div()
                     .pl(theme.space(5.))
                     .debug_selector(move || selector.clone())
-                    .child(row),
+                    .child(
+                        Menu::new(&menu, "Session actions")
+                            .w_full()
+                            .context_area(row),
+                    ),
             );
         }
-        if total > SIDEBAR_SESSIONS {
-            // The rest of the history: the palette lists every session of the project.
-            let more = SidebarItem::new("work-session-more", format!("All {total} sessions…"))
+        if total > SIDEBAR_SESSIONS || archived > 0 {
+            let label = if archived > 0 {
+                format!("History · {archived} archived…")
+            } else {
+                format!("All {total} sessions…")
+            };
+            let more = SidebarItem::new("work-session-more", label)
                 .size(SidebarItemSize::Small)
                 .icon(div().size(px(16.)).into_any_element())
                 .on_activate(cx.listener(|this, _, window, cx| this.open_palette(window, cx)));
@@ -215,6 +226,46 @@ impl Workspace {
             );
         }
         sidebar
+    }
+
+    fn sidebar_session_menu(
+        &self,
+        project: usize,
+        session: SessionId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<MenuState> {
+        let running = self.work.read(cx).has_running(session);
+        let work = self.work.downgrade();
+        let workspace = cx.entity().downgrade();
+        let key = gpui_kit::ElementId::from(("sidebar-session-menu", session.0 as usize));
+        window.use_keyed_state(
+            (key, if running { "running" } else { "idle" }),
+            cx,
+            |_, cx| {
+                let archive = WorkSurface::archive_menu_item(work, session, false, running);
+                let delete = MenuItem::new("work-menu-delete-history", "Delete from history…")
+                    .icon(HugeIcon::Trash2)
+                    .disabled(running)
+                    .on_click(move |_, _, cx| {
+                        workspace
+                            .update(cx, |this, cx| {
+                                this.usage.open = false;
+                                this.work.update(cx, |work, cx| {
+                                    if work.selected_session(project) != Some(session)
+                                        || work.shows_terminals(project)
+                                    {
+                                        work.select(project, session, cx);
+                                    }
+                                    work.request_delete_session(session, cx);
+                                });
+                                cx.notify();
+                            })
+                            .ok();
+                    });
+                MenuState::new([archive, delete], cx).width(px(232.))
+            },
+        )
     }
 
     pub(super) fn palette_work_items(&self) -> Vec<CommandItem> {

@@ -6,6 +6,8 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- Project rows collapse and expand their work sessions. Session context menus can archive or delete history, and archived sessions can be reopened and restored from the history palette.
+
 - OpenAI and Anthropic are built into the Agent provider picker. Agents settings configure additional OpenAI-compatible endpoints.
 
 - Agents settings show the active model and the models available for the current endpoint.

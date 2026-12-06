@@ -124,6 +124,8 @@ impl WorkSurface {
                 self.sessions.push(session);
             }
         }
+        self.storage.last_state = Some(loaded.state.encode());
+        self.archived.extend(loaded.state.archived);
         for (project, session) in loaded.state.selected {
             let current_empty = self
                 .selected
@@ -138,6 +140,7 @@ impl WorkSurface {
             self.persist(id, true);
         }
         self.storage.loaded = true;
+        self.save_selection();
         cx.emit(WorkEvent::StatusChanged);
         cx.notify();
     }
@@ -203,12 +206,18 @@ impl WorkSurface {
         }
     }
 
-    /// Saves which session each project shows (saved sessions with steps only).
+    /// Saves archived sessions and which saved session each project shows.
     pub(super) fn save_selection(&mut self) {
-        let Some(writer) = &self.storage.writer else {
+        let Some(writer) = self.storage.writer.as_ref().filter(|_| self.storage.loaded) else {
             return;
         };
         let mut state = State::default();
+        state
+            .archived
+            .extend(self.archived.iter().copied().filter(|id| {
+                self.session(*id)
+                    .map_or_else(|| self.storage.is_reserved(*id), |s| s.persistent)
+            }));
         for (project, id) in &self.selected {
             if self
                 .sessions
@@ -247,6 +256,7 @@ impl WorkSurface {
         }
         let ids: HashSet<SessionId> = self.sessions.iter().map(|s| s.id).collect();
         self.selected.retain(|_, id| ids.contains(id));
+        self.archived.retain(|id| ids.contains(id));
         self.storage.failed.clear();
         self.storage.last_state = None;
         self.inspecting = None;

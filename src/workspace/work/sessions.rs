@@ -47,16 +47,61 @@ impl WorkSurface {
 
     /// The project's sessions with at least one step, most recently active first.
     pub fn listed(&self, project: usize) -> Vec<(SessionId, String, SessionStatus)> {
+        self.listed_sessions(project, false)
+    }
+
+    pub fn listed_archived(&self, project: usize) -> Vec<(SessionId, String, SessionStatus)> {
+        self.listed_sessions(project, true)
+    }
+
+    fn listed_sessions(
+        &self,
+        project: usize,
+        archived: bool,
+    ) -> Vec<(SessionId, String, SessionStatus)> {
         let mut sessions: Vec<&WorkSession> = self
             .sessions
             .iter()
-            .filter(|s| !s.steps().is_empty() && self.owner(s) == Some(project))
+            .filter(|s| {
+                !s.steps().is_empty()
+                    && self.owner(s) == Some(project)
+                    && self.is_archived(s.id) == archived
+            })
             .collect();
         sessions.sort_by_key(|s| std::cmp::Reverse((s.updated_ms(), s.created_ms)));
         sessions
             .into_iter()
             .map(|s| (s.id, s.title(), s.status()))
             .collect()
+    }
+
+    pub fn is_archived(&self, id: SessionId) -> bool {
+        self.archived.contains(&id)
+    }
+
+    pub(super) fn toggle_archive(&mut self, id: SessionId, cx: &mut Context<Self>) {
+        if self.has_running(id) || self.session(id).is_none() {
+            return;
+        }
+        if !self.archived.remove(&id) {
+            self.archived.insert(id);
+            if self.selected.values().any(|selected| *selected == id) {
+                self.selected.retain(|_, selected| *selected != id);
+                self.confirm_delete = None;
+                self.inspecting = None;
+                self.recall = None;
+            }
+        }
+        self.save_selection();
+        cx.emit(WorkEvent::StatusChanged);
+        cx.notify();
+    }
+
+    pub fn request_delete_session(&mut self, id: SessionId, cx: &mut Context<Self>) {
+        if self.session(id).is_some() && !self.has_running(id) {
+            self.confirm_delete = Some(id);
+            cx.notify();
+        }
     }
 
     pub fn selected_session(&self, project: usize) -> Option<SessionId> {
@@ -147,6 +192,7 @@ impl WorkSurface {
         };
         let on_disk = session.persistent;
         self.sessions.retain(|s| s.id != id);
+        self.archived.remove(&id);
         self.selected.retain(|_, s| *s != id);
         self.expanded.retain(|(s, _)| *s != id);
         self.timelines.forget(id);

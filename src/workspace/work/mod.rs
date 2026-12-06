@@ -147,6 +147,7 @@ pub(super) struct WorkSurface {
     projects: Vec<KnownProject>,
     /// The session shown per project.
     selected: HashMap<ProjectUid, SessionId>,
+    archived: HashSet<SessionId>,
     /// Projects whose page shows the terminals rather than the work surface.
     terminal_view: HashSet<usize>,
     context: Option<ProjectContext>,
@@ -209,6 +210,7 @@ impl WorkSurface {
             sessions: Vec::new(),
             projects: Vec::new(),
             selected: HashMap::new(),
+            archived: HashSet::new(),
             terminal_view: HashSet::new(),
             context: None,
             runs: HashMap::new(),
@@ -242,7 +244,14 @@ impl WorkSurface {
             if self.context.as_ref().map(|c| c.id) != Some(context.id) {
                 self.inspecting = None;
                 self.recall = None;
-                self.confirm_delete = None;
+                if self
+                    .confirm_delete
+                    .and_then(|id| self.session(id))
+                    .and_then(|session| self.owner(session))
+                    != Some(context.id)
+                {
+                    self.confirm_delete = None;
+                }
             }
             self.context = Some(context);
             cx.notify();

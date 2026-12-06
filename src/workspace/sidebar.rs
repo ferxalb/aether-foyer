@@ -91,7 +91,9 @@ impl Workspace {
             }
             shown += 1;
             sidebar = sidebar.child(self.project_row(project, muted, cx));
-            sidebar = self.work_session_rows(sidebar, project.id, muted, cx);
+            if self.project_expanded(project.id) {
+                sidebar = self.work_session_rows(sidebar, project.id, muted, window, cx);
+            }
         }
         if shown == 0 {
             sidebar = sidebar.child(self.empty_projects_message(theme, muted));
@@ -135,6 +137,10 @@ impl Workspace {
         sidebar
     }
 
+    fn project_expanded(&self, id: usize) -> bool {
+        self.selected == Some(id) && self.collapsed_project != Some(id)
+    }
+
     fn project_row(
         &self,
         project: &Project,
@@ -142,12 +148,26 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let id = project.id;
+        let expanded = self.project_expanded(id);
+        let chevron = if expanded {
+            HugeIcon::ChevronDown
+        } else {
+            HugeIcon::ChevronRight
+        };
         let row = SidebarItem::new(("project", id), project.name.clone())
             .size(SidebarItemSize::Small)
             .icon(hugeicon(HugeIcon::Folder).size(px(16.)).text_color(muted))
             .selected(self.selected == Some(id))
-            .when_some(self.project_badge(id, cx), |row, badge| row.trailing(badge))
+            .trailing(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .children(self.project_badge(id, cx))
+                    .child(hugeicon(chevron).size(px(12.)).text_color(muted)),
+            )
             .on_activate(cx.listener(move |this, _, _, cx| {
+                this.collapsed_project = this.project_expanded(id).then_some(id);
                 this.selected = Some(id);
                 this.usage.open = false;
                 cx.notify();
@@ -190,7 +210,11 @@ impl Workspace {
             div().debug_selector(|| "open-update".into()).child(
                 SidebarItem::new("open-update", label)
                     .size(SidebarItemSize::Small)
-                    .icon(hugeicon(HugeIcon::ArrowDown).size(px(16.)).text_color(muted))
+                    .icon(
+                        hugeicon(HugeIcon::ArrowDown)
+                            .size(px(16.))
+                            .text_color(muted),
+                    )
                     .on_activate(cx.listener(|this, _, _, cx| {
                         this.settings = Some(Section::About);
                         this.usage.open = false;

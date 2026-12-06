@@ -348,3 +348,59 @@ fn a_storage_failure_is_stated_and_work_continues(cx: &mut TestAppContext) {
     submit(cx, "echo again");
     wait_state(&view, cx, 2, |s| *s == StepState::Succeeded);
 }
+
+#[gpui_kit::test]
+fn sidebar_collapses_archives_restores_and_deletes_history(cx: &mut TestAppContext) {
+    let home = home("persist-archive");
+    let (view, visual) = start(cx, &home, first_config(&home));
+    submit(visual, "echo archived");
+    wait_state(&view, visual, 1, |s| *s == StepState::Succeeded);
+    let session = with_session(&view, visual, |s| s.id);
+    let project = view.read_with(visual, |t, _| t.projects[0].id);
+    let row = Box::leak(format!("work-session-row-{}", session.0).into_boxed_str());
+    let project_row = format!("project-row-{project}");
+
+    click(visual, &project_row);
+    assert!(visual.debug_bounds(row).is_none());
+    assert_eq!(with_session(&view, visual, |s| s.id), session);
+    click(visual, &project_row);
+
+    let open_context_menu = |visual: &mut VisualTestContext| {
+        let position = visual.debug_bounds(row).unwrap().center();
+        visual.simulate_mouse_down(position, gpui_kit::MouseButton::Right, Default::default());
+        visual.simulate_mouse_up(position, gpui_kit::MouseButton::Right, Default::default());
+        draw(visual);
+        assert!(visual.debug_bounds("menu-popup-0").is_some());
+    };
+    open_context_menu(visual);
+    visual.simulate_keystrokes("enter");
+    draw(visual);
+    assert!(listed(&view, visual).is_empty());
+    assert!(visual.debug_bounds(row).is_none());
+
+    let config = quit(&view, visual, &home);
+    assert_eq!(session_files(&home), 1);
+    let (view, visual) = start(cx, &home, config);
+    assert!(listed(&view, visual).is_empty());
+    let project = view.read_with(visual, |t, _| t.projects[0].id);
+    let archived = work(&view, visual).read_with(visual, |w, _| w.listed_archived(project));
+    assert_eq!(archived[0].0, session);
+
+    click(visual, "work-session-more");
+    visual.simulate_input("Archived sessions");
+    draw(visual);
+    visual.simulate_keystrokes("enter");
+    draw(visual);
+    assert_eq!(with_session(&view, visual, |s| s.id), session);
+    click_session_menu(&view, visual, 3);
+    assert_eq!(listed(&view, visual)[0].0, session);
+
+    open_context_menu(visual);
+    visual.simulate_keystrokes("down enter");
+    draw(visual);
+    assert_eq!(listed(&view, visual).len(), 1);
+    click(visual, "work-delete-confirm");
+    work(&view, visual).read_with(visual, |w, _| w.flush_history());
+    assert!(listed(&view, visual).is_empty());
+    assert_eq!(session_files(&home), 0);
+}

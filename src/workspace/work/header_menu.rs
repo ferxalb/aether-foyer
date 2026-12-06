@@ -5,7 +5,7 @@
 
 use gpui_kit::{
     AppContext as _, ClipboardItem, Context, Entity, InteractiveElement as _, ParentElement as _,
-    Styled as _, div, px,
+    Styled as _, WeakEntity, div, px,
 };
 
 use super::WorkSurface;
@@ -17,7 +17,7 @@ use crate::ui::{
 use crate::work::session::SessionId;
 
 /// What the menu offers: the session, whether it is saved, and whether something runs in it.
-type Key = Option<(SessionId, bool, bool)>;
+type Key = Option<(SessionId, bool, bool, bool)>;
 
 pub(super) struct SessionMenu {
     pub state: Entity<MenuState>,
@@ -46,6 +46,7 @@ impl WorkSurface {
                     s.id,
                     s.persistent && self.storage.enabled(),
                     self.has_running(s.id),
+                    self.is_archived(s.id),
                 )
             });
         if key == self.session_menu.key {
@@ -62,7 +63,7 @@ impl WorkSurface {
 
     fn session_menu_items(
         &self,
-        (id, saved, running): (SessionId, bool, bool),
+        (id, saved, running, archived): (SessionId, bool, bool, bool),
         cx: &mut Context<Self>,
     ) -> Vec<MenuItem> {
         let weak = cx.entity().downgrade();
@@ -76,6 +77,7 @@ impl WorkSurface {
                     }
                 })
         };
+        let archive = Self::archive_menu_item(weak.clone(), id, archived, running);
         let remove = MenuItem::new(
             "work-menu-remove",
             if saved {
@@ -93,15 +95,34 @@ impl WorkSurface {
         .on_click(move |_, _, cx| {
             weak.update(cx, |this, cx| {
                 if saved {
-                    this.confirm_delete = Some(id);
-                    cx.notify();
+                    this.request_delete_session(id, cx);
                 } else {
                     this.delete_session(id, cx);
                 }
             })
             .ok();
         });
-        vec![copy, MenuItem::separator(), remove]
+        vec![copy, MenuItem::separator(), remove, archive]
+    }
+
+    pub(in crate::workspace::root) fn archive_menu_item(
+        work: WeakEntity<Self>,
+        id: SessionId,
+        archived: bool,
+        running: bool,
+    ) -> MenuItem {
+        MenuItem::new(
+            "work-menu-archive",
+            if archived {
+                "Restore from archive"
+            } else {
+                "Archive session"
+            },
+        )
+        .disabled(running)
+        .on_click(move |_, _, cx| {
+            work.update(cx, |this, cx| this.toggle_archive(id, cx)).ok();
+        })
     }
 
     /// The "More" trigger; nothing when the session has no steps yet.

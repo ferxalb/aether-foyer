@@ -267,6 +267,7 @@ pub struct Workspace {
     /// Project row that fades in once after being added (never on startup load or search).
     entering_project: Option<usize>,
     selected: Option<usize>,
+    collapsed_project: Option<usize>,
     search: Entity<InputState>,
     name_input: Entity<InputState>,
     palette: Entity<CommandState>,

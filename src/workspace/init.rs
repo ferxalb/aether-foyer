@@ -81,6 +81,7 @@ impl Workspace {
             next_id: 1,
             entering_project: None,
             selected: None,
+            collapsed_project: None,
             search: controls.search,
             name_input: controls.name_input,
             palette: controls.palette,
