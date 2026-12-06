@@ -20,11 +20,13 @@ use serde_json::json;
 use super::agents::{self, Scope};
 use super::calls;
 use super::context;
+use super::images::{Images, Staged};
 use super::journal::{Journal, Recorder};
 use super::parallel::{self, Flow};
 use super::provider::{Cancel, ModelRequest, Provider, Stop};
 use super::response::{guard, not_run_reason, stop_reason_end, stream_event};
 use super::tools::paths::Root;
+use crate::work::blobs::Blobs;
 use crate::work::event::{Event, StepId};
 use crate::work::ids::SessionId;
 use crate::work::session::ProjectRef;
@@ -63,6 +65,15 @@ impl Default for Limits {
     }
 }
 
+/// Images the user attached to the turn (never to a sub-agent) and where they are kept.
+#[derive(Clone, Debug, Default)]
+pub struct Attached {
+    pub images: Vec<Staged>,
+    /// The image store. `None` for a session with no store: the images then live only as long
+    /// as this process, and a restored session says they are unavailable.
+    pub blobs: Option<Blobs>,
+}
+
 /// Repository instructions captured at submission.
 #[derive(Clone, Debug)]
 pub struct Instructions {
@@ -84,6 +95,7 @@ pub struct TurnSetup {
     /// Earlier turns of the session, oldest first (their projections).
     pub earlier: Vec<Turn>,
     pub instructions: Vec<Instructions>,
+    pub attachments: Attached,
     pub limits: Limits,
 }
 
@@ -138,6 +150,14 @@ pub fn run_turn_with(
     cancel: &Cancel,
 ) -> Result<Ended, String> {
     let cancel = &cancel.with_budget(setup.limits.wall_clock);
+    // Stored before anything is recorded: the log never names an image that is not on disk.
+    if let Some(blobs) = &setup.attachments.blobs {
+        for staged in &setup.attachments.images {
+            blobs
+                .put(&staged.data)
+                .map_err(|e| format!("could not keep the attached image {}: {e}", staged.name))?;
+        }
+    }
     let mut rec = Recorder::new(journal, setup.session, setup.project.clone(), setup.step);
     rec.turn_event(T::Submitted {
         step: setup.step,
@@ -145,6 +165,17 @@ pub fn run_turn_with(
         provider: setup.provider.name().into(),
         model: setup.model.clone(),
     })?;
+    for staged in &setup.attachments.images {
+        rec.turn_event(T::ImageAttached {
+            step: setup.step,
+            sha256: staged.info.sha256.clone(),
+            media_type: staged.info.format.media_type().into(),
+            bytes: staged.info.bytes as u64,
+            width: staged.info.width,
+            height: staged.info.height,
+            name: staged.name.clone(),
+        })?;
+    }
     for i in &setup.instructions {
         rec.turn_event(T::ContextAttached {
             step: setup.step,
@@ -194,7 +225,14 @@ fn run_in_root(
                 root,
                 declines: 0,
                 scope,
-                projector: context::Projector::new(&earlier),
+                projector: context::Projector::with_images(
+                    &earlier,
+                    Images::select(
+                        setup.attachments.blobs.as_ref(),
+                        &setup.earlier,
+                        &setup.attachments.images,
+                    ),
+                ),
             }
             .run(rec, decider, cancel)
         }

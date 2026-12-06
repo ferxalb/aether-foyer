@@ -137,6 +137,10 @@ impl Provider for OpenAi {
         self.config.name()
     }
 
+    fn accepts_images(&self) -> bool {
+        true
+    }
+
     fn endpoint(&self) -> String {
         self.config.request_url().map_or_else(
             |_| "openai:invalid".into(),

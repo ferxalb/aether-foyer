@@ -13,6 +13,7 @@ pub mod eval;
 pub mod execute;
 pub mod fixture_repo;
 pub mod footprint;
+pub mod images;
 pub mod journal;
 pub mod openai;
 pub mod parallel;
@@ -36,6 +37,8 @@ mod compaction_tests;
 mod deadline_perf;
 #[cfg(test)]
 mod deadline_tests;
+#[cfg(test)]
+mod image_loop_tests;
 #[cfg(test)]
 mod loop_bounds_tests;
 #[cfg(test)]

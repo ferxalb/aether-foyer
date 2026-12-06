@@ -20,6 +20,7 @@
 //! Model providers are deliberately absent: an instruction is recorded as an
 //! `instruction.recorded` event with no provider, and is never executed.
 
+pub mod blobs;
 pub mod budget;
 pub mod codec;
 mod codec_turn;
@@ -27,6 +28,7 @@ pub mod composer;
 pub mod environment;
 pub mod event;
 pub mod ids;
+pub mod image;
 pub mod markdown;
 pub mod output;
 pub mod process_group;
@@ -41,6 +43,8 @@ pub mod synthetic_gallery;
 pub mod store;
 pub mod turn;
 pub mod universal;
+#[cfg(test)]
+mod image_event_tests;
 #[cfg(test)]
 mod reduce_agent_tests;
 #[cfg(test)]

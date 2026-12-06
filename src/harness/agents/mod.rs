@@ -16,7 +16,7 @@
 //!   (concurrency, spawns, depth, budget) is refused at once with the reason, and the parent
 //!   keeps one request and one call so it can always read what its agents answered. Waiting
 //!   (`await_agent`) is only ever on a descendant, so waits cannot form a cycle.
-//! * **Authority is enforced where the call runs.** Descendants are [`Capability::ReadOnly`]:
+//! * **Authority is enforced where the call runs.** Descendants are [`capability::Capability::ReadOnly`]:
 //!   the schemas they see omit edits and commands, and [`permits`] refuses them again when a
 //!   call is made, whatever the model proposes. A descendant never needs the user, so its
 //!   approvals are declined.
@@ -82,7 +82,6 @@ mod tests_support;
 use std::sync::Arc;
 
 pub use budget::TreeLimits;
-pub use capability::Capability;
 pub(crate) use coordinate::{note_outcome, resolve_apply};
 pub(crate) use record::sync;
 pub use route::{Route, Routing};

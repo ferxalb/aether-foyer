@@ -30,6 +30,18 @@ pub(super) fn encode_turn(event: &TurnEvent) -> Value {
             truncated,
             ..
         } => json!({ "kind": kind, "path": path, "text": text, "truncated": truncated }),
+        E::ImageAttached {
+            sha256,
+            media_type,
+            bytes,
+            width,
+            height,
+            name,
+            ..
+        } => json!({
+            "sha256": sha256, "media_type": media_type, "bytes": bytes,
+            "width": width, "height": height, "name": name,
+        }),
         E::ModelRequested {
             request, estimate, ..
         } => json!({ "request": request, "estimate": estimate }),
@@ -157,6 +169,7 @@ pub(super) fn decode_turn(
         "render.value_changed"
             | "turn.submitted"
             | "context.attached"
+            | "image.attached"
             | "model.requested"
             | "model.text"
             | "model.completed"
@@ -268,6 +281,27 @@ fn decode_known(kind: &str, step: StepId, f: &Fields) -> Result<TurnEvent, Unsup
             text: f.str("text")?,
             truncated: f.bool("truncated").unwrap_or(false),
         },
+        "image.attached" => {
+            let sha256 = f.str("sha256")?;
+            let media_type = f.str("media_type")?;
+            let valid = crate::work::image::is_sha256(&sha256)
+                && crate::work::image::Format::from_media_type(&media_type).is_some();
+            if !valid {
+                return Err(Unsupported::InvalidFields("sha256 or media_type"));
+            }
+            E::ImageAttached {
+                step,
+                sha256,
+                media_type,
+                bytes: f
+                    .value("bytes")?
+                    .as_u64()
+                    .ok_or(Unsupported::InvalidFields("bytes"))?,
+                width: f.u32("width")?,
+                height: f.u32("height")?,
+                name: f.str("name")?,
+            }
+        }
         "model.requested" => E::ModelRequested {
             step,
             request: f.u32("request")?,

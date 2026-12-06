@@ -25,6 +25,8 @@ use crate::work::session::SessionId;
 
 mod agent;
 mod agents_view;
+mod attach;
+mod attach_view;
 mod approval;
 mod call_inspector;
 mod composer;
@@ -155,6 +157,8 @@ pub(super) struct WorkSurface {
     context: Option<ProjectContext>,
     runs: HashMap<(SessionId, StepId), Run>,
     composer: Entity<TextareaState>,
+    /// Images waiting to go with the next instruction (Agent mode).
+    tray: attach::Tray,
     /// The API key field of Settings › Agents (masked; cleared once saved).
     key_input: Entity<InputState>,
     /// The endpoint and model fields of the OpenAI family in Settings › Agents.
@@ -217,6 +221,7 @@ impl WorkSurface {
             context: None,
             runs: HashMap::new(),
             composer,
+            tray: attach::Tray::default(),
             mode: Mode::Shell,
             inspecting: None,
             expanded: HashSet::new(),
@@ -246,6 +251,8 @@ impl WorkSurface {
             if self.context.as_ref().map(|c| c.id) != Some(context.id) {
                 self.inspecting = None;
                 self.recall = None;
+                // Images never carry over to another project.
+                self.tray.clear();
                 if self
                     .confirm_delete
                     .and_then(|id| self.session(id))
@@ -349,9 +356,28 @@ impl WorkSurface {
                 return;
             }
             Intent::Instruction(text) if self.provider.configured() => {
-                if !self.start_turn(session, &context, text.clone(), cx) {
+                let Some(images) = self.images_to_send(&context) else {
+                    // Say why and keep the text and the images where they are.
+                    cx.notify();
+                    return;
+                };
+                let with_images = !images.is_empty();
+                if self.start_turn(session, &context, text.clone(), images, cx) {
+                    self.tray.clear();
+                } else if with_images {
+                    self.tray.say("The agent could not start; nothing was sent.");
+                    cx.notify();
+                    return;
+                } else {
                     self.record_instruction(session, text);
                 }
+            }
+            Intent::Instruction(_) if !self.tray.is_empty() => {
+                // Recording would silently drop the images.
+                self.tray
+                    .say("Set up an agent in Settings › Agents to send images, or remove them.");
+                cx.notify();
+                return;
             }
             Intent::Instruction(text) => self.record_instruction(session, text),
         }

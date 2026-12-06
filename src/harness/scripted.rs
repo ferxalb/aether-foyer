@@ -53,6 +53,10 @@ impl Provider for Scripted {
         "scripted"
     }
 
+    fn accepts_images(&self) -> bool {
+        true
+    }
+
     fn stream(&self, request: &ModelRequest, cancel: &Cancel, out: &mut dyn FnMut(StreamEvent)) {
         self.seen.lock().unwrap().push(request.clone());
         let reply = self.replies.lock().unwrap().pop_front();

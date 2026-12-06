@@ -36,6 +36,8 @@ mod wire;
 #[cfg(test)]
 mod chunks_tests;
 #[cfg(test)]
+mod image_tests;
+#[cfg(test)]
 mod compaction_tests;
 #[cfg(test)]
 mod responses_tests;

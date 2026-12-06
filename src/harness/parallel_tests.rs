@@ -207,6 +207,7 @@ fn a_stop_admits_no_more_reads_and_records_those_in_flight() {
         cancel: cancel.clone(),
     };
     let setup = TurnSetup {
+        attachments: Default::default(),
         session: SessionId(1),
         project: project(&repo.root),
         step: journal.inner.session.next_step_id(),

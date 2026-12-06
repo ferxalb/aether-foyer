@@ -21,6 +21,7 @@
 
 use serde_json::{Value, json};
 
+use crate::harness::images::image_parts;
 use crate::harness::openai::wire::{NO_OUTPUT, NO_VISIBLE_CONTENT, SEPARATOR, blocks, text_of};
 
 /// The canonical block holding a Responses reasoning item: `{"type": "openai_reasoning",
@@ -47,14 +48,30 @@ fn user(message: &Value, out: &mut Vec<Value>) {
         return;
     }
     let mut texts: Vec<&str> = Vec::new();
+    // With an image the content is a list of `input_text` / `input_image` parts, in order.
+    let mut parts: Vec<Value> = Vec::new();
+    let mut has_image = false;
     for block in blocks(&message["content"]) {
         match block["type"].as_str() {
             Some("tool_result") => out.push(output(block)),
-            Some("text") => texts.extend(block["text"].as_str().filter(|t| !t.is_empty())),
+            Some("text") => {
+                let text = block["text"].as_str().filter(|t| !t.is_empty());
+                texts.extend(text);
+                parts.extend(text.map(|t| json!({ "type": "input_text", "text": t })));
+            }
+            Some("image") => {
+                if let Some((media_type, data)) = image_parts(block) {
+                    has_image = true;
+                    let url = format!("data:{media_type};base64,{data}");
+                    parts.push(json!({ "type": "input_image", "image_url": url }));
+                }
+            }
             _ => {}
         }
     }
-    if !texts.is_empty() {
+    if has_image {
+        out.push(json!({ "role": "user", "content": parts }));
+    } else if !texts.is_empty() {
         out.push(json!({ "role": "user", "content": texts.join(SEPARATOR) }));
     }
 }

@@ -72,6 +72,7 @@ pub(super) fn measure(base: &Path) -> Value {
         command_stop_recorded: false,
     };
     let setup = TurnSetup {
+        attachments: Default::default(),
         session,
         project,
         step,

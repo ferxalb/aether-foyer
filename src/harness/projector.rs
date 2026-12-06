@@ -24,6 +24,7 @@ use serde_json::Value;
 
 use super::context::{Parts, notice_after, parts, push_user, text};
 use super::context_window::{Sizes, Window};
+use super::images::{Images, wire_len};
 use super::replay::Origin;
 use super::retention::{self, Fact};
 use crate::work::turn::Turn;
@@ -48,6 +49,8 @@ struct Rendered {
 
 pub struct Projector {
     parts: Vec<Parts>,
+    /// The images a request sends, for the current turn's own opening.
+    images: Images,
     /// What each earlier turn's journal says that must outlive its omission.
     facts: Vec<Vec<Fact>>,
     /// For an earlier turn with a provider compaction (its last one): the request, and the
@@ -67,13 +70,19 @@ pub struct Projector {
 }
 
 impl Projector {
-    /// `earlier`: the turns before the current one, oldest first.
+    /// `earlier`: the turns before the current one, oldest first. No image is sent.
     pub fn new(earlier: &[&Turn]) -> Self {
+        Self::with_images(earlier, Images::default())
+    }
+
+    /// Like [`Self::new`], sending the images `images` selected for the whole turn (see
+    /// `images.rs`). They are fixed when the turn starts, so every request sends the same bytes.
+    pub fn with_images(earlier: &[&Turn], images: Images) -> Self {
         let mut notice = None;
         let parts: Vec<Parts> = earlier
             .iter()
             .map(|turn| {
-                let p = parts(turn, notice.take());
+                let p = parts(turn, notice.take(), &images);
                 notice = notice_after(turn);
                 p
             })
@@ -91,6 +100,7 @@ impl Projector {
             covered,
             sizes: parts.iter().map(Parts::sizes).collect(),
             parts,
+            images,
             notice,
             rendered: None,
             native: true,
@@ -119,7 +129,7 @@ impl Projector {
         fixed: u64,
         budget: u64,
     ) -> Result<(Vec<Value>, u64), String> {
-        let parts = parts(current, self.notice.clone());
+        let parts = parts(current, self.notice.clone(), &self.images);
         self.sizes.push(parts.sizes());
         let projected = self.project(current, &parts, fixed, budget);
         self.sizes.pop();
@@ -236,7 +246,7 @@ impl Projector {
 }
 
 fn json_len(message: &Value) -> usize {
-    serde_json::to_string(message).map_or(0, |s| s.len())
+    wire_len(message)
 }
 
 fn render(

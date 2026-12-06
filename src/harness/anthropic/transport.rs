@@ -93,6 +93,10 @@ impl Provider for Anthropic {
         "anthropic"
     }
 
+    fn accepts_images(&self) -> bool {
+        true
+    }
+
     fn endpoint(&self) -> String {
         self.config.url().map_or_else(
             |_| "anthropic:invalid".into(),

@@ -44,7 +44,7 @@ enum Work {
     Wide,
 }
 
-struct Measured {
+pub(super) struct Measured {
     verified: bool,
     requests: usize,
     root_calls: usize,

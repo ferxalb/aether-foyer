@@ -173,6 +173,12 @@ pub trait Provider: Send + Sync {
         self.name().into()
     }
 
+    /// Whether the provider takes `image` content blocks. False unless it says so: an image is
+    /// never sent to a provider that has not declared it can read one.
+    fn accepts_images(&self) -> bool {
+        false
+    }
+
     /// Sends `request` and reports its response through `out`, ending with exactly one
     /// `Completed` or `Failed`.
     fn stream(&self, request: &ModelRequest, cancel: &Cancel, out: &mut dyn FnMut(StreamEvent));

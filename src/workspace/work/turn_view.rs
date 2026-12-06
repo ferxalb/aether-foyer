@@ -40,9 +40,16 @@ impl WorkSurface {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(theme.text(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(turn.text.clone()),
+                    .flex()
+                    .flex_col()
+                    .gap(theme.space(1.))
+                    .child(
+                        div()
+                            .text_size(theme.text(13.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(turn.text.clone()),
+                    )
+                    .children(attached_line(turn, theme)),
             )
             .child(turn_status(turn, theme))
     }
@@ -284,5 +291,24 @@ fn usage_line(turn: &Turn, theme: &UiTheme) -> Option<gpui_kit::Div> {
             .text_size(theme.text(11.))
             .text_color(theme.colors.muted_foreground)
             .child(parts.join(" · ")),
+    )
+}
+
+/// What the user attached to the turn, named exactly as it was recorded.
+fn attached_line(turn: &Turn, theme: &UiTheme) -> Option<gpui_kit::Div> {
+    if turn.images.is_empty() {
+        return None;
+    }
+    let names = turn
+        .images
+        .iter()
+        .map(|i| format!("{} ({}×{})", i.name, i.width, i.height))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(
+        div()
+            .text_size(theme.text(12.))
+            .text_color(theme.colors.muted_foreground)
+            .child(SharedString::from(format!("Attached: {names}"))),
     )
 }

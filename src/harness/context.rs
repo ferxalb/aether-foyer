@@ -25,6 +25,7 @@
 use serde_json::{Value, json};
 
 use super::context_window::Sizes;
+use super::images::{Images, wire_len};
 pub use super::projector::Projector;
 use super::replay::{Origin, Replay, is_compaction, replay};
 use crate::work::turn::{CallState, Turn};
@@ -103,7 +104,7 @@ pub(super) struct Parts {
     compactions: Vec<u32>,
 }
 
-pub(super) fn parts(turn: &Turn, notice: Option<String>) -> Parts {
+pub(super) fn parts(turn: &Turn, notice: Option<String>, images: &Images) -> Parts {
     let mut opening: Vec<Value> = notice.into_iter().map(text).collect();
     for a in &turn.attachments {
         let cut = if a.truncated { " (truncated)" } else { "" };
@@ -113,6 +114,8 @@ pub(super) fn parts(turn: &Turn, notice: Option<String>) -> Parts {
             a.path, a.text
         )));
     }
+    // Images first, then the instruction that refers to them.
+    opening.extend(images.blocks(turn));
     opening.push(text(turn.text.clone()));
     let answered: Vec<_> = turn
         .requests
@@ -162,7 +165,7 @@ fn user(blocks: &[Value]) -> Value {
 }
 
 fn tokens(value: &Value) -> u64 {
-    estimate(serde_json::to_string(value).map_or(0, |s| s.len() + 1))
+    estimate(wire_len(value) + 1)
 }
 
 impl Parts {

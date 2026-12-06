@@ -158,6 +158,7 @@ fn run_agent(scope: &Scope) -> Finished {
     let job = tree.job(scope.me);
     let mut journal = MemoryJournal::new(WorkSession::new(base.session, base.project.clone(), 0));
     let setup = TurnSetup {
+        attachments: Default::default(),
         session: base.session,
         project: base.project.clone(),
         step: journal.session.next_step_id(),

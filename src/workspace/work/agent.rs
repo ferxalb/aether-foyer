@@ -15,7 +15,9 @@ use super::{ProjectContext, WorkEvent, WorkSurface, delegation};
 use crate::harness::agents::{Control, TreeLimits, run_root_controlled};
 use crate::harness::provider::Cancel;
 use crate::harness::remote::{ChannelDecider, ChannelJournal, ToOwner};
-use crate::harness::turn_loop::{Decision, Instructions, Limits, TurnSetup};
+use crate::harness::images::Staged;
+use crate::harness::turn_loop::{Attached, Decision, Instructions, Limits, TurnSetup};
+use crate::work::blobs::Blobs;
 use crate::work::event::{Event, StepId};
 use crate::work::now_ms;
 use crate::work::session::SessionId;
@@ -76,11 +78,22 @@ impl WorkSurface {
         session: SessionId,
         context: &ProjectContext,
         text: String,
+        images: Vec<Staged>,
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(provider) = self.provider.current() else {
             return false;
         };
+        // Images go only to a provider that declared it reads them (the caller checked too).
+        if !images.is_empty() && !provider.accepts_images() {
+            return false;
+        }
+        let blobs = self
+            .agents
+            .dir
+            .as_deref()
+            .filter(|_| self.storage.save_history)
+            .map(Blobs::in_root);
         let Some(root) = context.folder.clone() else {
             return false;
         };
@@ -108,6 +121,10 @@ impl WorkSurface {
             shell: context.shell.clone(),
             earlier,
             instructions: Vec::new(),
+            attachments: Attached {
+                images,
+                blobs,
+            },
             limits: Limits::default(),
         };
         let (tx, rx) = async_channel::bounded(256);

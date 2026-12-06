@@ -107,6 +107,19 @@ pub enum TurnEvent {
         text: String,
         truncated: bool,
     },
+    /// An image the user attached to the turn. Only its identity and metadata are recorded:
+    /// the bytes live in the content-addressed store (`work::blobs`) under `sha256`, so the
+    /// log stays small and a restored session sends exactly the image it recorded (or says
+    /// plainly that the file is gone or damaged).
+    ImageAttached {
+        step: StepId,
+        sha256: String,
+        media_type: String,
+        bytes: u64,
+        width: u32,
+        height: u32,
+        name: String,
+    },
     /// Foyer started model request `request` (1, 2, ...).
     ModelRequested {
         step: StepId,
@@ -233,6 +246,7 @@ impl TurnEvent {
             Self::ValueChanged { step, .. }
             | Self::Submitted { step, .. }
             | Self::ContextAttached { step, .. }
+            | Self::ImageAttached { step, .. }
             | Self::ModelRequested { step, .. }
             | Self::ModelText { step, .. }
             | Self::ModelCompleted { step, .. }
@@ -256,6 +270,7 @@ impl TurnEvent {
             Self::ValueChanged { .. } => "render.value_changed",
             Self::Submitted { .. } => "turn.submitted",
             Self::ContextAttached { .. } => "context.attached",
+            Self::ImageAttached { .. } => "image.attached",
             Self::ModelRequested { .. } => "model.requested",
             Self::ModelText { .. } => "model.text",
             Self::ModelCompleted { .. } => "model.completed",

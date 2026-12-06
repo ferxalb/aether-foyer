@@ -241,6 +241,7 @@ pub(super) fn run_tree_routed(
     let repo = FixtureRepo::create(&std::env::temp_dir(), name).unwrap();
     let mut journal = MemoryJournal::new(WorkSession::new(SessionId(1), project(&repo.root), 0));
     let setup = TurnSetup {
+        attachments: Default::default(),
         session: SessionId(1),
         project: project(&repo.root),
         step: journal.session.next_step_id(),

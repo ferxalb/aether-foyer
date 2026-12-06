@@ -17,7 +17,9 @@ use super::event::StepId;
 use super::reduce::Rejected;
 use super::session::WorkSession;
 use super::step::{Step, StepKind, StepState};
-use super::turn::{Attachment, CallState, Item, ModelFailure, Request, ToolCall, Turn};
+use super::turn::{
+    Attachment, CallState, ImageAttachment, Item, ModelFailure, Request, ToolCall, Turn,
+};
 use super::turn_event::{Authority, TurnEvent};
 
 impl WorkSession {
@@ -56,6 +58,7 @@ impl WorkSession {
             E::Submitted { .. } => true,
             E::ValueChanged { .. } => unreachable!(),
             E::ContextAttached { .. } => turn.requests.is_empty(),
+            E::ImageAttached { .. } => turn.requests.is_empty() && image_fits(turn, event),
             E::ModelRequested { request, .. } => {
                 *request as usize == turn.requests.len() + 1
                     && last.is_none_or(|r| !r.in_flight())
@@ -153,10 +156,53 @@ impl WorkSession {
     }
 }
 
+/// An attached image is valid only before the first request, once per turn, within the
+/// per-turn limits, and with metadata a provider would accept. A replayed log is held to the
+/// same rules as a live one.
+fn image_fits(turn: &Turn, event: &TurnEvent) -> bool {
+    use crate::work::image::{self, Format};
+    let TurnEvent::ImageAttached {
+        sha256,
+        media_type,
+        bytes,
+        width,
+        height,
+        ..
+    } = event
+    else {
+        return false;
+    };
+    let held: u64 = turn.images.iter().map(|i| i.bytes).sum();
+    image::is_sha256(sha256)
+        && Format::from_media_type(media_type).is_some()
+        && (1..=image::MAX_BYTES as u64).contains(bytes)
+        && (1..=image::MAX_SIDE).contains(width)
+        && (1..=image::MAX_SIDE).contains(height)
+        && turn.images.len() < image::MAX_PER_TURN
+        && held + bytes <= image::MAX_TURN_BYTES as u64
+        && turn.images.iter().all(|i| i.sha256 != *sha256)
+}
+
 fn apply(turn: &mut Turn, at_ms: u64, event: &TurnEvent) {
     use TurnEvent as E;
     match event {
         E::Submitted { .. } => {}
+        E::ImageAttached {
+            sha256,
+            media_type,
+            bytes,
+            width,
+            height,
+            name,
+            ..
+        } => turn.images.push(ImageAttachment {
+            sha256: sha256.clone(),
+            media_type: media_type.clone(),
+            bytes: *bytes,
+            width: *width,
+            height: *height,
+            name: name.clone(),
+        }),
         E::ContextAttached {
             kind,
             path,

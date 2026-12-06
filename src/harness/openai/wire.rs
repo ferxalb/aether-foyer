@@ -20,6 +20,8 @@
 
 use serde_json::{Value, json};
 
+use crate::harness::images::image_parts;
+
 /// What an assistant message that only held non-portable blocks is sent as.
 pub(in crate::harness::openai) const NO_VISIBLE_CONTENT: &str =
     "[Foyer: this response had no visible content.]";
@@ -69,14 +71,30 @@ fn user(message: &Value, out: &mut Vec<Value>) {
         return;
     }
     let mut texts: Vec<&str> = Vec::new();
+    // With an image the content is a list of parts, in the order they were written.
+    let mut parts: Vec<Value> = Vec::new();
+    let mut has_image = false;
     for block in blocks(&message["content"]) {
         match block["type"].as_str() {
             Some("tool_result") => out.push(tool_message(block)),
-            Some("text") => texts.extend(block["text"].as_str().filter(|t| !t.is_empty())),
+            Some("text") => {
+                let text = block["text"].as_str().filter(|t| !t.is_empty());
+                texts.extend(text);
+                parts.extend(text.map(|t| json!({ "type": "text", "text": t })));
+            }
+            Some("image") => {
+                if let Some((media_type, data)) = image_parts(block) {
+                    has_image = true;
+                    let url = format!("data:{media_type};base64,{data}");
+                    parts.push(json!({ "type": "image_url", "image_url": { "url": url } }));
+                }
+            }
             _ => {}
         }
     }
-    if !texts.is_empty() {
+    if has_image {
+        out.push(json!({ "role": "user", "content": parts }));
+    } else if !texts.is_empty() {
         out.push(json!({ "role": "user", "content": texts.join(SEPARATOR) }));
     }
 }

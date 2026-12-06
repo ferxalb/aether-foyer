@@ -180,6 +180,7 @@ fn command_expiry(at: ExpireAt, name: &str) -> Vec<Event> {
     };
     let step = journal.inner.session.next_step_id();
     let setup = TurnSetup {
+        attachments: Default::default(),
         session,
         project,
         step,

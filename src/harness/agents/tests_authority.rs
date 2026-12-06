@@ -7,7 +7,8 @@ use serde_json::json;
 
 use super::capability::READ_TOOLS;
 use super::tests_support::*;
-use super::{Capability, TreeLimits, parse_name};
+use super::capability::Capability;
+use super::{TreeLimits, parse_name};
 use crate::harness::fixture_repo::BUGGY;
 use crate::harness::loop_tests::edit_call;
 use crate::harness::provider::Cancel;

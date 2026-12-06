@@ -3,7 +3,7 @@
 //! with execution context, setup messages, and keyboard shortcuts.
 
 use gpui_kit::{
-    Context, Focusable as _, InteractiveElement as _, ParentElement as _, SharedString,
+    Context, ExternalPaths, Focusable as _, InteractiveElement as _, ParentElement as _, SharedString,
     Styled as _, Window, div, px,
 };
 
@@ -27,6 +27,8 @@ impl WorkSurface {
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
         let focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
+        let weak = cx.entity().downgrade();
+        let tray = self.render_tray(theme, cx);
         let controls = div()
             .flex()
             .flex_wrap()
@@ -34,12 +36,42 @@ impl WorkSurface {
             .gap(theme.space(2.))
             .child(self.mode_switch(cx))
             .children(self.model_menu_trigger(theme))
+            .children(self.attach_button(cx))
             .child(div().flex_1())
             .child(
                 div()
                     .debug_selector(|| "work-submit".into())
                     .child(self.submit_button(context, cx)),
             );
+        let mut field = div()
+            .rounded(px(12.))
+            .border_1()
+            .border_color(if focused {
+                theme.colors.ring
+            } else {
+                theme.colors.border
+            })
+            .bg(theme.colors.muted.opacity(0.3))
+            .p(theme.space(2.))
+            .flex()
+            .flex_col()
+            .gap(theme.space(2.))
+            .children(tray)
+            .child(
+                Textarea::new(&self.composer)
+                    .bordered(false)
+                    .aria_label("Composer")
+                    .on_paste(move |item, _, cx| {
+                        weak.update(cx, |this, cx| this.paste_attachments(item, cx))
+                            .unwrap_or(false)
+                    }),
+            )
+            .child(controls);
+        if self.mode == Mode::Instruct {
+            field = field.on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                this.drop_attachments(paths, cx);
+            }));
+        }
         div().flex_none().child(
             div()
                 .w_full()
@@ -51,27 +83,7 @@ impl WorkSurface {
                 .flex()
                 .flex_col()
                 .gap(theme.space(2.))
-                .child(
-                    div()
-                        .rounded(px(12.))
-                        .border_1()
-                        .border_color(if focused {
-                            theme.colors.ring
-                        } else {
-                            theme.colors.border
-                        })
-                        .bg(theme.colors.muted.opacity(0.3))
-                        .p(theme.space(2.))
-                        .flex()
-                        .flex_col()
-                        .gap(theme.space(2.))
-                        .child(
-                            Textarea::new(&self.composer)
-                                .bordered(false)
-                                .aria_label("Composer"),
-                        )
-                        .child(controls),
-                )
+                .child(field)
                 .child(self.composer_note(context, theme, cx)),
         )
     }

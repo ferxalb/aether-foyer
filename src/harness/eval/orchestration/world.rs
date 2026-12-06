@@ -95,6 +95,7 @@ pub fn run_tree(
     let repo = FixtureRepo::create(base, name).map_err(|e| e.to_string())?;
     let mut journal = MemoryJournal::new(WorkSession::new(SessionId(1), project(&repo.root), 0));
     let setup = TurnSetup {
+        attachments: Default::default(),
         session: SessionId(1),
         project: project(&repo.root),
         step: journal.session.next_step_id(),

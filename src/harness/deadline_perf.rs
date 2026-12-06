@@ -72,6 +72,7 @@ fn sample(repo: &FixtureRepo, phase: &str) -> (Duration, Outcome) {
     let session = SessionId(1);
     let mut journal = MemoryJournal::new(WorkSession::new(session, project.clone(), 0));
     let setup = TurnSetup {
+        attachments: Default::default(),
         session,
         project,
         step: journal.session.next_step_id(),

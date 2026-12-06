@@ -153,6 +153,7 @@ pub fn run_as<D: Decider>(
         })
         .unwrap_or_default();
     let setup = TurnSetup {
+        attachments: Default::default(),
         session: journal.session.id,
         project: project(&root),
         step: journal.session.next_step_id(),

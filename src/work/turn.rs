@@ -136,6 +136,18 @@ pub struct Attachment {
     pub truncated: bool,
 }
 
+/// An image the user attached to the turn: identity and metadata only. The bytes are in the
+/// content-addressed store (`work::blobs`) under `sha256`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImageAttachment {
+    pub sha256: String,
+    pub media_type: String,
+    pub bytes: u64,
+    pub width: u32,
+    pub height: u32,
+    pub name: String,
+}
+
 /// How a sub-agent ended (cut 005.4.1), as recorded by `agent.ended`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AgentEnd {
@@ -174,6 +186,8 @@ pub struct Turn {
     pub provider: String,
     pub model: String,
     pub attachments: Vec<Attachment>,
+    /// Images attached to the user's instruction, in the order they were attached.
+    pub images: Vec<ImageAttachment>,
     pub requests: Vec<Request>,
     pub calls: Vec<ToolCall>,
     /// Sub-agents in start order (empty unless the turn delegated).
@@ -189,6 +203,7 @@ impl Turn {
             provider,
             model,
             attachments: Vec::new(),
+            images: Vec::new(),
             requests: Vec::new(),
             calls: Vec::new(),
             agents: Vec::new(),
