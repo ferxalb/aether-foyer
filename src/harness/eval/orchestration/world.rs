@@ -13,7 +13,7 @@ use crate::harness::fixture_repo::FixtureRepo;
 use crate::harness::journal::MemoryJournal;
 use crate::harness::provider::Cancel;
 use crate::harness::testkit::{ScriptedUser, project};
-use crate::harness::turn_loop::{Ended, Limits, TurnSetup};
+use crate::harness::turn_loop::{Ended, Instructions, Limits, TurnSetup};
 use crate::work::ids::SessionId;
 use crate::work::session::WorkSession;
 use crate::work::turn::{AgentEnd, Turn};
@@ -105,7 +105,16 @@ pub fn run_tree(
         root: repo.root.clone(),
         shell: "/bin/sh".into(),
         earlier: Vec::new(),
-        instructions: Vec::new(),
+        // As the single-agent runner does, so both profiles send the same bytes.
+        instructions: std::fs::read_to_string(repo.root.join("AGENTS.md"))
+            .map(|text| {
+                vec![Instructions {
+                    path: "AGENTS.md".into(),
+                    text,
+                    truncated: false,
+                }]
+            })
+            .unwrap_or_default(),
         limits,
     };
     let started = Instant::now();
