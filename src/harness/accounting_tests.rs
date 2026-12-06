@@ -162,3 +162,30 @@ fn projection_bytes_are_not_the_provider_request_bytes() {
     assert!(!body.to_string().contains("encrypted_content"));
     assert!(projection > 500);
 }
+
+#[test]
+fn compaction_tokens_are_reported_apart_from_the_prompt_and_the_output() {
+    let mut u = Usage {
+        input: Some(23_000),
+        output: Some(1_000),
+        cache_read: Some(0),
+        cache_write: Some(0),
+        ..Default::default()
+    };
+    assert_eq!(compaction_tokens(&u), None, "never zero when nothing ran");
+    u.compaction_input = Some(180_000);
+    u.compaction_output = Some(3_500);
+    assert_eq!(compaction_tokens(&u), Some(183_500));
+    let p = prompt(Family::Anthropic, &u).unwrap();
+    assert_eq!(
+        p.tokens(),
+        23_000,
+        "the prompt does not include the compaction run"
+    );
+    let estimate = compare(Family::Anthropic, 23_000, &u).unwrap();
+    assert_eq!(
+        estimate.delta(),
+        0,
+        "so the estimate is compared with the prompt alone"
+    );
+}

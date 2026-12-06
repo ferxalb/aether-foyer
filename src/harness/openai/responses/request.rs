@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::harness::openai::config::{OpenAiConfig, WIRE_EFFORTS};
 use crate::harness::provider::ModelRequest;
+use crate::harness::replay::native_compaction;
 
 pub fn body(request: &ModelRequest, config: &OpenAiConfig) -> Value {
     let dialect = &config.dialect;
@@ -52,6 +53,15 @@ pub fn body(request: &ModelRequest, config: &OpenAiConfig) -> Value {
     if dialect.store_false {
         body["store"] = json!(false);
         body["include"] = json!(["reasoning.encrypted_content"]);
+    }
+    // Only OpenAI's own API (`store_false` is its dialect) and the models documented to
+    // compact; the item comes back in the stream and is replayed by `wire`.
+    if dialect.store_false
+        && let Some(threshold) = config.compaction
+        && native_compaction("openai", &request.model)
+    {
+        body["context_management"] =
+            json!([{ "type": "compaction", "compact_threshold": threshold }]);
     }
     body
 }

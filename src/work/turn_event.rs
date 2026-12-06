@@ -24,6 +24,11 @@ pub struct Usage {
     /// Reasoning tokens, a part of `output` (never added to it). Only a provider that reports
     /// them separately sets it (OpenAI); Anthropic bills thinking inside `output` and says no more.
     pub reasoning: Option<u64>,
+    /// Tokens the provider spent compacting the conversation inside this request: billed, and
+    /// not part of `input` and `output` above (Anthropic reports them apart, in
+    /// `usage.iterations`). Unreported unless a compaction ran.
+    pub compaction_input: Option<u64>,
+    pub compaction_output: Option<u64>,
 }
 
 /// Who authorized a tool to start.

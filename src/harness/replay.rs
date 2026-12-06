@@ -28,7 +28,7 @@
 
 use serde_json::{Value, json};
 
-use super::provider::OPENAI_REASONING;
+use super::provider::{ANTHROPIC_COMPACTION, OPENAI_COMPACTION, OPENAI_REASONING};
 use crate::work::turn::Turn;
 
 /// Who produced a turn's responses.
@@ -46,11 +46,49 @@ impl Origin {
         }
     }
 
+    /// Whether this provider and model take part in native compaction.
+    pub fn native_compaction(&self) -> bool {
+        native_compaction(&self.provider, &self.model)
+    }
+
     /// Whether this provider and model drop its reasoning items once the prefix changed:
     /// OpenAI's own API with `gpt-6.2` or later (`gpt-6.2-mini`, `gpt-7`, ...). A compatible
     /// server is not assumed to behave like it.
     pub fn prefix_bound(&self) -> bool {
         self.provider == "openai" && gpt_version(&self.model).is_some_and(|v| v >= (6, 2))
+    }
+}
+
+/// Models documented to take part in native compaction: Anthropic's `compact_20260112` edit and
+/// OpenAI's Responses `compaction` item. Anything else is never asked to compact, and a
+/// compaction it did not produce is never sent to it.
+pub fn native_compaction(provider: &str, model: &str) -> bool {
+    const ANTHROPIC: [&str; 9] = [
+        "claude-fable-5",
+        "claude-mythos-",
+        "claude-opus-5",
+        "claude-sonnet-5",
+        "claude-haiku-5",
+        "claude-opus-4-6",
+        "claude-opus-4-7",
+        "claude-opus-4-8",
+        "claude-sonnet-4-6",
+    ];
+    match provider {
+        "anthropic" => ANTHROPIC.iter().any(|p| model.starts_with(p)),
+        "openai" => gpt_version(model).is_some_and(|v| v >= (6, 0)),
+        _ => false,
+    }
+}
+
+/// Whether `block` is a provider compaction that can be sent back: one with a summary
+/// (Anthropic leaves `content` null when nothing was compacted) or an encrypted payload.
+pub fn is_compaction(block: &Value) -> bool {
+    let filled = |v: &Value| v.as_str().is_some_and(|s| !s.is_empty());
+    match block["type"].as_str() {
+        Some(ANTHROPIC_COMPACTION) => filled(&block["content"]),
+        Some(OPENAI_COMPACTION) => filled(&block["item"]["encrypted_content"]),
+        _ => false,
     }
 }
 
@@ -83,6 +121,12 @@ impl Replay {
         match block["type"].as_str() {
             Some("thinking" | "redacted_thinking") => self.same_origin && self.same_window,
             Some(OPENAI_REASONING) => self.same_origin && (self.same_window || !self.prefix_bound),
+            // A compaction is opaque state of the provider that wrote it, bound to nothing
+            // else: only that provider and model can read it, and an empty one means nothing
+            // was compacted.
+            Some(ANTHROPIC_COMPACTION | OPENAI_COMPACTION) => {
+                self.same_origin && is_compaction(block)
+            }
             _ => true,
         }
     }

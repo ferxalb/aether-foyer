@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use super::summary::{merge_usage, message_text, stop_reason};
-use super::wire::REASONING_BLOCK;
+use super::wire::{COMPACTION_BLOCK, REASONING_BLOCK};
 use crate::harness::openai::chunks::{MAX_CALLS, MAX_TOOL_INPUT, made_up_id};
 use crate::harness::openai::{assemble::Assemble, errors};
 use crate::harness::provider::{Completion, ErrorKind, ProposedCall, ProviderError, StreamEvent};
@@ -36,6 +36,8 @@ enum Block {
     Text(String),
     Call(Call),
     Reasoning(Value),
+    /// A `compaction` item, kept exactly as the server sent it.
+    Compaction(Value),
 }
 
 struct Call {
@@ -225,9 +227,21 @@ impl Assembler {
                 out.extend(self.report(at));
             }
             Some("reasoning") => self.keep_reasoning(index, item),
+            Some("compaction") => self.keep_compaction(index, item),
             _ => {}
         }
         Ok(())
+    }
+
+    /// The item is the model's only memory of what it replaced, so it is kept whole, unread.
+    fn keep_compaction(&mut self, index: u64, item: &Value) {
+        let encrypted = item["encrypted_content"].as_str().unwrap_or_default();
+        if encrypted.is_empty() || encrypted.len() > MAX_REASONING || self.at.contains_key(&index)
+        {
+            return;
+        }
+        self.blocks.push(Block::Compaction(item.clone()));
+        self.at.insert(index, self.blocks.len() - 1);
     }
 
     fn keep_reasoning(&mut self, index: u64, item: &Value) {
@@ -337,6 +351,7 @@ impl Assembler {
                     json!({ "type": "tool_use", "id": c.id, "name": c.name, "input": c.input })
                 }
                 Block::Reasoning(item) => json!({ "type": REASONING_BLOCK, "item": item }),
+                Block::Compaction(item) => json!({ "type": COMPACTION_BLOCK, "item": item }),
             })
             .collect();
         self.done = true;

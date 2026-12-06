@@ -221,6 +221,8 @@ impl Turn {
             cache_read: sum(|u| u.cache_read),
             cache_write: sum(|u| u.cache_write),
             reasoning: sum(|u| u.reasoning),
+            compaction_input: sum(|u| u.compaction_input),
+            compaction_output: sum(|u| u.compaction_output),
         }
     }
 }

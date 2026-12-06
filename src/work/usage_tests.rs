@@ -45,6 +45,7 @@ fn a_log_written_before_reasoning_existed_decodes_with_it_unreported() {
             cache_read: None,
             cache_write: Some(2),
             reasoning: None,
+            ..Default::default()
         }
     );
     let bare = line_with(json!({}));
@@ -124,6 +125,41 @@ fn a_turns_totals_skip_unreported_values_and_stay_unreported_when_none_exist() {
             cache_read: None,
             cache_write: None,
             reasoning: Some(4),
+            ..Default::default()
         }
     );
+}
+
+#[test]
+fn compaction_usage_is_written_only_when_reported_and_summed_over_a_turn() {
+    let line = encode(&completed(Usage::default()), 5);
+    assert!(
+        line["usage"].get("compaction_input").is_none(),
+        "old shape when absent"
+    );
+    let ran = Usage {
+        compaction_input: Some(180_000),
+        compaction_output: Some(3_500),
+        ..Default::default()
+    };
+    let line = encode(&completed(ran), 5);
+    assert_eq!(line["usage"]["compaction_input"], 180_000);
+    assert_eq!(decoded(&line.to_string()), ran, "and it comes back");
+    let odd = line_with(json!({"compaction_input": "many", "compaction_output": -1}));
+    assert_eq!(
+        decoded(&odd),
+        Usage::default(),
+        "malformed is unreported, not zero"
+    );
+
+    let mut turn = Turn::new(String::new(), "anthropic".into(), "m".into());
+    turn.requests.push(request(1, ran));
+    turn.requests.push(request(2, Usage::default()));
+    turn.requests.push(request(3, ran));
+    let total = turn.usage();
+    assert_eq!(
+        (total.compaction_input, total.compaction_output),
+        (Some(360_000), Some(7_000))
+    );
+    assert_eq!(total.input, None);
 }

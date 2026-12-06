@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use super::assemble::Assembler;
 use super::errors;
-use super::request::{AnthropicConfig, body, headers};
+use super::request::{AnthropicConfig, body, has_edit, headers};
 use super::sse::SseParser;
 use crate::harness::provider::{
     Cancel, ErrorKind, ModelRequest, Provider, ProviderError, StreamEvent,
@@ -71,7 +71,7 @@ impl Anthropic {
     ) -> Result<(), ProviderError> {
         let (tx, rx) = sync_channel(QUEUE);
         let mut request = self.agent.post(url);
-        for (name, value) in headers(&self.config) {
+        for (name, value) in headers(&self.config, has_edit(payload)) {
             request = request.set(name, &value);
         }
         let payload = payload.to_string();

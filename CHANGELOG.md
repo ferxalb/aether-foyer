@@ -6,6 +6,73 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- The Agent model menu includes updated OpenAI and Claude catalogs and retains custom model IDs for each endpoint.
+
+- The Agent composer shows readable model names and lets you select reasoning effort from the model menu.
+
+- The Agent composer footer shows the provider and keyboard shortcuts on one line.
+  The model remains visible in the selector, and setup messages can still wrap.
+
+- **Native compaction (cut 005.3.7, not yet built or run).** Foyer now asks the providers'
+  documented server-side compaction to run, and uses its result. Anthropic: the
+  `compact_20260112` edit (trigger 100,000 input tokens, never below the documented 50,000,
+  beta `compact-2026-01-12`, joined with other betas); the response's `compaction` block,
+  summary delivered in one `compaction_delta`, is recorded exactly as received and sent back
+  verbatim with the edit. OpenAI (Responses API on OpenAI's own endpoint only): `context_management`
+  with a `compaction` entry (threshold 100,000); the `compaction` item is kept whole (empty
+  ones are not) as an `openai_compaction` block and replayed in the place it was produced. It
+  is requested only for the models listed as supporting it (Anthropic's 5-series, Mythos and
+  Opus/Sonnet 4.6+ ids; `claude-haiku-4-5` is left out because the documentation disagrees
+  with itself; OpenAI `gpt-6` and later) and `AnthropicConfig::compaction` /
+  `OpenAiConfig::compaction` (`None`) turn it off. The projection treats the latest compaction
+  as covering everything before its response, but only for the provider and model that wrote
+  it: the opening of that turn and the response onward are sent, earlier turns are not and do
+  not count against the budget. Another model, an empty compaction (`content: null`), or a
+  session that still exceeds the budget fall back to the window selection, unchanged. The
+  journal is never rewritten; the projection is derived from it, live and restored, and
+  messages after the compaction keep their signed or encrypted reasoning untouched. Anthropic's
+  compaction run is accounted apart: `Usage` gains `compaction_input` / `compaction_output`,
+  read from the `compaction` entries of `usage.iterations` (the documentation shows the list
+  only in a non-streaming response, so both `message_start` and `message_delta` are read and
+  the latest report wins), journaled only when reported, summed per turn, and never added to
+  the prompt or output counts or to the estimate comparison (`accounting::compaction_tokens`).
+  OpenAI documents no separate compaction usage, so none is reported. The edit and beta header
+  are also sent whenever a request carries a compaction block, even with compaction turned
+  off, as the documentation requires; the API compacts at its own default trigger (150,000
+  input tokens) when none is sent, so the edit then carries a trigger of 10,000,000 that no
+  context window reaches. Every `compaction` iteration of a report counts once; the same
+  cumulative report arriving in `message_start` and `message_delta` is not added twice, and a
+  later report that lists fewer entries does not lower it. OpenAI
+  items are replayed in the order produced, the digest after the results that follow the
+  compaction, and Anthropic's `tool_result` blocks stay first in their message with the digest
+  after them. Verified against the documentation: the request parameters, the `compaction`
+  block and `compaction_delta` (`delta.content`), the response-start placement, pruning
+  before the latest compaction, and `usage.iterations` entries. Not shown raw by the
+  documentation, so unconfirmed: the SSE JSON of a compaction block, the exact fields of
+  OpenAI's `compaction` item beyond `encrypted_content` (the item is kept whole), and which
+  OpenAI models support it (only `gpt-6` and later are asked). OpenAI's `configuration_update`
+  item is only emitted for conversations that contain one, which Foyer never sends. The
+  standalone `/responses/compact` endpoint is not used. New tests:
+  `compaction_tests.rs` (projection, fallbacks, in-turn compaction, restore) and adapter tests
+  beside each provider. Not compiled or run locally (CI only).
+
+- **Evidence-aware context retention (cut 005.3.8, not yet built or run).** When the window
+  leaves earlier turns out, the omission note now also carries a bounded digest
+  (`src/harness/retention.rs`, at most 1,800 bytes) of what those turns' recorded journal
+  established: the user's constraint sentences (lines with words such as must, never, only,
+  avoid), actions the user declined or Foyer did not allow, failures and unknown outcomes that
+  no later identical call fixed (with the end of the failing output), applied file edits, and
+  commands that succeeded. It is derived deterministically from the turns, with no extra model
+  call, memory store, dependency or stored data, so a restored session retains exactly what the
+  live one did, and it depends only on which turns are left out, so it is stable while the
+  window stays put. With a native compaction (cut 005.3.7) the same digest, built from the journal for what the compaction covered, follows the provider's summary and says the journal wins where they disagree. Each line names its turn and call. Constraint lines are keyword candidates, labelled as such, and nothing in Foyer reads them as authority. The digest sits in the note's own block; kept messages and the signed or
+  encrypted reasoning in them are replayed exactly as before, and reasoning is never quoted.
+  The window reserves the digest's worst case only when a session has something to retain, so
+  sessions without such facts select the same windows as before. New tests
+  (`retention_tests.rs`) cover each kind of fact, fixed failures dropping out, the bound and
+  the budget, identical replay of kept blocks, and restore/request stability. Not compiled or
+  run locally (CI only).
+
 - **Context-aware retrieval (cut 005.3.3).** `search_text` accepts optional `context_lines`
   (0–10) and `max_matches` (1–100). Context lines keep their path and line number
   (`path-N- text`), overlapping or adjacent excerpts merge, `--` separates excerpts that are

@@ -21,6 +21,7 @@ pub mod provider;
 pub mod remote;
 pub mod replay;
 mod response;
+mod retention;
 pub mod scripted;
 pub mod testkit;
 pub mod tools;
@@ -28,6 +29,10 @@ pub mod turn_loop;
 
 #[cfg(test)]
 mod accounting_tests;
+#[cfg(test)]
+mod compaction_tests;
+#[cfg(test)]
+mod compaction_tests;
 #[cfg(test)]
 mod deadline_perf;
 #[cfg(test)]
@@ -52,3 +57,5 @@ mod reasoning_lab;
 mod reasoning_tests;
 #[cfg(test)]
 mod reasoning_window_tests;
+#[cfg(test)]
+mod retention_tests;

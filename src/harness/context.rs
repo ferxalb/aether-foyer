@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use super::context_window::Sizes;
 pub use super::projector::Projector;
-use super::replay::{Origin, Replay, replay};
+use super::replay::{Origin, Replay, is_compaction, replay};
 use crate::work::turn::{CallState, Turn};
 use crate::work::turn_event::Outcome;
 
@@ -99,6 +99,8 @@ pub(super) struct Parts {
     origin: Origin,
     opening: Vec<Value>,
     answered: Vec<(u32, Value, Vec<Value>)>,
+    /// The requests whose response carries a provider compaction (see `projector.rs`).
+    compactions: Vec<u32>,
 }
 
 pub(super) fn parts(turn: &Turn, notice: Option<String>) -> Parts {
@@ -112,7 +114,7 @@ pub(super) fn parts(turn: &Turn, notice: Option<String>) -> Parts {
         )));
     }
     opening.push(text(turn.text.clone()));
-    let answered = turn
+    let answered: Vec<_> = turn
         .requests
         .iter()
         // Failed or interrupted: nothing of it is sent back.
@@ -128,10 +130,20 @@ pub(super) fn parts(turn: &Turn, notice: Option<String>) -> Parts {
             (request, message, results)
         })
         .collect();
+    let compactions = answered
+        .iter()
+        .filter(|(_, message, _)| {
+            message["content"]
+                .as_array()
+                .is_some_and(|blocks| blocks.iter().any(is_compaction))
+        })
+        .map(|(request, _, _)| *request)
+        .collect();
     Parts {
         origin: Origin::of(turn),
         opening,
         answered,
+        compactions,
     }
 }
 
@@ -156,7 +168,11 @@ fn tokens(value: &Value) -> u64 {
 impl Parts {
     pub(super) fn sizes(&self) -> Sizes {
         let request = |(n, message, results): &(u32, Value, Vec<Value>)| {
-            let results = if results.is_empty() { 0 } else { tokens(&user(results)) };
+            let results = if results.is_empty() {
+                0
+            } else {
+                tokens(&user(results))
+            };
             (*n, tokens(message) + results)
         };
         Sizes {
@@ -173,10 +189,26 @@ impl Parts {
         current: &Origin,
         same_window: impl Fn(u32) -> bool,
     ) {
+        self.append_from(out, current, same_window, None);
+    }
+
+    /// Like [`Self::append`]. `from`: a provider compaction in that request's response; the
+    /// requests before it are covered by it and not sent (the opening is), and the text, if
+    /// any, goes after the compaction's message and its results.
+    pub(super) fn append_from(
+        &self,
+        out: &mut Vec<Value>,
+        current: &Origin,
+        same_window: impl Fn(u32) -> bool,
+        from: Option<(u32, Option<&str>)>,
+    ) {
         push_user(out, self.opening.clone());
         let same_origin = self.origin == *current;
         let prefix_bound = self.origin.prefix_bound();
         for (request, message, results) in &self.answered {
+            if from.is_some_and(|(r, _)| *request < r) {
+                continue;
+            }
             let rule = Replay {
                 same_origin,
                 same_window: same_window(*request),
@@ -186,7 +218,17 @@ impl Parts {
             if !results.is_empty() {
                 push_user(out, results.clone());
             }
+            if let Some((r, Some(kept))) = from
+                && *request == r
+            {
+                push_user(out, vec![text(kept)]);
+            }
         }
+    }
+
+    /// The requests whose response carries a compaction a provider can read back.
+    pub(super) fn compactions(&self) -> &[u32] {
+        &self.compactions
     }
 
     pub(super) fn origin(&self) -> &Origin {

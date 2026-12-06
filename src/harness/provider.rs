@@ -23,6 +23,13 @@ use crate::work::turn_event::Usage;
 /// leaves it out of its requests, and nothing invalidates it, unlike Anthropic's thinking.
 pub const OPENAI_REASONING: &str = "openai_reasoning";
 
+/// The content block in which the OpenAI adapter keeps the `compaction` item of the Responses
+/// API (`{"type": "openai_compaction", "item": {"type": "compaction", "id", "encrypted_content"}}`),
+/// exactly as received. Anthropic's compaction block is kept as it is, with its own type.
+pub const OPENAI_COMPACTION: &str = "openai_compaction";
+/// The type of Anthropic's compaction content block.
+pub const ANTHROPIC_COMPACTION: &str = "compaction";
+
 /// A tool as the model sees it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolSpec {

@@ -12,13 +12,28 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::harness::provider::{ModelRequest, OPENAI_REASONING};
+use crate::harness::provider::{
+    ANTHROPIC_COMPACTION, ModelRequest, OPENAI_COMPACTION, OPENAI_REASONING,
+};
+use crate::harness::replay::native_compaction;
 
 pub const DEFAULT_ENDPOINT: &str = "https://api.anthropic.com";
 pub const API_VERSION: &str = "2026-10-21";
 pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
 /// Models offered in the model picker. Any model id can be configured.
-pub const MODELS: [&str; 3] = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+pub const MODELS: [&str; 4] = [
+    "claude-fable-5-2",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
+];
+/// Input tokens at which the API compacts the conversation by default (its minimum is 50,000).
+pub const DEFAULT_COMPACTION: u64 = 100_000;
+const MIN_COMPACTION: u64 = 50_000;
+/// The trigger sent when compaction is turned off but a request still carries a compaction
+/// block, so the edit the API requires cannot start a new compaction: the API's default
+/// trigger is 150,000 input tokens, which would. No context window comes near this value.
+const NEVER_COMPACT: u64 = 10_000_000;
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// An API key. Its `Debug` never shows it; it is never written to history or logs.
@@ -60,6 +75,10 @@ pub struct AnthropicConfig {
     pub stall: Duration,
     /// Retries of a request that failed before any output.
     pub max_retries: u32,
+    /// Server-side compaction (`compact_20260112`, beta `compact-2026-01-12`): the input
+    /// tokens at which the API summarizes the conversation so far, for the models documented
+    /// to support it. `None` turns it off. Foyer's own context window stays the fallback.
+    pub compaction: Option<u64>,
 }
 
 impl AnthropicConfig {
@@ -70,6 +89,7 @@ impl AnthropicConfig {
             fallbacks: false,
             stall: Duration::from_secs(120),
             max_retries: 3,
+            compaction: Some(DEFAULT_COMPACTION),
         }
     }
 
@@ -132,14 +152,41 @@ pub fn body(request: &ModelRequest, config: &AnthropicConfig) -> Value {
     if config.fallbacks {
         body["fallbacks"] = json!("default");
     }
+    let holds = request.messages.iter().any(holds_compaction);
+    let wanted = config.compaction.is_some() && native_compaction("anthropic", &request.model);
+    // The documentation requires the edit on every request that carries a compaction block,
+    // whatever the setting says now. The API compacts at its own default trigger when none is
+    // sent, so a disabled setting sends one that is never reached.
+    if wanted || holds {
+        let value = match config.compaction {
+            Some(trigger) if wanted => trigger.max(MIN_COMPACTION),
+            _ => NEVER_COMPACT,
+        };
+        body["context_management"] = json!({ "edits": [{
+            "type": "compact_20260112",
+            "trigger": { "type": "input_tokens", "value": value },
+        }]});
+    }
     body
+}
+
+fn holds_compaction(message: &Value) -> bool {
+    let blocks = message["content"].as_array();
+    blocks.is_some_and(|c| c.iter().any(|b| b["type"] == ANTHROPIC_COMPACTION))
+}
+
+/// Whether a serialized request body carries the compaction edit (an unescaped key, which no
+/// message text can produce).
+pub fn has_edit(payload: &str) -> bool {
+    payload.contains("\"context_management\":{\"edits\"")
 }
 
 /// The messages as this API takes them. The transcript is shared by every provider, and the
 /// OpenAI adapter keeps its reasoning items in it; they mean nothing here and are left out
 /// (nothing is copied when there are none). A message left without content says so.
 fn portable(messages: &[Value]) -> Cow<'_, [Value]> {
-    let foreign = |block: &Value| block["type"] == OPENAI_REASONING;
+    let foreign =
+        |block: &Value| block["type"] == OPENAI_REASONING || block["type"] == OPENAI_COMPACTION;
     let holds = |m: &Value| {
         m["content"]
             .as_array()
@@ -167,14 +214,22 @@ fn portable(messages: &[Value]) -> Cow<'_, [Value]> {
     )
 }
 
-pub fn headers(config: &AnthropicConfig) -> Vec<(&'static str, String)> {
+/// `edit`: the body carries the compaction edit (see [`has_edit`]).
+pub fn headers(config: &AnthropicConfig, edit: bool) -> Vec<(&'static str, String)> {
     let mut headers = vec![
         ("content-type", "application/json".to_string()),
         ("anthropic-version", API_VERSION.to_string()),
         ("x-api-key", config.key.expose().to_string()),
     ];
+    let mut betas = Vec::new();
     if config.fallbacks {
-        headers.push(("anthropic-beta", "server-side-fallback-2026-07-01".into()));
+        betas.push("server-side-fallback-2026-07-01");
+    }
+    if config.compaction.is_some() || edit {
+        betas.push("compact-2026-01-12");
+    }
+    if !betas.is_empty() {
+        headers.push(("anthropic-beta", betas.join(",")));
     }
     headers
 }

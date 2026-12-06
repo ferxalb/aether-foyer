@@ -105,6 +105,14 @@ fn encode_usage(usage: &Usage) -> Value {
     if let Some(reasoning) = usage.reasoning {
         value["reasoning"] = json!(reasoning);
     }
+    for (key, tokens) in [
+        ("compaction_input", usage.compaction_input),
+        ("compaction_output", usage.compaction_output),
+    ] {
+        if let Some(tokens) = tokens {
+            value[key] = json!(tokens);
+        }
+    }
     value
 }
 
@@ -183,6 +191,8 @@ impl Fields<'_> {
             cache_read: get("cache_read"),
             cache_write: get("cache_write"),
             reasoning: get("reasoning"),
+            compaction_input: get("compaction_input"),
+            compaction_output: get("compaction_output"),
         }
     }
 }

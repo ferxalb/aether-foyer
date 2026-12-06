@@ -10,6 +10,8 @@ mod transport;
 
 pub mod fixture;
 #[cfg(test)]
+mod compaction_tests;
+#[cfg(test)]
 mod tests;
 
 pub use request::{AnthropicConfig, ApiKey};

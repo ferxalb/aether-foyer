@@ -52,6 +52,9 @@ pub struct Window<'a> {
     prefix: Vec<u64>,
     fixed: u64,
     budget: u64,
+    /// Extra estimated tokens carried by the omission note when turns are left out (the
+    /// retained facts of `retention.rs`).
+    reserve: u64,
 }
 
 impl<'a> Window<'a> {
@@ -67,7 +70,14 @@ impl<'a> Window<'a> {
             prefix,
             fixed,
             budget,
+            reserve: 0,
         }
+    }
+
+    /// The omission note also carries up to `tokens` estimated tokens of retained facts.
+    pub fn with_reserve(mut self, tokens: u64) -> Self {
+        self.reserve = tokens;
+        self
     }
 
     /// How many earlier turns the request of turn `k` sent before request `before` left
@@ -77,7 +87,7 @@ impl<'a> Window<'a> {
         let current = self.turns[k].upto(before);
         // Leaving out `s` turns keeps `prefix[k] - prefix[s]`; the note is added once `s > 0`.
         let fits = |s: usize| {
-            let note = if s > 0 { NOTE } else { 0 };
+            let note = if s > 0 { NOTE + self.reserve } else { 0 };
             self.fixed + (self.prefix[k] - self.prefix[s]) + current + note <= self.budget
         };
         // Beyond the note's step the estimate only shrinks as `s` grows, so search.
@@ -104,7 +114,7 @@ impl<'a> Window<'a> {
 
     /// The estimate of turn `k`'s next request with every earlier turn left out.
     pub fn alone(&self, k: usize) -> u64 {
-        let note = if k > 0 { NOTE } else { 0 };
+        let note = if k > 0 { NOTE + self.reserve } else { 0 };
         self.fixed + self.turns[k].upto(None) + note
     }
 }

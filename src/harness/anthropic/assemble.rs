@@ -142,6 +142,12 @@ impl Assembler {
                     return Err(protocol("a tool call's input is too large"));
                 }
             }
+            // The summary arrives whole, in one delta; the block is sent back as it is.
+            "compaction_delta" => {
+                block
+                    .value
+                    .insert("content".into(), json!(field("content")));
+            }
             "thinking_delta" => append(&mut block.value, "thinking", field("thinking")),
             "signature_delta" => append(&mut block.value, "signature", field("signature")),
             "citations_delta" => {
@@ -225,11 +231,34 @@ impl Assembler {
     fn merge_usage(&mut self, usage: Option<&Value>) {
         let Some(u) = usage else { return };
         let get = |k: &str| u.get(k).and_then(Value::as_u64);
+        // Compaction runs are listed apart: the top-level counts leave them out, and they are
+        // billed. Every compaction entry of a report counts once (a request can compact more
+        // than once); reports are cumulative, see `largest`.
+        let iterations = |key: &str| {
+            let list = u.get("iterations").and_then(Value::as_array)?;
+            list.iter()
+                .filter(|i| i.get("type").and_then(Value::as_str) == Some("compaction"))
+                .filter_map(|i| i.get(key).and_then(Value::as_u64))
+                .reduce(u64::saturating_add)
+        };
+        let (compaction_input, compaction_output) =
+            (iterations("input_tokens"), iterations("output_tokens"));
         let u = &mut self.usage;
+        u.compaction_input = largest(compaction_input, u.compaction_input);
+        u.compaction_output = largest(compaction_output, u.compaction_output);
         u.input = get("input_tokens").or(u.input);
         u.output = get("output_tokens").or(u.output);
         u.cache_read = get("cache_read_input_tokens").or(u.cache_read);
         u.cache_write = get("cache_creation_input_tokens").or(u.cache_write);
+    }
+}
+
+/// Usage reports are cumulative, so a report never adds to an earlier one (the same list can
+/// arrive in `message_start` and again in `message_delta`) and a later one never lowers it.
+fn largest(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
     }
 }
 

@@ -26,6 +26,8 @@ use crate::harness::openai::wire::{NO_OUTPUT, NO_VISIBLE_CONTENT, SEPARATOR, blo
 /// The canonical block holding a Responses reasoning item: `{"type": "openai_reasoning",
 /// "item": {...}}`. Other providers' adapters leave it out.
 pub const REASONING_BLOCK: &str = crate::harness::provider::OPENAI_REASONING;
+/// The canonical block holding a Responses `compaction` item, exactly as received.
+pub const COMPACTION_BLOCK: &str = crate::harness::provider::OPENAI_COMPACTION;
 
 pub fn input(canonical: &[Value]) -> Vec<Value> {
     let mut out = Vec::with_capacity(canonical.len() + 1);
@@ -119,6 +121,11 @@ fn assistant(message: &Value, out: &mut Vec<Value>) {
             Some("tool_use") => {
                 items.flush_text();
                 items.push(call(block));
+            }
+            // Opaque and encrypted: sent back as received, in the place it was produced.
+            Some(COMPACTION_BLOCK) if block["item"].is_object() => {
+                items.flush_text();
+                items.push(block["item"].clone());
             }
             Some(REASONING_BLOCK) if block["item"].is_object() => {
                 items.flush_text();
