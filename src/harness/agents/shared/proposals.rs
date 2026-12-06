@@ -19,6 +19,7 @@ use crate::harness::tools::coord::MAX_PROPOSALS;
 use crate::harness::tools::edit::PreparedEdit;
 use crate::work::turn::CallState;
 
+#[derive(Debug)]
 pub enum Body {
     Edit {
         path: String,
@@ -59,6 +60,7 @@ impl Status {
     }
 }
 
+#[derive(Debug)]
 pub struct Proposal {
     pub id: u32,
     pub author: AgentId,

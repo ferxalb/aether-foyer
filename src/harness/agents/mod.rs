@@ -83,7 +83,11 @@ pub use capability::Capability;
 pub(crate) use coordinate::{note_outcome, resolve_apply};
 pub(crate) use record::sync;
 pub use route::{Route, Routing};
-pub use runner::{run_root, run_root_with};
+// `run_root` is the entry point for callers that need no routing or totals; the tests use
+// `run_root_with`, which it wraps.
+#[allow(unused_imports)]
+pub use runner::run_root;
+pub use runner::run_root_with;
 pub(crate) use tools::{permits, run, visible};
 pub(crate) use tree::AgentTree;
 pub use usage::Totals;

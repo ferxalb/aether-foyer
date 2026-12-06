@@ -21,6 +21,17 @@ fn destination(p: &Arc<dyn Provider>) -> (String, String) {
     (p.name().into(), p.endpoint())
 }
 
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("provider", &self.provider.name())
+            .field("endpoint", &self.provider.endpoint())
+            .field("model", &self.model)
+            .field("effort", &self.effort)
+            .finish()
+    }
+}
+
 /// A named alternative for an agent.
 #[derive(Clone)]
 pub struct Route {
