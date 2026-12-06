@@ -106,7 +106,7 @@ impl WorkSurface {
         let apply = Button::new("provider-apply-model")
             .variant(ButtonVariant::Outline)
             .size(ButtonSize::Sm)
-            .label("Apply")
+            .label("Add model")
             .on_click(cx.listener(|this, _, window, cx| {
                 let text = this.provider_inputs.model.read(cx).value().to_string();
                 this.apply_model(&text, window, cx);
@@ -114,17 +114,15 @@ impl WorkSurface {
         let note: SharedString = format!("Using {}.", self.provider.model).into();
         let control = self.field_with_button(
             Input::new(&self.provider_inputs.model)
-                .aria_label("Model")
+                .aria_label("Custom model ID")
                 .into_any_element(),
             apply,
             note,
             cx,
         );
         row(
-            "Model".into(),
-            "The model id the endpoint serves, as that provider names it (for a local server, the \
-             model you pulled)."
-                .into(),
+            "Custom model".into(),
+            "Add a model ID served by this endpoint to the Agent model menu.".into(),
             control,
         )
     }

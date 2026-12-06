@@ -94,7 +94,7 @@ fn switching_families_keeps_each_ones_model_and_effort() {
         (prefs.model.as_str(), prefs.effort.as_deref()),
         ("gpt-5.4", Some("low"))
     );
-    assert_eq!(prefs.efforts(), &openai::EFFORTS[..]);
+    assert_eq!(prefs.efforts(), openai::model_efforts("gpt-5.4"));
 }
 
 #[test]
@@ -135,18 +135,14 @@ fn what_counts_as_configured_and_who_answers() {
 }
 
 #[test]
-fn the_composer_says_who_the_turn_goes_to() {
+fn the_composer_endpoint_label_omits_model_and_effort() {
     let openai = openai_prefs("https://api.openai.com/v1", key());
-    assert_eq!(openai.label(), "OpenAI API · gpt-5.5");
+    assert_eq!(openai.endpoint_label(), "OpenAI API");
     let mut local = openai_prefs("http://localhost:11434/v1", None);
     local.model = "llama3.2".into();
     local.effort = Some("low".into());
-    assert_eq!(local.label(), "localhost · llama3.2 · low effort");
-    assert!(
-        ProviderPrefs::default()
-            .label()
-            .starts_with("Anthropic API · ")
-    );
+    assert_eq!(local.endpoint_label(), "localhost");
+    assert_eq!(ProviderPrefs::default().endpoint_label(), "Anthropic API");
 }
 
 #[test]
@@ -190,4 +186,34 @@ fn the_api_follows_the_endpoint_until_the_user_chooses() {
     assert_eq!(back.api, Some(Api::Responses));
     back.decode("api=auto\napi=nonsense\n");
     assert_eq!(back.api, None);
+}
+
+#[test]
+fn built_in_models_stay_listed_when_the_selection_changes() {
+    let mut prefs = openai_prefs("https://api.openai.com/v1", key());
+    prefs.select_model("gpt-6.2-astra");
+    assert_eq!(prefs.models(), openai::MODELS);
+    assert!(!prefs.models().contains(&"gpt-5.5"));
+    assert!(prefs.models().contains(&"gpt-6-luna"));
+    assert!(prefs.models().contains(&"gpt-6.2-sol"));
+    assert!(prefs.efforts_for("gpt-6-luna").contains(&"max"));
+    assert!(!prefs.efforts_for("gpt-6-luna").contains(&"minimal"));
+    prefs.switch_kind(ProviderKind::Anthropic);
+    assert!(prefs.models().contains(&"claude-fable-5-2"));
+}
+
+#[test]
+fn legacy_and_new_custom_models_survive_switching_models_and_restarting() {
+    let mut prefs = ProviderPrefs::default();
+    prefs.decode("provider=openai\nbase_url=http://localhost:11434/v1\nopenai.model=llama3.2\n");
+    prefs.select_model("qwen3:8b");
+    prefs.select_model("llama3.2");
+
+    let mut restored = ProviderPrefs::default();
+    restored.decode(&prefs.encode());
+    assert_eq!(restored.models(), vec!["llama3.2", "qwen3:8b"]);
+    restored.base_url = "https://api.openai.com/v1".into();
+    restored.select_model("gpt-5.5");
+    assert!(!restored.models().contains(&"llama3.2"));
+    assert!(!restored.models().contains(&"qwen3:8b"));
 }

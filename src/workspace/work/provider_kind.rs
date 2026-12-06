@@ -14,7 +14,6 @@ use super::WorkSurface;
 use super::provider::KeyState;
 use crate::harness::openai::Api;
 use crate::ui::input::InputState;
-use crate::ui::select::SelectItem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ProviderKind {
@@ -60,7 +59,8 @@ impl ProviderInputs {
         Self {
             endpoint: cx
                 .new(|cx| InputState::new(window, cx).placeholder("https://api.openai.com/v1")),
-            model: cx.new(|cx| InputState::new(window, cx).placeholder("Model id, e.g. gpt-5.5")),
+            model: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Model id, e.g. gpt-6-luna")),
             filled: false,
         }
     }
@@ -143,7 +143,7 @@ impl WorkSurface {
         cx.notify();
     }
 
-    /// Shows the preferences in the model picker and, the first time or when `force`d, in the
+    /// Shows the preferences the first time or when `force`d in the
     /// settings fields. It asks for nothing further, so the render that calls it cannot loop.
     pub(super) fn sync_provider_widgets(
         &mut self,
@@ -151,17 +151,6 @@ impl WorkSurface {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let items: Vec<SelectItem> = self
-            .provider
-            .models()
-            .into_iter()
-            .map(|m| SelectItem::new(m.to_string(), m.to_string()))
-            .collect();
-        let model = self.provider.model.clone();
-        self.model_select.update(cx, |select, cx| {
-            select.set_items(items, cx);
-            select.set_value(Some(model.into()), window, cx);
-        });
         if self.provider_inputs.filled && !force {
             return;
         }

@@ -98,7 +98,7 @@ impl WorkSurface {
             text,
             provider,
             model: self.provider.model.clone(),
-            effort: self.provider.effort.clone(),
+            effort: self.provider.effective_effort().map(str::to_owned),
             root,
             shell: context.shell.clone(),
             earlier,

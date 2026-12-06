@@ -1,7 +1,6 @@
 //! The composer: an explicit Shell / Agent mode, a compact multi-line input (Enter sends,
-//! Shift+Enter starts a new line), the model in Agent mode, Send or Stop, and a line that
-//! states the authority: where a command runs, or who the agent's turn goes to and that
-//! edits and commands ask first.
+//! Shift+Enter starts a new line), the model in Agent mode, Send or Stop, and a footer
+//! with execution context, setup messages, and keyboard shortcuts.
 
 use gpui_kit::{
     Context, Focusable as _, InteractiveElement as _, ParentElement as _, SharedString,
@@ -14,7 +13,6 @@ use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     input::Textarea,
     kbd::Kbd,
-    select::Select,
     tabs::{Tab, Tabs, TabsSize},
     theme::UiTheme,
 };
@@ -29,22 +27,13 @@ impl WorkSurface {
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
         let focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
-        let agent = self.mode == Mode::Instruct
-            && self.provider.configured()
-            && !self.provider.is_fixture();
-        let model = agent.then(|| {
-            div()
-                .w(px(180.))
-                .flex_none()
-                .child(Select::new(&self.model_select).aria_label("Model"))
-        });
         let controls = div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(theme.space(2.))
             .child(self.mode_switch(cx))
-            .children(model)
+            .children(self.model_menu_trigger(theme))
             .child(div().flex_1())
             .child(
                 div()
@@ -141,17 +130,17 @@ impl WorkSurface {
             })
     }
 
-    /// States the execution authority (shell), the agent's provider and rules, or that no
-    /// provider is set up.
     fn composer_note(&self, context: &ProjectContext, theme: &UiTheme) -> gpui_kit::Div {
-        let place = display_path(&context.cwd());
         let text: SharedString = match self.mode {
-            Mode::Shell => format!("Local · {place} · no terminal input").into(),
+            Mode::Shell => {
+                let place = display_path(&context.cwd());
+                format!("Local · {place} · no terminal input").into()
+            }
             Mode::Instruct if self.provider.configured() && context.folder.is_none() => {
                 "The agent needs a project folder. Instructions are recorded, not sent.".into()
             }
             Mode::Instruct if self.provider.configured() => {
-                format!("{} · reads run, edits and commands ask first · Local · {place}", self.provider.label()).into()
+                self.provider.endpoint_label().into()
             }
             Mode::Instruct => match &self.provider.key_state {
                 super::provider::KeyState::Error(e) => format!("The API key could not be read: {e}").into(),
@@ -159,16 +148,28 @@ impl WorkSurface {
                 _ => "No model provider is set up (Settings › Agents). Instructions are recorded, not sent.".into(),
             },
         };
+        let mut note = div().flex_1().min_w_0().child(text);
+        if self.mode == Mode::Shell || (self.provider.configured() && context.folder.is_some()) {
+            note = note.truncate();
+        }
         div()
             .flex()
             .items_center()
             .gap(theme.space(2.))
             .text_size(theme.text(12.))
             .text_color(theme.colors.muted_foreground)
-            .child(div().flex_1().min_w_0().child(text))
-            .child(Kbd::new(super::keys::MODE))
-            .child("mode")
-            .child(Kbd::new("⇧↵"))
-            .child("new line")
+            .child(note)
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .whitespace_nowrap()
+                    .gap(theme.space(2.))
+                    .child(Kbd::new(super::keys::MODE))
+                    .child("mode")
+                    .child(Kbd::new("⇧↵"))
+                    .child("new line"),
+            )
     }
 }

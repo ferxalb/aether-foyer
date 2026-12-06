@@ -16,31 +16,22 @@ use super::retry::RetryPolicy;
 use crate::harness::anthropic::ApiKey;
 
 pub const OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
-pub const DEFAULT_MODEL: &str = "gpt-5.5";
+pub const DEFAULT_MODEL: &str = "gpt-6.2-sol";
 /// Rendered tokens at which the Responses API compacts by default.
 pub const DEFAULT_COMPACTION: u64 = 100_000;
 /// Models offered in the model picker. Any model id can be configured.
-pub const MODELS: [&str; 13] = [
+pub const MODELS: [&str; 4] = [
     "gpt-6.2-astra",
-    "gpt-6.2-sol",
-    "gpt-6.1-sol",
+    DEFAULT_MODEL,
     "gpt-6.1-terra",
-    "gpt-6-astra",
-    "gpt-6-sol",
     "gpt-6-luna",
-    "gpt-5.6-sol",
-    "gpt-5.6-terra",
-    "gpt-5.6-luna",
-    "gpt-5.5",
-    "gpt-5.4",
-    "gpt-5.4-mini",
 ];
 /// Efforts offered in Settings (`reasoning_effort`).
 pub const EFFORTS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
 /// Every value the API documents for `reasoning_effort`; nothing else is ever sent.
 pub const WIRE_EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
-/// Reasoning levels for the bundled first-party models.
+/// Reasoning levels for known first-party models.
 pub fn model_efforts(model: &str) -> &'static [&'static str] {
     match model {
         "gpt-6.2-astra" | "gpt-6.2-sol" | "gpt-6.1-sol" | "gpt-6-astra" => &WIRE_EFFORTS[2..],

@@ -332,3 +332,27 @@ fn the_keyboard_stays_with_the_composer_after_clicks_and_settings(cx: &mut TestA
     submit(cx, "echo two");
     wait_state(&view, cx, 2, |s| *s == StepState::Succeeded);
 }
+
+#[gpui_kit::test]
+fn the_composer_model_menu_changes_reasoning_effort(cx: &mut TestAppContext) {
+    let (view, cx, _) = work_project(cx, "work-model-effort");
+    let work = work(&view, cx);
+    cx.update(|_, cx| {
+        work.update(cx, |work, cx| {
+            work.provider.switch_kind(super::provider_kind::ProviderKind::OpenAi);
+            work.provider.base_url = "http://localhost:11434/v1".into();
+            work.provider.model = "gpt-6-luna".into();
+            work.provider.effort = Some("medium".into());
+            cx.notify();
+        });
+    });
+    cx.simulate_keystrokes(MODE_KEY);
+    draw(cx);
+    click(cx, "work-model-menu");
+    cx.simulate_keystrokes("right down enter");
+    draw(cx);
+    work.read_with(cx, |work, _| {
+        assert_eq!(work.provider.model, "gpt-6-luna");
+        assert_eq!(work.provider.effort.as_deref(), Some("minimal"));
+    });
+}

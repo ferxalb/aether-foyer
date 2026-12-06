@@ -41,6 +41,7 @@ impl Render for WorkSurface {
         };
         self.sync_draft(window, cx);
         self.sync_session_menu(cx);
+        self.sync_model_menu(cx);
         let compact_inspector =
             self.inspecting.is_some() && window.viewport_size().width < px(1000.);
         let main = div()

@@ -28,6 +28,9 @@ impl ProviderPrefs {
         for url in self.key_urls.iter().filter(|u| *u != CREDENTIAL_URL) {
             text.push_str(&format!("key_url={url}\n"));
         }
+        for (url, model) in &self.custom_models {
+            text.push_str(&format!("openai.custom_model={url}\t{model}\n"));
+        }
         text
     }
 
@@ -44,6 +47,18 @@ impl ProviderPrefs {
                 "model" if !value.is_empty() => anthropic.model = value.into(),
                 "effort" => decode_effort(value, &EFFORTS, &mut anthropic.effort),
                 "openai.model" if !value.is_empty() => openai_profile.model = value.into(),
+                "openai.custom_model" => {
+                    if let Some((url, model)) = value.split_once('\t')
+                        && openai::check_base(url).is_ok()
+                        && !model.is_empty()
+                        && !model.chars().any(char::is_whitespace)
+                    {
+                        let entry = (url.trim_end_matches('/').into(), model.into());
+                        if !self.custom_models.contains(&entry) {
+                            self.custom_models.push(entry);
+                        }
+                    }
+                }
                 "openai.effort" => {
                     decode_effort(value, &openai::WIRE_EFFORTS, &mut openai_profile.effort)
                 }
@@ -56,6 +71,7 @@ impl ProviderPrefs {
         }
         self.key_urls.sort();
         self.key_urls.dedup();
+        self.remember_openai_model(&openai_profile.model);
         self.kind = kind;
         let (active, idle) = match kind {
             ProviderKind::Anthropic => (anthropic, openai_profile),

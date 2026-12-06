@@ -6,7 +6,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
-- The Agent model menu includes updated OpenAI and Claude catalogs and retains custom model IDs for each endpoint.
+- The Agent model menu lists the current OpenAI and Claude flagships and retains custom model IDs for each endpoint.
 
 - The Agent composer shows readable model names and lets you select reasoning effort from the model menu.
 

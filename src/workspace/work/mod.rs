@@ -16,7 +16,6 @@ use gpui_kit::{
 };
 
 use crate::ui::input::{InputEvent, InputState, TextareaState};
-use crate::ui::select::{SelectEvent, SelectItem, SelectState};
 use crate::work::WorkSession;
 use crate::work::composer::{Intent, Mode, classify};
 use crate::work::event::StepId;
@@ -37,6 +36,7 @@ mod header_menu;
 mod header_tests;
 mod inspector;
 mod kit;
+mod model_menu;
 mod output_view;
 mod persist;
 mod provider;
@@ -156,7 +156,7 @@ pub(super) struct WorkSurface {
     /// The endpoint and model fields of the OpenAI family in Settings › Agents.
     provider_inputs: provider_kind::ProviderInputs,
     /// The model picker shown in Agent mode.
-    model_select: Entity<SelectState>,
+    model_menu: model_menu::ModelMenu,
     /// Running agent turns, per session.
     agents: agent::Agents,
     /// The model provider and its preferences.
@@ -194,20 +194,6 @@ impl WorkSurface {
                 .submit_on_enter(true)
         });
         let provider = provider::ProviderPrefs::default();
-        let items = provider
-            .models()
-            .into_iter()
-            .map(|m| SelectItem::new(m.to_string(), m.to_string()));
-        let model_select = cx.new(|cx| {
-            let mut select = SelectState::new(items, window, cx);
-            select.set_value(Some(provider.model.clone().into()), window, cx);
-            select
-        });
-        let model_sub = cx.subscribe(&model_select, |this, _, event: &SelectEvent, cx| {
-            if let SelectEvent::Change(Some(model)) = event {
-                this.set_model(model, cx);
-            }
-        });
         let sub = cx.subscribe_in(
             &composer,
             window,
@@ -237,13 +223,13 @@ impl WorkSurface {
             confirm_delete: None,
             session_menu: header_menu::SessionMenu::new(cx),
             drafts: drafts::Drafts::default(),
-            model_select,
+            model_menu: model_menu::ModelMenu::new(cx),
             key_input: cx.new(|cx| InputState::new(window, cx).masked(true)),
             provider_inputs: provider_kind::ProviderInputs::new(window, cx),
             agents: agent::Agents::default(),
             provider,
             update_placeholder_later: false,
-            _subs: vec![sub, model_sub],
+            _subs: vec![sub],
         };
         this.update_placeholder(window, cx);
         this

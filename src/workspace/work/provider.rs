@@ -46,6 +46,7 @@ pub(super) struct ProviderPrefs {
     file: Option<PathBuf>,
     /// The credential store entries a key was saved to (an endpoint URL each).
     key_urls: Vec<String>,
+    custom_models: Vec<(String, String)>,
     pub kind: ProviderKind,
     /// The base URL of the OpenAI family.
     pub base_url: String,
@@ -67,6 +68,7 @@ impl Default for ProviderPrefs {
             fixture: None,
             file: None,
             key_urls: Vec::new(),
+            custom_models: Vec::new(),
             kind: ProviderKind::Anthropic,
             base_url: openai::OPENAI_BASE_URL.into(),
             api: None,
@@ -123,45 +125,91 @@ impl ProviderPrefs {
     }
 
     /// Who the turn goes to, as the composer states it.
-    pub fn label(&self) -> String {
-        let effort = self
-            .effort
-            .as_deref()
-            .map(|e| format!(" · {e} effort"))
-            .unwrap_or_default();
+    pub fn endpoint_label(&self) -> String {
         match (&self.fixture, self.kind) {
             (Some((_, name)), _) => (*name).to_string(),
-            (None, ProviderKind::Anthropic) => format!("Anthropic API · {}{effort}", self.model),
-            (None, ProviderKind::OpenAi) => format!(
-                "{} · {}{effort}",
-                openai::endpoint_label(&self.base_url),
-                self.model
-            ),
+            (None, ProviderKind::Anthropic) => "Anthropic API".into(),
+            (None, ProviderKind::OpenAi) => openai::endpoint_label(&self.base_url),
+        }
+    }
+
+    fn uses_official_openai_endpoint(&self) -> bool {
+        openai::host_of(&self.base_url).as_deref() == Some("api.openai.com")
+    }
+
+    fn openai_builtin_models(&self) -> &'static [&'static str] {
+        if self.uses_official_openai_endpoint() {
+            &openai::MODELS
+        } else {
+            &[]
         }
     }
 
     pub fn models(&self) -> Vec<&str> {
-        let mut models: Vec<&str> = match self.kind {
+        let mut models = match self.kind {
             ProviderKind::Anthropic => MODELS.to_vec(),
-            // A compatible server serves whatever it was given: only OpenAI has a known list.
-            ProviderKind::OpenAi
-                if openai::host_of(&self.base_url).as_deref() == Some("api.openai.com") =>
-            {
-                openai::MODELS.to_vec()
-            }
-            ProviderKind::OpenAi => Vec::new(),
+            ProviderKind::OpenAi => self.openai_builtin_models().to_vec(),
         };
+        if self.kind == ProviderKind::OpenAi {
+            let endpoint = self.credential_url();
+            for (url, model) in &self.custom_models {
+                if url == &endpoint && !models.contains(&model.as_str()) {
+                    models.push(model);
+                }
+            }
+        }
         if !models.contains(&self.model.as_str()) {
             models.push(&self.model);
         }
         models
     }
 
+    fn remember_openai_model(&mut self, model: &str) {
+        if model.is_empty()
+            || model.chars().any(char::is_whitespace)
+            || self.openai_builtin_models().contains(&model)
+        {
+            return;
+        }
+        let entry = (
+            self.base_url.trim().trim_end_matches('/').to_owned(),
+            model.to_owned(),
+        );
+        if !self.custom_models.contains(&entry) {
+            self.custom_models.push(entry);
+        }
+    }
+
+    pub(super) fn select_model(&mut self, model: &str) {
+        if self.kind == ProviderKind::OpenAi {
+            self.remember_openai_model(model);
+        }
+        self.model = model.into();
+    }
+
     pub fn efforts(&self) -> &'static [&'static str] {
+        self.efforts_for(&self.model)
+    }
+
+    pub fn efforts_for(&self, model: &str) -> &'static [&'static str] {
         match self.kind {
             ProviderKind::Anthropic => &EFFORTS,
+            ProviderKind::OpenAi if self.uses_official_openai_endpoint() => {
+                openai::model_efforts(model)
+            }
             ProviderKind::OpenAi => &openai::EFFORTS,
         }
+    }
+
+    pub fn effective_effort(&self) -> Option<&str> {
+        let effort = self.effort.as_deref()?;
+        if self.kind == ProviderKind::OpenAi
+            && self.uses_official_openai_endpoint()
+            && self.efforts() != openai::EFFORTS
+        {
+            return self.efforts().contains(&effort).then_some(effort);
+        }
+        Some(effort)
     }
 
     /// Makes `kind` the family in use, keeping the other's model and effort.
@@ -315,7 +363,7 @@ impl WorkSurface {
     }
 
     pub(super) fn set_model(&mut self, model: &str, cx: &mut Context<Self>) {
-        self.provider.model = model.into();
+        self.provider.select_model(model);
         self.provider.save();
         cx.notify();
     }

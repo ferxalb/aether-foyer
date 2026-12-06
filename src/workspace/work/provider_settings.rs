@@ -125,9 +125,9 @@ impl WorkSurface {
         let weak = cx.entity().downgrade();
         let selected = self
             .provider
-            .effort
-            .clone()
-            .unwrap_or_else(|| DEFAULT_EFFORT.into());
+            .effective_effort()
+            .unwrap_or(DEFAULT_EFFORT)
+            .to_owned();
         let mut tabs = Tabs::new("provider-effort")
             .size(TabsSize::Sm)
             .aria_label("Reasoning effort")

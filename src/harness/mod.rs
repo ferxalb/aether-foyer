@@ -32,8 +32,6 @@ mod accounting_tests;
 #[cfg(test)]
 mod compaction_tests;
 #[cfg(test)]
-mod compaction_tests;
-#[cfg(test)]
 mod deadline_perf;
 #[cfg(test)]
 mod deadline_tests;
