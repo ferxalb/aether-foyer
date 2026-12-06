@@ -4,6 +4,8 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-06
+
 ### Changed
 
 - OpenAI Responses reuses agent instructions on GPT-6.2. Work history records reported cache-write token counts by lifetime.
