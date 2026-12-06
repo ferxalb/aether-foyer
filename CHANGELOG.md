@@ -12,7 +12,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Fixed
 
-- First Windows CI run: the only non-test compile error was a Unix-only symlink in an evaluator scenario, now gated with `cfg(unix)`. Unix-only tests (symlink confinement, file modes, the macOS bundle and archive tests under `src/update`) are compiled only on Unix. Not yet re-run on Windows.
+- First Windows CI run: the only non-test compile error was a Unix-only symlink in an evaluator scenario, now gated with `cfg(unix)`. Unix-only tests (symlink confinement, file modes, the macOS bundle and archive tests under `src/update`) are compiled only on Unix. Verified in CI: the app now checks, builds in release and reports its version on Windows; `cargo test` there passes 635 tests and fails 76, all that spawn `/bin/sh`, PTYs or process groups (terminal, work runtime, workspace session tests), so shell and process support is the next port.
 - Removed three compiler warnings in the agent harness: an unused `Capability` re-export (tests now import it from its module) and a private `Measured` type exposed by the orchestration comparison. No behavior change. Not yet built or tested in CI.
 
 ## [0.0.3] - 2026-12-06
