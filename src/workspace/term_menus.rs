@@ -9,6 +9,7 @@ impl Workspace {
             has_path: project.is_some_and(|p| p.path.is_some()),
             claude: self.agents.claude.is_some(),
             codex: self.agents.codex.is_some(),
+            antigravity: self.agents.antigravity.is_some(),
             commands: self.commands.clone(),
         }
     }
@@ -60,6 +61,11 @@ impl Workspace {
         for (kind, icon, missing) in [
             (AgentKind::Claude, HugeIcon::ClaudeCode, !key.claude),
             (AgentKind::Codex, HugeIcon::Codex, !key.codex),
+            (
+                AgentKind::Antigravity,
+                HugeIcon::Antigravity,
+                !key.antigravity,
+            ),
         ] {
             let mut item = MenuItem::new(("ns", kind as usize), kind.label()).icon(icon);
             if missing {

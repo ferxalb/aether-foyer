@@ -214,7 +214,11 @@ impl Workspace {
             shell = shell.shortcut(shell_shortcut);
         }
         let mut items = vec![shell.on_click(launch(AgentKind::Shell))];
-        for (n, kind) in [(1usize, AgentKind::Claude), (2, AgentKind::Codex)] {
+        for (n, kind) in [
+            (1usize, AgentKind::Claude),
+            (2, AgentKind::Codex),
+            (3, AgentKind::Antigravity),
+        ] {
             let mut item =
                 MenuItem::new((id, n), format!("New {}", kind.label())).icon(kind_icon(kind));
             if !self.agents.available(kind) {

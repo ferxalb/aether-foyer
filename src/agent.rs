@@ -22,6 +22,8 @@ use std::{
 pub enum AgentKind {
     Claude,
     Codex,
+    /// Google's Antigravity CLI (`agy`).
+    Antigravity,
     Shell,
     /// A user-written command line run through the login shell.
     Custom,
@@ -32,6 +34,7 @@ impl AgentKind {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
+            Self::Antigravity => "Antigravity",
             Self::Shell => "Shell",
             Self::Custom => "Command",
         }
@@ -40,12 +43,19 @@ impl AgentKind {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Antigravity => "antigravity",
             Self::Shell => "shell",
             Self::Custom => "custom",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {
-        [Self::Claude, Self::Codex, Self::Shell, Self::Custom]
+        [
+            Self::Claude,
+            Self::Codex,
+            Self::Antigravity,
+            Self::Shell,
+            Self::Custom,
+        ]
             .into_iter()
             .find(|k| k.key() == key)
     }
@@ -56,6 +66,8 @@ impl AgentKind {
 pub struct Detected {
     pub claude: Option<PathBuf>,
     pub codex: Option<PathBuf>,
+    /// The `agy` executable.
+    pub antigravity: Option<PathBuf>,
 }
 
 impl Detected {
@@ -64,12 +76,14 @@ impl Detected {
         Self {
             claude: find_in(&dirs, "claude"),
             codex: find_in(&dirs, "codex"),
+            antigravity: find_in(&dirs, "agy"),
         }
     }
     pub fn path(&self, kind: AgentKind) -> Option<&Path> {
         match kind {
             AgentKind::Claude => self.claude.as_deref(),
             AgentKind::Codex => self.codex.as_deref(),
+            AgentKind::Antigravity => self.antigravity.as_deref(),
             AgentKind::Shell | AgentKind::Custom => None,
         }
     }
@@ -840,6 +854,7 @@ mod tests {
         );
         assert!(launch_args(AgentKind::Claude, None).is_empty());
         assert!(launch_args(AgentKind::Codex, Some(&t)).is_empty());
+        assert!(launch_args(AgentKind::Antigravity, Some(&t)).is_empty());
         assert!(launch_args(AgentKind::Shell, None).is_empty());
         let env = launch_env(Some(&t));
         assert_eq!(
@@ -848,6 +863,19 @@ mod tests {
         );
         assert_eq!(env[1].1, "/cfg dir");
         assert!(launch_env(None).is_empty());
+    }
+
+    #[test]
+    fn antigravity_is_the_agy_executable() {
+        assert_eq!(AgentKind::from_key("antigravity"), Some(AgentKind::Antigravity));
+        assert_eq!(AgentKind::Antigravity.label(), "Antigravity");
+        let d = Detected::default();
+        assert!(!d.available(AgentKind::Antigravity));
+        let d = Detected {
+            antigravity: Some(PathBuf::from("/bin/agy")),
+            ..Default::default()
+        };
+        assert_eq!(d.path(AgentKind::Antigravity), Some(Path::new("/bin/agy")));
     }
 
     #[test]

@@ -53,7 +53,12 @@ impl Workspace {
                         })),
                 );
         }
-        for kind in [AgentKind::Shell, AgentKind::Claude, AgentKind::Codex] {
+        for kind in [
+            AgentKind::Shell,
+            AgentKind::Claude,
+            AgentKind::Codex,
+            AgentKind::Antigravity,
+        ] {
             let enabled = self.launch_ok(kind, has_path);
             let (label, description, icon) = match kind {
                 AgentKind::Shell => (
@@ -65,6 +70,11 @@ impl Workspace {
                     "Claude Code",
                     "Build alongside Claude.",
                     HugeIcon::ClaudeCode,
+                ),
+                AgentKind::Antigravity => (
+                    "Antigravity",
+                    "Hand a task to Google's agent.",
+                    HugeIcon::Antigravity,
                 ),
                 _ => ("Codex", "Turn ideas into working code.", HugeIcon::Codex),
             };
@@ -192,6 +202,11 @@ impl Workspace {
             .child(row(
                 "Codex".into(),
                 found(self.agents.codex.as_deref()),
+                div().into_any_element(),
+            ))
+            .child(row(
+                "Antigravity".into(),
+                found(self.agents.antigravity.as_deref()),
                 div().into_any_element(),
             ))
     }

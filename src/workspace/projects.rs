@@ -216,6 +216,10 @@ impl Workspace {
                 .icon(HugeIcon::Codex)
                 .disabled(launch(AgentKind::Codex))
                 .on_click(act(AgentKind::Codex)),
+            MenuItem::new("launch-antigravity", "Launch Antigravity")
+                .icon(HugeIcon::Antigravity)
+                .disabled(launch(AgentKind::Antigravity))
+                .on_click(act(AgentKind::Antigravity)),
             MenuItem::new("launch-shell", "New shell session")
                 .icon(HugeIcon::SquareTerminal)
                 .disabled(launch(AgentKind::Shell))

@@ -4,6 +4,10 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
+### Added
+
+- Antigravity CLI (`agy`) is a third native agent beside Claude Code and Codex. Foyer detects it, lists it in the new-session menus, palette, project launcher, split menus and Settings, and runs it unmodified through the login shell. It reports no activity or usage to Foyer. It uses the Antigravity brand icon, drawn with its original colors on light and dark themes (other brand icons stay tinted). The mark is a flat-gradient SVG with no blur filters, so it renders quickly. Not yet built or tested in CI.
+
 ## [0.0.3] - 2026-12-06
 
 ### Changed

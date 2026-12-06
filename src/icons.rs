@@ -5,6 +5,7 @@ use std::borrow::Cow;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HugeIcon {
     Anthropic,
+    Antigravity,
     ArrowBigUp,
     ArrowDown,
     ArrowLeft,
@@ -56,11 +57,36 @@ pub enum HugeIcon {
 }
 pub fn hugeicon(icon: HugeIcon) -> Svg {
     svg().path(match icon {
-        HugeIcon::Anthropic | HugeIcon::Claude | HugeIcon::ClaudeCode | HugeIcon::Codex => {
+        HugeIcon::Anthropic
+        | HugeIcon::Antigravity
+        | HugeIcon::Claude
+        | HugeIcon::ClaudeCode
+        | HugeIcon::Codex => {
             format!("icons/brands/{icon:?}.svg")
         }
         _ => format!("icons/hugeicons/{icon:?}.svg"),
     })
+}
+/// Icon sized and colored for the active theme. Multicolor brand marks (Antigravity)
+/// are drawn as images with their original colors; every other icon is a tinted mask.
+pub fn icon_element(
+    icon: HugeIcon,
+    size: gpui_kit::Pixels,
+    mode: crate::ui::theme::ThemeMode,
+    fallback: gpui_kit::Rgba,
+) -> gpui_kit::AnyElement {
+    use gpui_kit::{IntoElement, Styled};
+    match icon {
+        HugeIcon::Antigravity => gpui_kit::img("icons/brands/Antigravity.svg")
+            .size(size)
+            .flex_none()
+            .into_any_element(),
+        _ => hugeicon(icon)
+            .size(size)
+            .flex_none()
+            .text_color(icon_color(icon, mode, fallback))
+            .into_any_element(),
+    }
 }
 /// Brand colors use the active theme because GPUI renders SVGs as tinted masks.
 pub fn icon_color(
@@ -84,6 +110,9 @@ impl AssetSource for HugeiconsAssets {
             "brand/foyer.png" => Some(include_bytes!("../assets/brand/foyer.png") as &'static [u8]),
             "icons/brands/Anthropic.svg" => {
                 Some(include_bytes!("../assets/icons/brands/Anthropic.svg") as &'static [u8])
+            }
+            "icons/brands/Antigravity.svg" => {
+                Some(include_bytes!("../assets/icons/brands/Antigravity.svg") as &'static [u8])
             }
             "icons/brands/Codex.svg" => {
                 Some(include_bytes!("../assets/icons/brands/Codex.svg") as &'static [u8])

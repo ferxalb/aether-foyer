@@ -272,6 +272,12 @@ impl Workspace {
             (AgentKind::Claude, report) => {
                 self.claude_inspector_facts(session, report, exited, theme)
             }
+            (AgentKind::Antigravity, _) => div()
+                .child(inspector_section("Reported by Antigravity", theme))
+                .child(inspector_note(
+                    "Antigravity does not report activity or session metrics to Foyer.",
+                    theme,
+                )),
             (AgentKind::Codex, _) => div()
                 .child(inspector_section("Reported by Codex", theme))
                 .child(inspector_note(

@@ -151,6 +151,7 @@ impl Workspace {
         [
             (AgentKind::Claude, HugeIcon::ClaudeCode),
             (AgentKind::Codex, HugeIcon::Codex),
+            (AgentKind::Antigravity, HugeIcon::Antigravity),
             (AgentKind::Shell, HugeIcon::SquareTerminal),
         ]
         .into_iter()

@@ -84,6 +84,7 @@ pub(super) struct NewMenuKey {
     has_path: bool,
     claude: bool,
     codex: bool,
+    antigravity: bool,
     commands: Vec<String>,
 }
 
@@ -126,6 +127,7 @@ pub(super) fn kind_icon(kind: AgentKind) -> HugeIcon {
     match kind {
         AgentKind::Claude => HugeIcon::ClaudeCode,
         AgentKind::Codex => HugeIcon::Codex,
+        AgentKind::Antigravity => HugeIcon::Antigravity,
         AgentKind::Shell | AgentKind::Custom => HugeIcon::SquareTerminal,
     }
 }

@@ -445,14 +445,12 @@ impl Render for CommandState {
                                         div().flex_shrink_0().flex().items_center().child(leading),
                                     ),
                                     (None, Some(icon)) => row.child(
-                                        hugeicon(icon)
-                                            .size(row_theme.space(4.))
-                                            .flex_shrink_0()
-                                            .text_color(crate::icons::icon_color(
-                                                icon,
-                                                row_theme.mode,
-                                                row_theme.colors.muted_foreground,
-                                            )),
+                                        crate::icons::icon_element(
+                                            icon,
+                                            row_theme.space(4.),
+                                            row_theme.mode,
+                                            row_theme.colors.muted_foreground,
+                                        ),
                                     ),
                                     (None, None) => row,
                                 })

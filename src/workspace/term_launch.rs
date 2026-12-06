@@ -94,7 +94,7 @@ impl Workspace {
             .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
             .unwrap_or_else(|| "/".into());
         let exe = self.agents.path(kind).map(Path::to_path_buf);
-        if matches!(kind, AgentKind::Claude | AgentKind::Codex) && exe.is_none() {
+        if matches!(kind, AgentKind::Claude | AgentKind::Codex | AgentKind::Antigravity) && exe.is_none() {
             self.agent_notice = Some(format!("{} was not found on this Mac.", kind.label()).into());
             cx.notify();
             return None;

@@ -92,17 +92,14 @@ impl Workspace {
         active: bool,
         shown: bool,
         theme: &UiTheme,
-    ) -> gpui_kit::Svg {
+    ) -> gpui_kit::AnyElement {
         let icon = kind_icon(session.kind);
         let foreground = if active || shown {
             theme.colors.foreground
         } else {
             theme.colors.muted_foreground
         };
-        hugeicon(icon)
-            .size(px(14.))
-            .flex_none()
-            .text_color(crate::icons::icon_color(icon, theme.mode, foreground))
+        crate::icons::icon_element(icon, px(14.), theme.mode, foreground)
     }
 
     fn close_tab_button(
