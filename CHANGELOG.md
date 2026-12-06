@@ -278,7 +278,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   A task's `complete` is only a report, shown as unverified; the turn's own agent can verify it
   against a proposal that was applied and succeeded. Usage is summed once per agent (`Totals`). Tests cover coordination, conflicting proposals,
   dependency cycles, bounded messaging, authority, cancellation, recovery after a stop at every record,
-  routing and usage; they have not been run yet (CI is pending). The depth-limit test now checks
+  routing and usage. The Linux CI run passed with them (685 application tests). The depth-limit test now checks
   that the agent-management tools, not the coordination tools, are withheld at the limit.
 
 - **Recursive agent runtime (cut 005.4.1).** The turn loop can now run as a tree of agents

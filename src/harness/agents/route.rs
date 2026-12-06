@@ -50,6 +50,7 @@ pub struct Routing {
     approved: Vec<(String, String)>,
 }
 
+#[cfg_attr(not(test), allow(dead_code))] // Configured by the caller that wires agents into the workspace.
 impl Routing {
     pub fn route(mut self, route: Route) -> Self {
         self.routes.push(route);
