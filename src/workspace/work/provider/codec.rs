@@ -71,7 +71,12 @@ impl ProviderPrefs {
         }
         self.key_urls.sort();
         self.key_urls.dedup();
-        self.remember_openai_model(&openai_profile.model);
+        // Keep a legacy custom ID without adding retired catalog entries back to the menu.
+        if !self.uses_official_openai_endpoint()
+            || openai::model_efforts(&openai_profile.model) == openai::EFFORTS
+        {
+            self.remember_openai_model(&openai_profile.model);
+        }
         self.kind = kind;
         let (active, idle) = match kind {
             ProviderKind::Anthropic => (anthropic, openai_profile),

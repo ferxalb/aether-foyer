@@ -68,7 +68,7 @@ impl WorkSurface {
                                 .radio(current && options.effort.as_deref() == effort)
                                 .on_click(move |_, window, cx| {
                                     weak.update(cx, |this, cx| {
-                                        this.provider.select_model(&model);
+                                        this.provider.model.clone_from(&model);
                                         this.provider.effort = effort.map(str::to_owned);
                                         this.provider.save();
                                         this.after_provider_change(window, cx);

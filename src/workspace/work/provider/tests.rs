@@ -191,6 +191,8 @@ fn the_api_follows_the_endpoint_until_the_user_chooses() {
 #[test]
 fn built_in_models_stay_listed_when_the_selection_changes() {
     let mut prefs = openai_prefs("https://api.openai.com/v1", key());
+    prefs.decode("provider=openai\nopenai.model=gpt-5.5\n");
+    assert_eq!(prefs.model, "gpt-5.5");
     prefs.select_model("gpt-6.2-astra");
     assert_eq!(prefs.models(), openai::MODELS);
     assert!(!prefs.models().contains(&"gpt-5.5"));
