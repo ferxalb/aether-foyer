@@ -72,6 +72,8 @@ struct Inner {
     spawned: u32,
     /// Agents other than the turn's own that have not ended.
     running: u32,
+    /// Observations of running agents so far (see `TreeLimits::max_polls`).
+    polls: u32,
 }
 
 /// What a starting agent needs, copied out of the tree.
@@ -127,6 +129,7 @@ impl AgentTree {
                 nodes: vec![root],
                 spawned: 0,
                 running: 0,
+                polls: 0,
             }),
             changed: Condvar::new(),
         })
@@ -297,7 +300,7 @@ impl AgentTree {
     }
 
     pub fn status(&self, me: AgentId, target: Option<AgentId>) -> Result<String, String> {
-        let g = self.lock();
+        let mut g = self.lock();
         let ids: Vec<AgentId> = match target {
             Some(t) => {
                 Self::descendant(&g.nodes, me, t)?;
@@ -310,11 +313,31 @@ impl AgentTree {
         if ids.is_empty() {
             return Ok("You have not started any agents.".into());
         }
+        if ids
+            .iter()
+            .any(|i| matches!(g.nodes[*i as usize].state, State::Running))
+        {
+            self.poll(&mut g)?;
+        }
         Ok(ids
             .iter()
             .map(|id| line(&g.nodes[*id as usize], *id))
             .collect::<Vec<_>>()
             .join("\n"))
+    }
+
+    /// Counts one observation of a running agent; refused once the tree's limit is used up, so
+    /// a model cannot poll without bound by varying its input.
+    fn poll(&self, g: &mut Inner) -> Result<(), String> {
+        if g.polls >= self.limits.max_polls {
+            return Err(format!(
+                "Not checked: the limit of {} status checks and timed-out waits is used up. \
+                 Await an agent without a short timeout, or cancel it.",
+                self.limits.max_polls
+            ));
+        }
+        g.polls += 1;
+        Ok(())
     }
 
     /// Waits for `target` (one of `me`'s descendants) to end, for `timeout`, or until `cancel`
@@ -348,6 +371,7 @@ impl AgentTree {
             }
             let left = timeout.saturating_sub(started.elapsed());
             if left.is_zero() {
+                self.poll(&mut g)?;
                 return Ok(format!(
                     "{} is still running after {}s. Await it again, check agent_status, or \
                      cancel it.",

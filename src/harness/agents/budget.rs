@@ -18,6 +18,9 @@ pub struct TreeLimits {
     pub max_depth: u32,
     /// Agents running at once (the turn itself is not counted).
     pub max_concurrency: u32,
+    /// Observations of agents that still run (`agent_status`, or an `await_agent` that timed
+    /// out), over the tree's life. Awaiting an agent that has ended is free.
+    pub max_polls: u32,
     /// What an agent is given unless its spawn asks for less.
     pub child_requests: u32,
     pub child_calls: u32,
@@ -33,6 +36,7 @@ impl Default for TreeLimits {
             max_spawns: 8,
             max_depth: 2,
             max_concurrency: 4,
+            max_polls: 24,
             child_requests: 8,
             child_calls: 16,
             child_output_tokens: 32_000,

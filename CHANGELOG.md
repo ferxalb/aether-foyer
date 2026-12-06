@@ -276,8 +276,9 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
   answer, charged usage) in the existing event contract version 1; restoring a session records
   `interrupted` for agents that never ended and restarts nothing. Functional tests cover recursion,
   isolation, real concurrency, exhaustion of every budget, cancellation, deadlines, provider failures,
-  authority and recovery after a stop at every record. They were written without compiling locally
-  (see the repository rules) and have not been run yet.
+  authority and recovery after a stop at every record. Observing a running agent (`agent_status`, or an
+  `await_agent` that times out) draws on a tree-wide limit (24), so polling cannot be unbounded by
+  varying the input; collecting an agent that has ended is free.
 
 - `foyer-retrieval-bench workflows` and `scripts/perf/workflows.sh`: run identical
   evidence-gathering tasks as search-only, search + `read_file` (whole file or a window per

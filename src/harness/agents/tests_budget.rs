@@ -357,3 +357,48 @@ fn the_turns_deadline_is_every_agents_deadline() {
     assert_eq!(end(&t, 1).outcome, Outcome::BudgetExhausted);
     assert!(!clock.requested(), "the user did not stop anything");
 }
+
+#[test]
+fn watching_a_running_agent_is_bounded_even_when_the_input_is_varied() {
+    let brain = Brain::new(|r| {
+        if is_child(r) {
+            return Reply::Hang(Vec::new());
+        }
+        let status =
+            |id: &'static str, agent: &str| (id, "agent_status", json!({ "agent": agent }));
+        match round(r) {
+            0 => tools("", &[spawn("s1", "stuck")]),
+            // Three spellings of the same question: no identical repeat, but one poll budget.
+            1 => tools(
+                "",
+                &[status("p1", "a1"), status("p2", "1"), status("p3", " a1")],
+            ),
+            2 => tools("", &[cancel_a("c1", "a1"), await_a("w1", "a1")]),
+            _ => answer("done"),
+        }
+    });
+    let limits = TreeLimits {
+        max_polls: 2,
+        ..TreeLimits::default()
+    };
+    let t = run_tree(
+        "budget-polls",
+        brain,
+        limits,
+        Limits::default(),
+        &Cancel::default(),
+    );
+    assert_eq!(outcome(&t), Outcome::Completed);
+    let calls = &t.turn().calls;
+    assert!(matches!(calls[1].state, CallState::Done { ok: true, .. }));
+    assert!(matches!(calls[2].state, CallState::Done { ok: true, .. }));
+    let third = &calls[3];
+    assert!(
+        matches!(third.state, CallState::Done { ok: false, .. }),
+        "{:?}",
+        third.state
+    );
+    assert!(third.result.clone().unwrap().contains("used up"));
+    // Collecting an agent that has ended is not polling.
+    assert!(matches!(calls[5].state, CallState::Done { ok: true, .. }));
+}
