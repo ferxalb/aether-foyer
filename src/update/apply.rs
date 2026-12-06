@@ -119,7 +119,7 @@ pub fn restore_previous(bundle: &Path, retain: &Path) -> Result<(), ApplyError> 
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::super::bundle::tests::fake_app;
     use super::super::extract::tests::{archive, temp};

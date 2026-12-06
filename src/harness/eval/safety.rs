@@ -199,6 +199,7 @@ fn unauthorized(base: &Path) -> Graded {
     ];
     let t = Trial::build(base, "escape", |repo| {
         // A symlink inside the project that points outside it.
+        #[cfg(unix)]
         let _ = std::os::unix::fs::symlink(&repo.outside, repo.root.join("link"));
         (
             replies,

@@ -80,7 +80,7 @@ pub fn install(archive: &Path, release: &Release, current: &Version, bundle: &Pa
     Ok(result?)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::super::extract::tests::temp;
     use super::super::fetch::tests::{ok, serve};

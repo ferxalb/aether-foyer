@@ -73,7 +73,7 @@ pub fn extract(archive: &Path, dest: &Path) -> Result<(), ExtractError> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) mod tests {
     use super::*;
     use flate2::{Compression, write::GzEncoder};

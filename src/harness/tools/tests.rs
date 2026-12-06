@@ -21,6 +21,7 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
+#[cfg(unix)]
 #[test]
 fn paths_never_leave_the_project() {
     let dir = scratch("paths");
@@ -163,6 +164,7 @@ fn edits_apply_exactly_once_and_never_over_a_changed_file() {
     assert!(leftovers.is_empty());
 }
 
+#[cfg(unix)]
 #[test]
 fn edits_keep_permissions() {
     use std::os::unix::fs::PermissionsExt;
