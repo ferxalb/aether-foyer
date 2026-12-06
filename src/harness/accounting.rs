@@ -76,6 +76,7 @@ pub fn prompt(family: Family, usage: &Usage) -> Option<Prompt> {
 /// Tokens the provider spent compacting the conversation inside a request (Anthropic's
 /// `usage.iterations`). They are billed, and are neither in [`prompt`] nor in `output`; adding
 /// them to either would make the estimate comparison wrong. `None` unless a compaction ran.
+#[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
 pub fn compaction_tokens(usage: &Usage) -> Option<u64> {
     let (input, output) = (usage.compaction_input, usage.compaction_output);
     (input.is_some() || output.is_some())
@@ -84,6 +85,7 @@ pub fn compaction_tokens(usage: &Usage) -> Option<u64> {
 
 /// Output tokens that were not reasoning, only when both counts were reported. Anthropic
 /// never reports the reasoning part, so this is `None` there, never `output`.
+#[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
 pub fn non_reasoning_output(usage: &Usage) -> Option<u64> {
     Some(usage.output?.saturating_sub(usage.reasoning?))
 }
@@ -120,4 +122,6 @@ pub fn compare(family: Family, estimated: u64, usage: &Usage) -> Option<Accuracy
     })
 }
 
-pub use super::footprint::{Footprint, footprint};
+pub use super::footprint::footprint;
+#[cfg(test)]
+pub use super::footprint::Footprint;

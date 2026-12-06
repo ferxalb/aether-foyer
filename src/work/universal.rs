@@ -271,6 +271,7 @@ pub fn schema() -> Value {
 }
 
 /// Deterministic transport fixture used by the actual provider loop and regression tests.
+#[cfg_attr(not(test), allow(dead_code))] // Used by tests only.
 pub fn fixture() -> Value {
     json!({"version":1,"state":{"/hours":20,"/rate":75},"components":[
         {"id":"hours","type":"Number","label":"Hours per week","path":"/hours","min":0,"max":40,"step":5},

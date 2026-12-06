@@ -4,6 +4,7 @@
 
 #[path = "terminal_view/keys.rs"]
 mod keys;
+#[cfg(test)]
 pub use keys::key_bytes;
 
 #[path = "terminal_view/palette.rs"]
