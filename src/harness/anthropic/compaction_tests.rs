@@ -92,7 +92,7 @@ fn a_request_that_carries_a_compaction_always_carries_the_edit() {
         assert_eq!(edit["type"], "compact_20260112", "{model}");
         let value = &edit["trigger"]["value"];
         assert!(
-            *value > 1_000_000,
+            value.as_u64().unwrap() > 1_000_000,
             "{model}: not the API's default of 150000"
         );
         assert_eq!(edit["trigger"]["type"], "input_tokens");
