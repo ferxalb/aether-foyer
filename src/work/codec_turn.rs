@@ -96,9 +96,11 @@ pub(super) fn encode_turn(event: &TurnEvent) -> Value {
             depth,
             call,
             task,
+            model,
             ..
         } => json!({
             "agent": agent, "parent": parent, "depth": depth, "call": call, "task": task,
+            "model": model,
         }),
         E::AgentEnded {
             agent,
@@ -108,10 +110,12 @@ pub(super) fn encode_turn(event: &TurnEvent) -> Value {
             requests,
             calls,
             output_tokens,
+            usage,
             ..
         } => json!({
             "agent": agent, "outcome": outcome.name(), "reason": reason, "result": result,
             "requests": requests, "calls": calls, "output_tokens": output_tokens,
+            "usage": encode_usage(usage),
         }),
         E::Ended {
             outcome, reason, ..
@@ -349,6 +353,7 @@ fn decode_known(kind: &str, step: StepId, f: &Fields) -> Result<TurnEvent, Unsup
             depth: f.u32("depth")?,
             call: f.u32("call")?,
             task: f.str("task")?,
+            model: f.str("model").unwrap_or_default(),
         },
         "agent.ended" => E::AgentEnded {
             step,
@@ -364,6 +369,7 @@ fn decode_known(kind: &str, step: StepId, f: &Fields) -> Result<TurnEvent, Unsup
                 .get("output_tokens")
                 .and_then(Value::as_u64)
                 .ok_or(Unsupported::InvalidFields("output_tokens"))?,
+            usage: f.usage(),
         },
         _ => E::Ended {
             step,

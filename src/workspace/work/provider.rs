@@ -322,6 +322,7 @@ impl ProviderPrefs {
 impl WorkSurface {
     /// Reads the preferences in `dir` and, if a key was saved, loads it in the background.
     pub fn attach_provider_prefs(&mut self, dir: Option<PathBuf>, cx: &mut Context<Self>) {
+        self.agents.dir = dir.clone();
         let prefs = &mut self.provider;
         prefs.file = dir.map(|d| d.join("agent.conf"));
         if let Some(text) = prefs

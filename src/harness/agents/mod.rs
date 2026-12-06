@@ -43,6 +43,9 @@
 //!   unless the user approved that provider for the turn, so project data never moves silently.
 //! * **Usage** is counted once per agent ([`Totals`]); a parent's never includes its agents'.
 //!
+//! * **Control (cut 005.4.3).** The workspace starts a turn with [`run_root_controlled`]; its
+//!   [`Control`] lets the user stop one agent (and its subtree) while the turn runs.
+//!
 //! The scheduler is off unless a caller starts a turn with [`run_root`].
 
 mod budget;
@@ -87,7 +90,9 @@ pub use route::{Route, Routing};
 // `run_root_with`, which it wraps.
 #[allow(unused_imports)]
 pub use runner::run_root;
+#[allow(unused_imports)]
 pub use runner::run_root_with;
+pub use runner::{Control, run_root_controlled};
 pub(crate) use tools::{permits, run, visible};
 pub(crate) use tree::AgentTree;
 pub use usage::Totals;

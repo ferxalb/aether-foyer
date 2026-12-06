@@ -153,6 +153,9 @@ impl WorkSurface {
             RowKey::TurnFailure(_, request) => {
                 self.render_turn_failure(step.turn()?, request, theme).into_any_element()
             }
+            RowKey::TurnAgents(_) => {
+                self.render_agents(session, step, step.turn()?, theme, cx).into_any_element()
+            }
             RowKey::TurnEnd(_) => self.render_turn_end(step.turn()?, theme).into_any_element(),
         })
     }

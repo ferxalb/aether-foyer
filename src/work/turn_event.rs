@@ -202,6 +202,8 @@ pub enum TurnEvent {
         depth: u32,
         call: CallId,
         task: String,
+        /// The model the agent runs on (empty in records written before it was recorded).
+        model: String,
     },
     /// A sub-agent ended, once. `result` is its bounded final answer; the counts are what it
     /// used (output tokens are charged: a response that reported none is charged in full).
@@ -215,6 +217,8 @@ pub enum TurnEvent {
         requests: u32,
         calls: u32,
         output_tokens: u64,
+        /// What the provider reported for the agent's own requests (unreported stays `None`).
+        usage: Usage,
     },
     Ended {
         step: StepId,

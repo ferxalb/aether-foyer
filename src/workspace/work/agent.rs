@@ -6,15 +6,16 @@
 //! the loop through their own channel; nothing here runs a tool.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use gpui_kit::Context;
 
-use super::{ProjectContext, WorkEvent, WorkSurface};
+use super::{ProjectContext, WorkEvent, WorkSurface, delegation};
+use crate::harness::agents::{Control, TreeLimits, run_root_controlled};
 use crate::harness::provider::Cancel;
 use crate::harness::remote::{ChannelDecider, ChannelJournal, ToOwner};
-use crate::harness::turn_loop::{Decision, Instructions, Limits, TurnSetup, run_turn};
+use crate::harness::turn_loop::{Decision, Instructions, Limits, TurnSetup};
 use crate::work::event::{Event, StepId};
 use crate::work::now_ms;
 use crate::work::session::SessionId;
@@ -29,6 +30,8 @@ const INSTRUCTION_BYTES: usize = 16 * 1024;
 pub(super) struct ActiveTurn {
     pub step: StepId,
     cancel: Cancel,
+    /// Stops one of the turn's sub-agents (see [`Control`]).
+    control: Control,
     decide: mpsc::Sender<(u32, Decision)>,
     /// The session refused one of the loop's records: no durability will be confirmed.
     refused: Option<String>,
@@ -37,6 +40,8 @@ pub(super) struct ActiveTurn {
 #[derive(Default)]
 pub(super) struct Agents {
     pub active: HashMap<SessionId, ActiveTurn>,
+    /// The folder of the work history, where `routes.conf` lives.
+    pub dir: Option<PathBuf>,
 }
 
 /// Reads the repository's instruction files, bounded, on the turn's thread.
@@ -109,16 +114,32 @@ impl WorkSurface {
         let (decide, decisions) = mpsc::channel();
         let cancel = Cancel::default().with_budget(setup.limits.wall_clock);
         let thread_cancel = cancel.clone();
+        let control = Control::default();
+        let thread_control = control.clone();
+        let dir = self.agents.dir.clone();
         std::thread::spawn(move || {
             setup.instructions = instructions(&setup.root, &thread_cancel);
+            let (routing, _unused_routes) = delegation::load(dir.as_deref()).routing();
             let mut journal = ChannelJournal { tx: tx.clone() };
             let mut decider = ChannelDecider { rx: decisions };
-            let ended = run_turn(setup, &mut journal, &mut decider, &thread_cancel);
+            // The turn's own loop is the first agent of a tree. If the model never starts
+            // another agent this is the same single-agent turn as before.
+            let ended = run_root_controlled(
+                setup,
+                TreeLimits::default(),
+                routing,
+                &thread_control,
+                &mut journal,
+                &mut decider,
+                &thread_cancel,
+            )
+            .map(|(ended, _totals)| ended);
             let _ = tx.send_blocking(ToOwner::Finished(ended));
         });
         let turn = ActiveTurn {
             step,
             cancel,
+            control,
             decide,
             refused: None,
         };
@@ -239,6 +260,15 @@ impl WorkSurface {
         if let Some(turn) = self.agents.active.get(&session) {
             turn.cancel.request();
             let _ = turn.decide.send((0, Decision::Stop));
+        }
+        cx.notify();
+    }
+
+    /// The user stops one sub-agent of the turn running in `session`, and everything it
+    /// started. The turn goes on; the agent's end is recorded like any other.
+    pub(super) fn stop_agent(&mut self, session: SessionId, agent: u32, cx: &mut Context<Self>) {
+        if let Some(turn) = self.agents.active.get(&session) {
+            turn.control.cancel_agent(agent);
         }
         cx.notify();
     }

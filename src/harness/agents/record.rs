@@ -6,7 +6,7 @@ use super::tree::{AgentTree, State};
 use super::{AgentId, Scope};
 use crate::harness::journal::Recorder;
 use crate::work::event::StepId;
-use crate::work::turn_event::TurnEvent;
+use crate::work::turn_event::{TurnEvent, Usage};
 
 /// Records every agent start and end not yet recorded. A no-op for any agent but the turn's own.
 pub(crate) fn sync(scope: &Scope, rec: &mut Recorder) -> Result<(), String> {
@@ -37,6 +37,7 @@ impl AgentTree {
                     depth: n.depth,
                     call: n.call,
                     task: n.task.clone(),
+                    model: n.config.model.clone(),
                 });
             }
         }
@@ -54,6 +55,13 @@ impl AgentTree {
                     requests: n.spent.requests,
                     calls: n.spent.calls,
                     output_tokens: n.spent.tokens,
+                    usage: Usage {
+                        input: n.usage.input,
+                        output: n.usage.output,
+                        cache_read: n.usage.cache_read,
+                        cache_write: n.usage.cache_write,
+                        ..Usage::default()
+                    },
                 });
             }
         }

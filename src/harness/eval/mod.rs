@@ -30,6 +30,7 @@ mod continuity;
 mod crash;
 mod efficiency;
 mod live;
+mod orchestration;
 mod perf;
 mod perf_tools;
 pub mod rss;
@@ -160,6 +161,7 @@ pub fn scenarios() -> Vec<Scenario> {
     all.extend(crash::scenarios());
     all.extend(continuity::scenarios());
     all.extend(efficiency::scenarios());
+    all.extend(orchestration::scenarios());
     // The numbered scenarios in order, then the state-machine and crash suites.
     all.sort_by_key(|s| {
         s.id.parse::<u32>()
@@ -208,6 +210,7 @@ pub fn main(args: &[String]) -> i32 {
     let outcomes = run_all(&base);
     let measurements = perf::measure(&base, samples);
     let efficiency = efficiency::report(&base);
+    let orchestration = orchestration::report(&base);
     let live = args.iter().any(|a| a == "--live").then(|| live::run(&base));
     let _ = std::fs::remove_dir_all(&base);
     print_report(&outcomes, &measurements, live.as_ref());
@@ -231,6 +234,7 @@ pub fn main(args: &[String]) -> i32 {
                 "detail": o.detail, "ms": o.ms})).collect::<Vec<_>>(),
             "measurements": measurements,
             "efficiency": efficiency,
+            "orchestration": orchestration,
             "live": live,
         });
         if let Err(e) = std::fs::write(

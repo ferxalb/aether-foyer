@@ -35,6 +35,8 @@ pub enum RowKey {
     TurnGroup(StepId, u32),
     /// A failed model request.
     TurnFailure(StepId, u32),
+    /// The agents the turn started (only when it delegated).
+    TurnAgents(StepId),
     /// The turn's ending note and usage footer.
     TurnEnd(StepId),
 }
@@ -50,6 +52,7 @@ impl RowKey {
             | Self::TurnCall(s, _)
             | Self::TurnGroup(s, _)
             | Self::TurnFailure(s, _)
+            | Self::TurnAgents(s)
             | Self::TurnEnd(s) => s,
             Self::TurnBlock { step, .. } => step,
         }
@@ -200,9 +203,18 @@ pub fn turn_rows(
             rows.push(Row { key: RowKey::TurnFailure(step, request.request), rev: rev(&f.message) });
         }
     }
+    if !turn.agents.is_empty() {
+        let state: Vec<_> = turn
+            .agents
+            .iter()
+            .map(|a| (a.agent, a.end.as_ref().map(|e| (e.outcome.name(), e.requests, e.output_tokens))))
+            .collect();
+        rows.push(Row { key: RowKey::TurnAgents(step), rev: rev((state, turn.outcome.is_some())) });
+    }
     let ending = turn.outcome.as_ref().map(|(o, r)| (format!("{o:?}"), r.len()));
-    if ending.is_some() || turn.usage().input.is_some() {
-        rows.push(Row { key: RowKey::TurnEnd(step), rev: rev((ending, turn.usage().input)) });
+    let usage = turn.tree_usage();
+    if ending.is_some() || usage.input.is_some() {
+        rows.push(Row { key: RowKey::TurnEnd(step), rev: rev((ending, usage.input, usage.output, turn.agents.len())) });
     }
     rows
 }

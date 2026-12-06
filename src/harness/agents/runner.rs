@@ -1,7 +1,7 @@
 //! Running an agent: the same turn loop, on its own thread, over a private conversation.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::tree::{AgentTree, Base, Finished};
 use super::{AgentId, ROOT, Routing, Scope, Totals, TreeLimits};
@@ -27,12 +27,50 @@ pub fn run_root(
         .map(|(ended, _)| ended)
 }
 
+/// How the user reaches a running tree from outside its turn: stopping one agent. Filled once
+/// the tree exists and kept only while the turn runs.
+#[derive(Clone, Default)]
+pub struct Control {
+    tree: Arc<Mutex<Option<Arc<AgentTree>>>>,
+}
+
+impl Control {
+    /// Stops agent `agent` and everything it started. False if it is not running.
+    pub fn cancel_agent(&self, agent: AgentId) -> bool {
+        let tree = self
+            .tree
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        tree.is_some_and(|t| t.cancel_for_user(agent))
+    }
+
+    fn set(&self, tree: Option<Arc<AgentTree>>) {
+        *self.tree.lock().unwrap_or_else(|e| e.into_inner()) = tree;
+    }
+}
+
 /// [`run_root`] with a [`Routing`] for the agents it starts, also returning what the whole tree
 /// used, each agent counted once.
+#[cfg_attr(not(test), allow(dead_code))] // The workspace runs `run_root_controlled`.
 pub fn run_root_with(
     setup: TurnSetup,
     limits: TreeLimits,
     routing: Routing,
+    journal: &mut dyn Journal,
+    decider: &mut dyn Decider,
+    cancel: &Cancel,
+) -> Result<(Ended, Totals), String> {
+    let control = Control::default();
+    run_root_controlled(setup, limits, routing, &control, journal, decider, cancel)
+}
+
+/// [`run_root_with`] that also lets `control` stop single agents while the turn runs.
+pub fn run_root_controlled(
+    setup: TurnSetup,
+    limits: TreeLimits,
+    routing: Routing,
+    control: &Control,
     journal: &mut dyn Journal,
     decider: &mut dyn Decider,
     cancel: &Cancel,
@@ -55,8 +93,11 @@ pub fn run_root_with(
         tree: tree.clone(),
         me: ROOT,
     };
-    let ended = run_turn_with(setup, Some(scope), journal, decider, &cancel)?;
-    Ok((ended, tree.totals()))
+    control.set(Some(tree.clone()));
+    let ended = run_turn_with(setup, Some(scope), journal, decider, &cancel);
+    // The handle never outlives the turn (it would keep the tree's state alive).
+    control.set(None);
+    Ok((ended?, tree.totals()))
 }
 
 /// Starts agent `id` (already reserved) on its own thread. If the thread cannot start, the

@@ -66,9 +66,9 @@ pub(super) struct Node {
     allowance: Allowance,
     pub(super) spent: Spent,
     /// What the provider reported for this agent's own requests (never its descendants').
-    usage: Totals,
+    pub(super) usage: Totals,
     /// The provider, model and effort this agent runs on.
-    config: Config,
+    pub(super) config: Config,
     pub(super) state: State,
     pub(super) spawn_journaled: bool,
     pub(super) end_journaled: bool,
@@ -426,6 +426,19 @@ impl AgentTree {
             }
             State::Ended(_) => format!("{} had already ended.", name(target)),
         })
+    }
+
+    /// The user stops agent `target` and so its whole subtree (the turn's own agent is stopped
+    /// with the turn, never from here). False if there is no such running agent.
+    pub fn cancel_for_user(&self, target: AgentId) -> bool {
+        let g = self.lock();
+        match g.nodes.get(target as usize) {
+            Some(n) if target != ROOT && matches!(n.state, State::Running) => {
+                n.cancel.request();
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Stops `me`'s agents and waits until every one of them, at any depth, has ended and

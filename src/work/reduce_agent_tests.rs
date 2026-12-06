@@ -13,6 +13,7 @@ fn spawned(agent: u32, parent: u32) -> Event {
         depth: if parent == 0 { 1 } else { 2 },
         call: 1,
         task: "look".into(),
+        model: "m".into(),
     })
 }
 
@@ -26,6 +27,7 @@ fn ended(agent: u32) -> Event {
         requests: 1,
         calls: 0,
         output_tokens: 10,
+        usage: Default::default(),
     })
 }
 

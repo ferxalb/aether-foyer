@@ -261,6 +261,26 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Added
 
+- **Production integration of agent orchestration (cut 005.4.3, not yet built or run: written
+  without a local build, per the repository rule, so CI has not seen it).** Agent turns in the Work
+  surface now run as the first agent of a tree (`run_root_controlled`); a turn whose model never
+  delegates is the single-agent turn it was. A turn that delegates shows an Agents section in the log:
+  hierarchy, model, task, standing, reported result and a Stop button per running agent (stops that
+  agent and what it started; the turn goes on). It is derived from the journal, so idle agents are
+  never polled and a restart shows the same section. `agent.spawned` records the model and
+  `agent.ended` the provider-reported usage (both optional on read, event contract version 1); the
+  turn's footer sums the turn and every ended agent once. An agent that finishes is shown as
+  "reported done (unverified)"; approvals, preconditions, stale-proposal checks and the durable
+  record are unchanged. `routes.conf` names cheaper model routes; a route to another server needs a
+  `consent` line and is limited to OpenAI-compatible servers on this computer. The evaluator gains
+  scenarios O1 to O8 (recursive cancellation, partial failure, conflicting proposals, recovery at every
+  record, injection, exhaustion, destination consent, no-delegation equivalence) and an
+  `orchestration` report section comparing Phase II single-agent execution with the multi-agent
+  path (verified success, requests, reported and estimated tokens separately, prefix reuse, latency,
+  concurrency, peak RSS); gates are facts, efficiency numbers are reported, never gated. No live run
+  was made, so no provider token counts or cache hits are claimed. See `docs/ade/RUNTIME.md` and
+  `docs/ade/EVALUATION.md`.
+
 - **Adaptive agent orchestration (cut 005.4.2).** Agents in a tree can now coordinate
   (`harness::agents`, only inside `run_root`/`run_root_with`; a turn without agents is unchanged
   and refuses the new tools). Six coordination tools: bounded messages (2 KiB, 8 unread per agent,

@@ -286,6 +286,7 @@ impl WorkSession {
                 requests: 0,
                 calls: 0,
                 output_tokens: 0,
+                usage: Default::default(),
             };
             let _ = self.apply(at_ms, Event::Turn(event));
         }

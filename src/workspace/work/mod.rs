@@ -24,9 +24,11 @@ use crate::work::runtime::Run;
 use crate::work::session::SessionId;
 
 mod agent;
+mod agents_view;
 mod approval;
 mod call_inspector;
 mod composer;
+mod delegation;
 mod drafts;
 mod frame_stats;
 mod header;
@@ -388,6 +390,8 @@ impl WorkSurface {
 
 #[cfg(test)]
 mod agent_tests;
+#[cfg(test)]
+mod agents_tests;
 #[cfg(test)]
 mod draft_tests;
 #[cfg(test)]

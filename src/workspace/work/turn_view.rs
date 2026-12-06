@@ -256,7 +256,7 @@ fn note(text: String, color: gpui_kit::Rgba, theme: &UiTheme) -> gpui_kit::Div {
 
 /// Tokens as the provider reported them; unreported values are left out, never shown as 0.
 fn usage_line(turn: &Turn, theme: &UiTheme) -> Option<gpui_kit::Div> {
-    let u = turn.usage();
+    let u = turn.tree_usage();
     let input = u.input?;
     let k = |n: u64| {
         if n >= 1000 {
@@ -265,10 +265,12 @@ fn usage_line(turn: &Turn, theme: &UiTheme) -> Option<gpui_kit::Div> {
             n.to_string()
         }
     };
-    let mut parts = vec![
-        format!("{} request(s)", turn.requests.len()),
-        format!("{} input", k(input)),
-    ];
+    let agent_requests: u32 = turn.agents.iter().filter_map(|a| a.end.as_ref()).map(|e| e.requests).sum();
+    let mut parts = vec![format!("{} request(s)", turn.requests.len() + agent_requests as usize)];
+    if !turn.agents.is_empty() {
+        parts.push(format!("{} agent(s)", turn.agents.len()));
+    }
+    parts.push(format!("{} input", k(input)));
     if let Some(read) = u.cache_read {
         parts.push(format!("{} from cache", k(read)));
     }

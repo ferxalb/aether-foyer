@@ -145,6 +145,8 @@ pub struct AgentEnd {
     pub requests: u32,
     pub calls: u32,
     pub output_tokens: u64,
+    /// Tokens the provider reported for the agent's own requests.
+    pub usage: Usage,
 }
 
 /// A sub-agent of the turn: identity, provenance and, once recorded, its outcome.
@@ -155,6 +157,8 @@ pub struct AgentRun {
     pub depth: u32,
     pub call: CallId,
     pub task: String,
+    /// The model the agent ran on; empty when the record predates it.
+    pub model: String,
     pub end: Option<AgentEnd>,
 }
 
@@ -239,6 +243,31 @@ impl Turn {
     }
 
     /// Tokens the provider reported over all requests (`None` when none were reported).
+    /// What the provider reported for the whole turn: its own requests plus those of every
+    /// sub-agent that has ended, each counted once (an agent's usage is recorded when it ends).
+    /// A field nobody reported stays `None`.
+    pub fn tree_usage(&self) -> Usage {
+        let add = |a: Option<u64>, b: Option<u64>| match (a, b) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(0).saturating_add(b.unwrap_or(0))),
+        };
+        let mut all = self.usage();
+        for end in self.agents.iter().filter_map(|a| a.end.as_ref()) {
+            let u = &end.usage;
+            all.input = add(all.input, u.input);
+            all.output = add(all.output, u.output);
+            all.cache_read = add(all.cache_read, u.cache_read);
+            all.cache_write = add(all.cache_write, u.cache_write);
+            all.total_input = add(all.total_input, u.total_input);
+            all.cache_write_30m = add(all.cache_write_30m, u.cache_write_30m);
+            all.cache_write_12h = add(all.cache_write_12h, u.cache_write_12h);
+            all.reasoning = add(all.reasoning, u.reasoning);
+            all.compaction_input = add(all.compaction_input, u.compaction_input);
+            all.compaction_output = add(all.compaction_output, u.compaction_output);
+        }
+        all
+    }
+
     pub fn usage(&self) -> Usage {
         let sum = |f: fn(&Usage) -> Option<u64>| {
             self.requests

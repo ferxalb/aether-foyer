@@ -36,6 +36,7 @@ pub(super) fn apply(turn: &mut Turn, event: &TurnEvent) {
             depth,
             call,
             task,
+            model,
             ..
         } => turn.agents.push(AgentRun {
             agent: *agent,
@@ -43,6 +44,7 @@ pub(super) fn apply(turn: &mut Turn, event: &TurnEvent) {
             depth: *depth,
             call: *call,
             task: task.clone(),
+            model: model.clone(),
             end: None,
         }),
         TurnEvent::AgentEnded {
@@ -53,6 +55,7 @@ pub(super) fn apply(turn: &mut Turn, event: &TurnEvent) {
             requests,
             calls,
             output_tokens,
+            usage,
             ..
         } => {
             if let Some(run) = turn.agents.iter_mut().find(|a| a.agent == *agent) {
@@ -63,6 +66,7 @@ pub(super) fn apply(turn: &mut Turn, event: &TurnEvent) {
                     requests: *requests,
                     calls: *calls,
                     output_tokens: *output_tokens,
+                    usage: *usage,
                 });
             }
         }

@@ -36,6 +36,27 @@ The provider in these scenarios is **scripted**: it returns fixed replies instan
 them over loopback HTTP through the real streaming adapter. The scenarios test Foyer's protocol,
 state machine and authority boundary. They say nothing about how a live model behaves.
 
+## Multi-agent harness (cut 005.4.3)
+
+Scenarios O1 to O8 (`--agent-eval`, deterministic, gated) grade the complete harness on facts:
+cancelling an agent stops its subtree (O1); one failed agent leaves its sibling and the turn
+intact (O2); of two conflicting proposals only the first is applied, once, through the user (O3);
+a stop after any record recovers every agent as interrupted and restarts nothing (O4); injected
+instructions gain no authority: a read-only agent's command is refused and the turn's own command
+waits for the user (O5); exhausted budgets and limits end every agent cleanly without waiting for
+capacity (O6); a route to another destination is refused and sends nothing without consent (O7);
+and on a task that needs no delegation the multi-agent path is the single-agent turn (O8).
+
+The report's `orchestration` section compares Phase II single-agent execution with the
+multi-agent path on two workloads (a small fix, and a three-file survey before the fix):
+verified success, requests, tokens the scripted provider *reported* (fixed numbers per response:
+they test that every agent is counted once, they are not billed tokens), tokens Foyer
+*estimated*, prefix reuse, wall time with a fixed per-request latency, requests in the provider
+at once, tool-definition bytes, and peak RSS of the evaluator process. Only facts are gated;
+numbers are reported. Provider counts and cache hits exist only in an opt-in `--live` run, which
+this cut did not make. The evaluator needs a POSIX shell (macOS, Linux); Windows is covered only by
+the portable retrieval benchmark, not by this evaluator or the application tests.
+
 ## Scripted scenarios: 19 of 19 pass
 
 | Id | Scenario | Covers | Graded by |

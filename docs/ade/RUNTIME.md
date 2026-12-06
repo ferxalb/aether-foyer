@@ -51,8 +51,8 @@ PERSISTENCE.md.
 | `tool.started` | `call`, `authority` (`policy`/`user`), `command` | Execution begins. A command links its own command step. |
 | `tool.completed` | `call`, `ok`, `result` | What happened. `result` is what the model reads (≤24 KiB). |
 | `tool.unknown` | `call`, `reason` | It started and its end was never recorded. It may have partly run. |
-| `agent.spawned` | `agent`, `parent`, `depth`, `call`, `task` | A sub-agent started (cut 005.4.1; see below). Agents are numbered 1, 2, … in start order; 0 is the turn itself. |
-| `agent.ended` | `agent`, `outcome`, `reason`, `result`, `requests`, `calls`, `output_tokens` | It ended, once. `interrupted` when recovery closed it. |
+| `agent.spawned` | `agent`, `parent`, `depth`, `call`, `task`, `model` (optional) | A sub-agent started (cut 005.4.1; see below). Agents are numbered 1, 2, … in start order; 0 is the turn itself. |
+| `agent.ended` | `agent`, `outcome`, `reason`, `result`, `requests`, `calls`, `output_tokens`, `usage` (optional) | It ended, once. `interrupted` when recovery closed it. |
 | `turn.ended` | `outcome`, `reason` | `completed`, `failed`, `cancelled`, `budget_exhausted` or `interrupted`. |
 
 ### Lifecycle rules enforced by the reducer
@@ -219,6 +219,34 @@ quoted when shown, grants no permission, and is never stored (a stopped turn res
   Foyer cannot judge a task's size, so the budgets and the spawn limits remain the only refusals.
 - **Usage.** Each agent counts only its own requests, calls and tokens; `Totals` (from
   `run_root_with`) sums every agent once. Reported counts that no provider reported stay unreported.
+
+## In the work surface (cut 005.4.3)
+
+Every agent turn now runs through `run_root_controlled`: the turn's own loop is the first agent of a
+tree. If the model never calls `spawn_agent` the turn is the single-agent turn it was (same
+requests, calls and journal; the only difference is the agent tool definitions in each request).
+
+- **Hierarchy.** The log shows an Agents section under a turn that delegated: who started whom
+  (indentation), the model each runs on, its task, how it stands, and what it reported. It is
+  derived only from `agent.spawned` and `agent.ended`, so idle agents cost nothing (no polling or
+  timers), a restart shows the same section, and a record never invents a state. Records reach the
+  surface through the same bounded channel as every other record of the turn.
+- **Usage.** `agent.spawned` records the model and `agent.ended` the provider-reported usage of that
+  agent's own requests (older logs lack both: unreported stays unreported). The turn's footer sums the
+  turn's requests and every ended agent once. Agents that are still running are not in it yet.
+- **Stop.** The turn's Stop stops the whole tree. An agent's own Stop (on its row) stops that agent
+  and everything it started; the turn goes on and reads how it ended.
+- **Completion is not verification.** An agent that finishes is shown as "reported done
+  (unverified)": its answer is its word. What a call did (an edit written, a command's exit status)
+  is recorded on the call itself, and only the turn's own agent can mark a task verified, citing an
+  applied proposal that succeeded. Approvals, preconditions, stale-proposal checks and the durable
+  `tool.started` record are the ones every edit has had; agents never reach the user.
+- **Routes.** `routes.conf` beside the work history (tab-separated; see `delegation.rs`) names
+  `route <name> <model> [effort] [base url]` and `consent <base url>`. A route without a base url
+  stays on the turn's provider. A route to another server is possible only for an OpenAI-compatible
+  server on this computer (Foyer holds no key for any other), and is used only if a `consent` line
+  names the same server; without it the runtime refuses the spawn and nothing is sent. No route is
+  ever chosen silently, and a default route is no consent.
 
 ## Recovery guarantees
 
