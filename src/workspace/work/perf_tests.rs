@@ -7,7 +7,6 @@
 
 use std::time::{Duration, Instant};
 
-use super::super::test_support::*;
 use super::super::*;
 use super::tests::{work, work_project};
 use crate::work::event::Event;

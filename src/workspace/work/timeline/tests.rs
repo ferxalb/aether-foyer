@@ -11,7 +11,7 @@ use crate::work::turn_event::TurnEvent;
 use super::super::super::Workspace;
 use super::super::super::test_support::draw;
 use gpui_kit::{
-    Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point, px, size,
+    Entity, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px, size,
 };
 
 fn history(cx: &mut TestAppContext, units: usize) -> (Entity<Workspace>, &mut VisualTestContext, SessionId) {
@@ -64,7 +64,7 @@ fn stream(view: &Entity<Workspace>, cx: &mut VisualTestContext, id: SessionId, s
 
 fn scroll_up(cx: &mut VisualTestContext, pixels: f32) {
     let log = cx.debug_bounds("work-log").expect("log on screen");
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: log.center(),
         delta: ScrollDelta::Pixels(point(px(0.), px(pixels))),
         modifiers: Modifiers::default(),
@@ -182,7 +182,7 @@ fn each_session_keeps_its_place_and_old_ones_are_released(cx: &mut TestAppContex
     };
     let top = place(&view, cx);
     let project = surface_read(&view, cx, |w| w.context.as_ref().unwrap().id);
-    let mut add_session = |cx: &mut VisualTestContext| {
+    let add_session = |cx: &mut VisualTestContext| {
         work(&view, cx).update(cx, |w, cx| {
             w.new_session(project, false, cx);
             let id = w.ensure_session(project).unwrap();
