@@ -232,8 +232,10 @@ fn measured(brain: &Brain, turn: &Turn, wall_ms: f64) -> Measured {
     }
 }
 
+// Both profiles run in folders whose names have the same length: the project path is part of
+// what is sent, so a longer name would change the bytes compared.
 fn single(base: &Path, work: Work) -> Result<Measured, String> {
-    let name = format!("o-single-{}", work as u8);
+    let name = format!("o-cmp-s-{}", work as u8);
     let repo = FixtureRepo::create(base, &name).map_err(|e| e.to_string())?;
     let brain = brain(work, false);
     let user = ScriptedUser::new(vec![Answer::Allow, Answer::Allow, Answer::Allow]);
@@ -256,7 +258,7 @@ fn single(base: &Path, work: Work) -> Result<Measured, String> {
 
 fn multi(base: &Path, work: Work) -> Result<Measured, String> {
     let brain = brain(work, work == Work::Wide);
-    let name = format!("o-multi-{}", work as u8);
+    let name = format!("o-cmp-m-{}", work as u8);
     let tree = TreeLimits::default();
     let w = {
         let user = ScriptedUser::new(vec![Answer::Allow, Answer::Allow, Answer::Allow]);
