@@ -588,6 +588,37 @@ switch are not in the profiles: the walker (005.3.1), whose cost `scripts/perf/r
 measures against a real baseline tree, accounting (005.3.4), and reasoning replay across model
 switches (005.3.6), covered by `reasoning_*_tests`.
 
+### OpenAI prompt cache comparisons
+
+On an approved live run, set `FOYER_EVAL_PROVIDER=openai` and
+`FOYER_EVAL_MODEL` to the model you want to measure. Keep the model, effort,
+service tier, and task set fixed across runs. Set `FOYER_EVAL_PROMPT_CACHE` to
+`baseline` for the previous payload, `default` for the app's current behavior,
+`breakpoint` for implicit caching plus one explicit breakpoint, or `explicit` for
+an explicit breakpoint alone. The `extended` option gives the explicit prefix
+12-hour coverage on the documented GPT-6 picker models, with the implicit
+boundary still on the default 30-minute lifetime. For GPT-5.5 and GPT-5.4,
+`extended` tests the supported legacy 24-hour setting.
+
+All tasks start fresh at the same project path within a run, so they can share
+the same prefix across different first user messages. The fix task also exercises
+follow-up tool requests. Check that the marked prefix meets the provider's
+1,024-visible-token minimum before interpreting an explicit-breakpoint miss.
+For long sessions, group requests immediately after compaction or window eviction
+separately from ordinary follow-ups. Set the approved spend cap and number of
+runs before issuing live requests.
+
+Each task's `estimate_vs_reported` rows include raw prompt total, ordinary input,
+cache reads, and writes with their lifetime counts when reported. Use
+`cache_request_hit_rate` and `cache_read_share_of_prompt` alongside latency and
+task success. Compute estimated input cost per completed task by multiplying
+each ordinary, read, 30-minute write, and 12-hour write count by the applicable
+model and service-tier rate per million tokens, then dividing the sum by one
+million. Treat missing lifetime counts as unknown unless the request used a
+single known lifetime. On legacy models, bill prompt total minus reads at the
+ordinary rate. Reconcile estimated input costs separately from output charges
+when comparing them with project billing.
+
 ### What is measured
 
 | Measure | Evaluator | Portable benchmark | Live |

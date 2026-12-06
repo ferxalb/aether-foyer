@@ -19,21 +19,37 @@ fn total(tasks: &[Value], key: &str) -> Value {
 }
 
 pub(crate) fn summary(tasks: &[Value]) -> Value {
-    let all = |key: &str| tasks.iter().all(|t| t["usage"][key].is_u64());
-    // The share of the prompt served from the provider's cache needs all three counts of
-    // every task; with any of them missing it would be a guess.
-    let cache_read_share = if ["input", "cache_read", "cache_write"]
+    let cache_rows: Vec<_> = tasks
         .iter()
-        .all(|k| all(*k))
-    {
-        let sum = |key: &str| {
-            tasks
-                .iter()
-                .filter_map(|t| t["usage"][key].as_u64())
-                .sum::<u64>()
-        };
-        let prompt = sum("input") + sum("cache_read") + sum("cache_write");
-        (prompt > 0).then(|| sum("cache_read") as f64 / prompt as f64)
+        .flat_map(|t| t["estimate_vs_reported"].as_array().into_iter().flatten())
+        .collect();
+    let read_and_input = cache_rows
+        .iter()
+        .map(|row| Some((row["cache_read"].as_u64()?, row["total_input"].as_u64()?)))
+        .collect::<Option<Vec<_>>>();
+    let cache_request_hit_rate = read_and_input.as_ref().and_then(|rows| {
+        (!rows.is_empty())
+            .then(|| rows.iter().filter(|(read, _)| *read > 0).count() as f64 / rows.len() as f64)
+    });
+    let cache_read_share = if let Some(rows) = read_and_input.filter(|rows| !rows.is_empty()) {
+        let read = rows.iter().map(|(read, _)| read).sum::<u64>();
+        let input = rows.iter().map(|(_, input)| input).sum::<u64>();
+        (input > 0).then(|| read as f64 / input as f64)
+    } else if cache_rows.is_empty() || cache_rows.iter().all(|row| row["total_input"].is_null()) {
+        // Anthropic reports disjoint counts. Tasks without all three counts have no exact share.
+        let all = |key: &str| tasks.iter().all(|t| t["usage"][key].is_u64());
+        if ["input", "cache_read", "cache_write"].into_iter().all(all) {
+            let sum = |key: &str| {
+                tasks
+                    .iter()
+                    .filter_map(|t| t["usage"][key].as_u64())
+                    .sum::<u64>()
+            };
+            let prompt = sum("input") + sum("cache_read") + sum("cache_write");
+            (prompt > 0).then(|| sum("cache_read") as f64 / prompt as f64)
+        } else {
+            None
+        }
     } else {
         None
     };
@@ -57,9 +73,10 @@ pub(crate) fn summary(tasks: &[Value]) -> Value {
         "cache_read": total(tasks, "cache_read"),
         "cache_write": total(tasks, "cache_write"),
         "cache_read_share_of_prompt": cache_read_share,
+        "cache_request_hit_rate": cache_request_hit_rate,
         "approvals_asked": tasks.iter().map(|t| t["approvals_asked"].as_array().map_or(0, Vec::len)).sum::<usize>(),
         "peak_rss": crate::harness::eval::rss::report(),
-        "note": "one run per task, no baseline; compare with the same task set run on a baseline build",
+        "note": "one run per task; compare the same tasks with the same model, effort, and service tier",
     })
 }
 
@@ -82,5 +99,16 @@ mod tests {
         assert_eq!(both["cache_read"]["reported_by_tasks"], 1);
         assert_eq!(both["cache_read_share_of_prompt"], Value::Null);
         assert_eq!(both["requests"], 3);
+    }
+
+    #[test]
+    fn openai_cache_metrics_use_request_totals_without_requiring_write_counts() {
+        let task = json!({"estimate_vs_reported": [
+            {"total_input": 100, "cache_read": 0},
+            {"total_input": 200, "cache_read": 150}
+        ]});
+        let report = summary(&[task]);
+        assert_eq!(report["cache_request_hit_rate"], json!(0.5));
+        assert_eq!(report["cache_read_share_of_prompt"], json!(0.5));
     }
 }

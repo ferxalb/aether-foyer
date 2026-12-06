@@ -163,3 +163,18 @@ fn compaction_usage_is_written_only_when_reported_and_summed_over_a_turn() {
     );
     assert_eq!(total.input, None);
 }
+
+#[test]
+fn openai_cache_write_lifetimes_survive_the_journal_round_trip() {
+    let usage = Usage {
+        input: Some(1000),
+        total_input: Some(12000),
+        cache_read: Some(4000),
+        cache_write: Some(7000),
+        cache_write_30m: Some(3000),
+        cache_write_12h: Some(4000),
+        ..Default::default()
+    };
+    let line = encode(&completed(usage), 5).to_string();
+    assert_eq!(decoded(&line), usage);
+}
