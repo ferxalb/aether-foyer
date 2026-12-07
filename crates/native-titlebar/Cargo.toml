@@ -1,0 +1,16 @@
+[package]
+name = "native-titlebar"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Reads the native macOS title bar geometry of a window (height and window-control extent)"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+raw-window-handle = "0.6"
+
+# Same versions and a subset of the features gpui-pre-macos already enables, so nothing new is resolved.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }

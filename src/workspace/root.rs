@@ -32,7 +32,7 @@ use crate::ui::{
     switch::Switch,
     tabs::{Tab, Tabs},
     theme::{Appearance, UiTheme},
-    title_bar::{TITLE_BAR_HEIGHT, traffic_light_inset, window_drag_area},
+    title_bar::window_drag_area,
     tooltip::tooltip,
 };
 

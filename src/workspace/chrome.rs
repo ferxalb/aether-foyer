@@ -33,7 +33,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
         let inset = if left_inset {
-            traffic_light_inset(window).max(px(12.))
+            crate::window_chrome::controls_inset(window).max(px(12.))
         } else {
             px(12.)
         };
@@ -41,7 +41,7 @@ impl Workspace {
             .id(id)
             .flex_shrink_0()
             .w_full()
-            .h(TITLE_BAR_HEIGHT + px(6.))
+            .h(crate::window_chrome::header_height(window))
             .pl(inset)
             .pr(px(8.))
             .flex()

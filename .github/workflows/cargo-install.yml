@@ -5,10 +5,10 @@ name: Cargo install
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["Cargo.toml", "Cargo.lock", "vendor/**", ".github/workflows/cargo-install.yml"]
+    paths: ["Cargo.toml", "Cargo.lock", "vendor/**", "crates/**", ".github/workflows/cargo-install.yml"]
   push:
     branches: [main]
-    paths: ["Cargo.toml", "Cargo.lock", "vendor/**", ".github/workflows/cargo-install.yml"]
+    paths: ["Cargo.toml", "Cargo.lock", "vendor/**", "crates/**", ".github/workflows/cargo-install.yml"]
 
 permissions:
   contents: read

@@ -19,6 +19,7 @@ mod update;
 #[allow(unused_imports, dead_code)]
 mod ui;
 mod usage;
+mod window_chrome;
 mod work;
 mod workspace;
 
@@ -28,7 +29,6 @@ use ui::theme::Appearance;
 use ui::{
     app::{AppConfig, run},
     app_theme,
-    title_bar::title_bar_options,
 };
 use workspace::Workspace;
 
@@ -75,7 +75,7 @@ fn main() {
         _ => [120., 80., 1180., 760.],
     };
     let options = WindowOptions {
-        titlebar: Some(title_bar_options()),
+        titlebar: Some(window_chrome::titlebar_options()),
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: point(px(x), px(y)),
             size: size(px(w), px(h)),
