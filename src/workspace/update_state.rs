@@ -2,7 +2,7 @@
 //! only holds what the About page shows and the background task that drives it.
 
 use super::*;
-use crate::update::{self, apply, bundle, manifest::Release, run, version::Version};
+use crate::update::{self, apply, bundle, install::{self, Install}, manifest::Release, run, version::Version};
 use std::sync::{Arc, atomic::AtomicBool};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,9 +65,9 @@ impl UpdateUi {
     }
 
     /// Whether this build and installation can update itself, else why not.
-    pub fn can_update(&self) -> Result<PathBuf, String> {
+    pub fn can_update(&self) -> Result<Install, String> {
         run::verifier().map_err(|_| "This build has no update key, so it cannot install updates.".to_string())?;
-        bundle::running_bundle().map_err(|e| match e {
+        install::running_install().map_err(|e| match e {
             bundle::BundleError::NotABundle => "Updates apply to the installed Foyer app, not a development build.".to_string(),
             other => other.to_string(),
         })

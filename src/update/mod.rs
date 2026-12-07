@@ -6,19 +6,31 @@
 //! signing key lives in CI alone; nobody types a password to publish or to update.
 //!
 //! Modules: [`version`] (ordering and the stable/RC policy), [`manifest`] (parse and select a
-//! platform), [`verify`] (minisign), [`fetch`] (bounded HTTPS transport), [`extract`] and
-//! [`bundle`] (safe unpacking and bundle checks), [`apply`] (swap and rollback) and [`run`]
-//! (the whole flow without UI).
+//! platform), [`verify`] (minisign), [`fetch`] (bounded HTTPS transport), [`extract`] (tar.gz) and
+//! [`extract_zip`] (zip) safe unpacking, [`bundle`] and [`exe`] (what a staged macOS app or
+//! Windows executable must satisfy), [`install`] (which of the two is running), [`swap`] and
+//! [`apply`] (switch and rollback) and [`run`] (the whole flow without UI).
 
 pub mod apply;
 pub mod bundle;
+pub mod exe;
 pub mod extract;
+pub mod extract_zip;
 pub mod fetch;
+pub mod install;
 pub mod manifest;
 mod preview;
 pub mod run;
+mod swap;
+#[cfg(test)]
+mod test_support;
 pub mod verify;
 pub mod version;
+
+#[cfg(test)]
+mod apply_exe_tests;
+#[cfg(test)]
+mod fixture_tests;
 
 /// Where the `latest.json` of the newest stable release is published.
 pub const ENDPOINT: &str =

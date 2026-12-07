@@ -2,6 +2,7 @@
 //! Blocking; callers run it on a background thread and pass a cancel flag and progress callback.
 
 use super::apply::{self, Plan};
+use super::install::Install;
 use super::fetch::{Fetcher, MAX_ARCHIVE_BYTES};
 use super::manifest::{self, MAX_MANIFEST_BYTES, Release};
 use super::verify::Verifier;
@@ -63,7 +64,7 @@ pub fn download(
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<PathBuf, Error> {
     std::fs::create_dir_all(dir).map_err(|e| super::fetch::FetchError::Io(e.to_string()))?;
-    let path = dir.join(format!("foyer-{}.tar.gz", release.version));
+    let path = dir.join(archive_name(release));
     fetcher.file(&release.url, &path, MAX_ARCHIVE_BYTES, cancel, progress)?;
     if let Err(e) = verifier.verify_file(&path, &release.signature) {
         let _ = std::fs::remove_file(&path);
@@ -72,9 +73,16 @@ pub fn download(
     Ok(path)
 }
 
-/// Switches the running bundle to the verified archive, then deletes the archive.
-pub fn install(archive: &Path, release: &Release, current: &Version, bundle: &Path, retain: &Path) -> Result<(), Error> {
-    let plan = Plan { archive, version: &release.version, current, bundle, retain, check_signature: true };
+/// The file name a release archive is stored under: the format follows the published URL (`.zip`
+/// for Windows, `.tar.gz` for the macOS bundle).
+pub fn archive_name(release: &Release) -> String {
+    let zip = release.url.split(['?', '#']).next().is_some_and(|u| u.to_ascii_lowercase().ends_with(".zip"));
+    format!("foyer-{}.{}", release.version, if zip { "zip" } else { "tar.gz" })
+}
+
+/// Switches the running install to the verified archive, then deletes the archive.
+pub fn install(archive: &Path, release: &Release, current: &Version, install: &Install, retain: &Path) -> Result<(), Error> {
+    let plan = Plan { archive, version: &release.version, current, install, retain, check_signature: true };
     let result = apply::apply(&plan);
     let _ = std::fs::remove_file(archive);
     Ok(result?)
@@ -149,5 +157,21 @@ mod tests {
         } else {
             assert!(verifier().is_ok());
         }
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    fn release(url: &str) -> Release {
+        Release { version: Version::parse("0.0.3").unwrap(), notes: String::new(), pub_date: None, url: url.into(), signature: String::new() }
+    }
+
+    #[test]
+    fn the_archive_format_follows_the_published_url() {
+        assert_eq!(archive_name(&release("https://example.com/foyer-v0.0.3-windows-x86_64.zip")), "foyer-0.0.3.zip");
+        assert_eq!(archive_name(&release("https://example.com/a.ZIP?download=1")), "foyer-0.0.3.zip");
+        assert_eq!(archive_name(&release("https://example.com/foyer-v0.0.3-macos-universal.tar.gz")), "foyer-0.0.3.tar.gz");
     }
 }

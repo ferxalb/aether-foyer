@@ -3,7 +3,7 @@
 
 use super::update_state::Status;
 use super::*;
-use crate::update::{self, apply, bundle, fetch::Fetcher, run, run::Check};
+use crate::update::{self, apply, fetch::Fetcher, install, run, run::Check};
 use std::sync::atomic::Ordering;
 
 /// Messages from the download thread to the UI task.
@@ -64,8 +64,8 @@ impl Workspace {
                 return cx.notify();
             }
         };
-        let bundle = match u.can_update() {
-            Ok(b) => b,
+        let target = match u.can_update() {
+            Ok(t) => t,
             Err(reason) => {
                 u.status = Status::Failed(reason);
                 return cx.notify();
@@ -86,7 +86,7 @@ impl Workspace {
             };
             let archive = run::download(&Fetcher::new(), &verifier, &release, &run::download_dir(&data), &cancel, &mut report)?;
             let _ = tx.send_blocking(Step::Installing);
-            run::install(&archive, &release, &current, &bundle, &run::retain_dir(&data))
+            run::install(&archive, &release, &current, &target, &run::retain_dir(&data))
         });
         u.task = Some(cx.spawn(async move |this, cx| {
             while let Ok(step) = rx.recv().await {
@@ -128,7 +128,7 @@ impl Workspace {
         let (Some(data), Some(previous)) = (self.updates.data_dir.clone(), self.updates.previous) else {
             return;
         };
-        self.updates.status = match bundle::running_bundle() {
+        self.updates.status = match install::running_install() {
             Ok(path) => match apply::restore_previous(&path, &run::retain_dir(&data)) {
                 Ok(()) => Status::Ready(previous),
                 Err(e) => Status::Failed(e.to_string()),

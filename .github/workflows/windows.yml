@@ -30,6 +30,11 @@ jobs:
       - name: Check
         id: check
         run: cargo check --locked --all-targets
+      # Not continue-on-error: the updater must pass on Windows (zip rules, exe swap with rollback,
+      # a really running program being replaced).
+      - name: Updater tests
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
+        run: cargo test --locked update::
       - name: Test application
         if: ${{ !cancelled() && steps.check.outcome == 'success' }}
         continue-on-error: true

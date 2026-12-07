@@ -39,6 +39,11 @@ jobs:
         run: cargo test --locked --manifest-path vendor/vte/Cargo.toml --features ansi --lib
       - name: Test application
         run: cargo test --locked
+      - name: Windows update path with temporary minisign keys
+        run: |
+          sudo apt-get install -y --no-install-recommends minisign zip
+          sh scripts/tests/update_zip_fixture.sh "$RUNNER_TEMP/update-fixture"
+          FOYER_UPDATE_FIXTURE="$RUNNER_TEMP/update-fixture" cargo test --locked update::fixture_tests -- --nocapture
       - name: Build release
         id: release
         if: ${{ success() || (!cancelled() && github.event_name == 'workflow_dispatch') }}
