@@ -34,7 +34,7 @@ jobs:
       # a really running program being replaced).
       - name: Updater tests
         if: ${{ !cancelled() && steps.check.outcome == 'success' }}
-        run: cargo test --locked update::
+        run: 'cargo test --locked update::'
       - name: Test application
         if: ${{ !cancelled() && steps.check.outcome == 'success' }}
         continue-on-error: true
