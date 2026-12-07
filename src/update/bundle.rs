@@ -10,6 +10,8 @@ const EXECUTABLE: &str = "Contents/MacOS/aether-foyer";
 pub enum BundleError {
     /// Not running from an `.app` bundle (for example `cargo run`).
     NotABundle,
+    /// Installed with `cargo install`; cargo owns that binary and its record of it.
+    CargoInstall,
     Missing(&'static str),
     NotExecutable,
     /// The staged bundle is not the version the manifest announced.
@@ -23,6 +25,9 @@ impl std::fmt::Display for BundleError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             BundleError::NotABundle => f.write_str("Foyer is not running from an app bundle"),
+            BundleError::CargoInstall => {
+                f.write_str("Foyer was installed with cargo; update it by running cargo install again")
+            }
             BundleError::Missing(what) => write!(f, "the update has no {what}"),
             BundleError::NotExecutable => f.write_str("the update's executable is not runnable"),
             BundleError::WrongVersion { expected, found } => {

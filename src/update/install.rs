@@ -39,6 +39,9 @@ impl Install {
 
 /// The install this process runs from, when it can be replaced in place.
 pub fn running_install() -> Result<Install, BundleError> {
+    if std::env::current_exe().is_ok_and(|exe| installed_by_cargo(&exe)) {
+        return Err(BundleError::CargoInstall);
+    }
     let bundle = bundle::running_bundle();
     if cfg!(windows) && bundle.is_err() {
         let exe = std::env::current_exe().map_err(|e| BundleError::Io(e.to_string()))?;
@@ -46,6 +49,15 @@ pub fn running_install() -> Result<Install, BundleError> {
     }
     // Elsewhere the bundle lookup's refusal (not an app bundle) is the answer.
     bundle.map(Install::Bundle)
+}
+
+/// Whether `exe` is `<root>/bin/<name>` of a `cargo install` (cargo records those installs in
+/// `<root>/.crates.toml` and `.crates2.json`, wherever the root is).
+pub fn installed_by_cargo(exe: &Path) -> bool {
+    let Some(bin) = exe.parent().filter(|p| p.file_name().is_some_and(|n| n == "bin")) else {
+        return false;
+    };
+    bin.parent().is_some_and(|root| root.join(".crates2.json").is_file() || root.join(".crates.toml").is_file())
 }
 
 /// `exe` when it is an installed `aether-foyer.exe`, not a development build: those sit under
@@ -84,6 +96,19 @@ mod tests {
         std::fs::write(dir.join("Cargo.toml"), "[package]").unwrap();
         assert_eq!(replaceable_exe(&release.join(EXE_NAME)), Err(BundleError::NotABundle));
         assert_eq!(replaceable_exe(&dir.join("other.exe")), Err(BundleError::NotABundle));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn cargo_installs_are_recognised_by_their_records() {
+        let dir = temp("install-cargo");
+        let exe = dir.join("root").join("bin").join(EXE_NAME);
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "MZ").unwrap();
+        assert!(!installed_by_cargo(&exe), "a bin folder alone is not enough");
+        std::fs::write(dir.join("root").join(".crates2.json"), "{}").unwrap();
+        assert!(installed_by_cargo(&exe));
+        assert!(!installed_by_cargo(&dir.join("root").join(EXE_NAME)));
         let _ = std::fs::remove_dir_all(dir);
     }
 

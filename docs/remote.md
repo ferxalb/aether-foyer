@@ -46,4 +46,4 @@ The image runs as an unprivileged user and publishes nothing unless you map the 
 
 `sh scripts/release/package_linux.sh <path-to-built-binary> out` writes a tarball and
 SHA-256 file. Linux archives are not signed or published by this script, and the verified
-installer remains macOS only.
+release installers are for macOS and Windows; on Linux use `cargo install` (see the installation guide).

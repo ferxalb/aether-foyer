@@ -29,6 +29,16 @@ The installer and the executable are **not Authenticode signed** (this needs a c
 
 Windows support as a whole remains unverified; see [known issues](../KNOWN_ISSUES.md).
 
+## With cargo
+
+```sh
+cargo install --git https://github.com/ferxalb/aether-foyer --locked aether-foyer
+```
+
+This builds the release profile from the repository and installs `aether-foyer` into cargo's `bin` folder. It needs Rust 1.85 or newer, and on Linux the system libraries the build lists. `--locked` is mandatory: the repository pins dependency versions and carries patched copies of two crates (a Metal rendering fix and a bounded terminal parser) that only apply when the repository itself is the build root. For the same reason Foyer cannot be published on crates.io, where those patches would be ignored.
+
+A cargo install is a bare executable: on macOS there is no app bundle or Dock icon, and the in-app updater refuses to touch it, because cargo keeps its own record of what it installed. Update with the same command plus `--force`. The macOS disk image and the Windows installer are the supported ways to get updates inside the app.
+
 ## In-app updates
 
 In **Settings › About**, choose **Check for updates**, then **Download and install** when a release is available. Foyer downloads the archive for your platform, verifies its Minisign signature against the key built into the app *before* anything is unpacked, unpacks it beside the installed copy, checks it, and then switches the two with renames. If any step fails, the installed copy is left as it was. The previous version is kept (one only), and **Restore** in About switches back. Running sessions are never stopped: the new version starts the next time you open Foyer. Enable **Include release candidates** in About to check for previews; updates never downgrade.
@@ -71,7 +81,7 @@ Universal does **not** mean one compilation: CI builds and tests natively on `ma
 
 ## Building from source
 
-Contributors build with Cargo as described in the README. There is no source installer.
+Contributors build with Cargo as described in the README. For a plain install from source see [With cargo](#with-cargo).
 
 ## Brand assets
 

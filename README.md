@@ -52,7 +52,17 @@ It installs for your user only and needs no administrator access, under `%LOCALA
 
 ### Linux
 
-Linux builds and unit tests run in CI, but full desktop. To run on a cloud VM, container or remote machine without a display or GPU, see [Run Foyer on Linux, in the cloud or remotely](docs/remote.md). Check the [known issues](KNOWN_ISSUES.md) before building from source.
+Linux builds and unit tests run in CI, but full desktop behavior remains unverified. You can [install with cargo](#with-cargo). To run on a cloud VM, container or remote machine without a display or GPU, see [Run Foyer on Linux, in the cloud or remotely](docs/remote.md). Check the [known issues](KNOWN_ISSUES.md) before building from source.
+
+### With cargo
+
+If you have a Rust toolchain (1.85 or newer), build and install the command-line binary:
+
+```sh
+cargo install --git https://github.com/ferxalb/aether-foyer --locked aether-foyer
+```
+
+Then run `aether-foyer`. On Linux, install the graphics and windowing libraries listed in the [remote guide](docs/remote.md) first. This installs a plain executable, not a macOS app bundle, and Foyer does not update it from inside the app: run the same command with `--force` to update. `--locked` is required, because the build relies on the pinned dependency versions and patched copies kept in this repository. Foyer is not published on crates.io for that reason.
 
 ## Getting started
 

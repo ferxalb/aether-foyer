@@ -1,0 +1,51 @@
+name: Cargo install
+
+# Proves `cargo install` works from a checkout (what `cargo install --git` builds): the pinned
+# lockfile and the vendored patches resolve and the installed binary runs. It publishes nothing.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["Cargo.toml", "Cargo.lock", "vendor/**", ".github/workflows/cargo-install.yml"]
+  push:
+    branches: [main]
+    paths: ["Cargo.toml", "Cargo.lock", "vendor/**", ".github/workflows/cargo-install.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cargo-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install GPUI system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libxcb1-dev libxcb-xkb-dev libx11-xcb-dev \
+            libfontconfig1-dev libvulkan-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo install --locked into a temporary root
+        run: cargo install --path . --locked --root "$RUNNER_TEMP/foyer-root"
+      - name: The installed binary runs and reports the package version
+        run: |
+          version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
+          exe="$RUNNER_TEMP/foyer-root/bin/aether-foyer"
+          [ "$RUNNER_OS" != Windows ] || exe="$exe.exe"
+          test "$("$exe" --version | tr -d '\r')" = "aether-foyer $version"
