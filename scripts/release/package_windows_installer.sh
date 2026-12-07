@@ -10,6 +10,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 . "$root/scripts/release/lib.sh"
 
 [ -f "$bin" ] || fail "$bin does not exist"
+# NSIS resolves `File` relative to the script's folder, so hand it an absolute path.
+bin="$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")"
 version=$(cargo_version "$root/Cargo.toml")
 [ "$("$bin" --version | tr -d '\r')" = "aether-foyer $version" ] || \
     fail "binary version does not match Cargo.toml ($version)"
