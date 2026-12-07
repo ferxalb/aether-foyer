@@ -53,6 +53,12 @@ jobs:
         run: |
           sh scripts/release/package_windows.sh target/release/aether-foyer.exe windist
           7z l windist/*.zip | grep -q 'aether-foyer.exe'
+          7z l windist/*.zip | grep -q 'LICENSE'
+          7z l windist/*.zip | grep -q 'NOTICE'
+          7z l windist/*.zip | grep -q 'THIRD_PARTY_NOTICES.md'
+          7z l windist/*.zip | grep -q 'Geist-OFL.txt'
+          7z l windist/*.zip | grep -q 'OpenMono-OFL.txt'
+          7z l windist/*.zip | grep -q 'Hugeicons-LICENSE.md'
       - name: Build and test the per-user installer (not signed or published)
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         run: |

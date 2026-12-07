@@ -1,0 +1,55 @@
+# Foyer (aether-foyer)
+
+Copyright 2026 ferxalb
+
+This product includes software developed by ferxalb and third-party
+components licensed under their respective open-source licenses. See LICENSE
+for the Apache License, Version 2.0 and THIRD_PARTY_NOTICES.md for full
+third-party license texts, copyright notices, and source availability.
+
+Branding and Trademark Exclusion
+--------------------------------
+
+"AETHER Foyer", "Foyer", the Foyer logo (assets/brand/foyer.png), and the
+Foyer application icon (assets/brand/Foyer.icns) are trademarks and brand
+assets of ferxalb. They are NOT licensed under the Apache License,
+Version 2.0. Per Section 6 of the Apache License, Version 2.0, no permission
+is granted to use the trade names, trademarks, service marks, logos, or
+product names of ferxalb, except as required for reasonable and
+customary use in describing the origin of the Work and reproducing the content
+of this NOTICE file.
+
+Vendored and Generated Components
+---------------------------------
+
+- gpui-pre-apple 0.3.12 (vendor/gpui-pre-apple): Apache-2.0, derived from Zed
+  (<https://github.com/zed-industries/zed>), with local Metal shader fix
+  documented in vendor/gpui-pre-apple/PATCHED.md.
+- vte 0.15.0 (vendor/vte): Apache-2.0 OR MIT, Alacritty VTE
+  (<https://github.com/alacritty/vte>), Copyright Joe Wilm and Christian Duerr,
+  with local OSC payload bound documented in vendor/vte/PATCHED.md.
+- gpuicn v0.13.8 (src/ui/): MIT License, Copyright (c) Karya Labs
+  (<https://github.com/karyalabs/gpuicn>).
+
+Bundled Fonts and Icons
+-----------------------
+
+- Geist & Geist Mono (assets/fonts/Geist-*.ttf, GeistMono-Regular.ttf):
+  Copyright 2024 The Geist Project Authors (<https://github.com/vercel/geist-font>),
+  licensed under the SIL Open Font License, Version 1.1 (assets/fonts/OFL.txt).
+- OpenMono v1.001 (assets/fonts/OpenMono-*.ttf):
+  Copyright (c) 2015-2026 Renzhi Li (aka Belleve Invis);
+  Copyright (c) 2025 Ahmed Hatem; Copyright (c) 2026 Anomaly
+  (<https://github.com/anomalyco/openmono>), licensed under the SIL Open Font
+  License, Version 1.1 (assets/fonts/OpenMono-OFL.txt).
+- Hugeicons core-free-icons 4.4.0 (assets/icons/hugeicons/):
+  Copyright (c) 2025 Hugeicons, licensed under the MIT License
+  (assets/icons/hugeicons/LICENSE.md).
+
+MPL-2.0 Dependencies
+--------------------
+
+This product links or builds against unmodified crates licensed under the
+Mozilla Public License, Version 2.0 (MPL-2.0): cbindgen 0.28.0 (build-time),
+dwrote 0.11.5 (Windows), and option-ext 0.2.0. See THIRD_PARTY_NOTICES.md
+for version-specific source repository locations.

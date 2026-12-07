@@ -23,10 +23,13 @@ esac
 name="aether-foyer-$version-linux-$arch"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/$name/bin" "$stage/$name/share" "$out"
+mkdir -p "$stage/$name/bin" "$stage/$name/share/licenses" "$out"
 cp "$bin" "$stage/$name/bin/aether-foyer"
 cp "$root/scripts/remote/headless.sh" "$stage/$name/share/headless.sh"
-cp "$root/README.md" "$root/docs/remote.md" "$stage/$name/share/"
+cp "$root/README.md" "$root/docs/remote.md" "$root/LICENSE" "$root/NOTICE" "$root/THIRD_PARTY_NOTICES.md" "$stage/$name/share/"
+cp "$root/assets/fonts/OFL.txt" "$stage/$name/share/licenses/Geist-OFL.txt"
+cp "$root/assets/fonts/OpenMono-OFL.txt" "$stage/$name/share/licenses/OpenMono-OFL.txt"
+cp "$root/assets/icons/hugeicons/LICENSE.md" "$stage/$name/share/licenses/Hugeicons-LICENSE.md"
 tar -C "$stage" -czf "$out/$name.tar.gz" "$name"
 (cd "$out" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
 echo "$out/$name.tar.gz"

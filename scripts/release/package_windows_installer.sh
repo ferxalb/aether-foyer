@@ -34,6 +34,7 @@ rm -f "$installer"
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 "$makensis" -V2 \
     "-DVERSION=$version" "-DEXE=$(native "$bin")" "-DREADME=$(native "$root/README.md")" \
+    "-DROOT=$(native "$root")" \
     "-DOUT=$(native "$installer")" "$(native "$root/scripts/release/windows/foyer.nsi")"
 [ -s "$installer" ] || fail 'the installer was not created'
 echo "$installer"

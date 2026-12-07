@@ -15,6 +15,9 @@ Unicode true
 !ifndef README
   !error "pass -DREADME=<path to README.md>"
 !endif
+!ifndef ROOT
+  !error "pass -DROOT=<path to repo root>"
+!endif
 !ifndef OUT
   !error "pass -DOUT=<installer path>"
 !endif
@@ -42,6 +45,14 @@ Section "Foyer"
   SetOutPath "$INSTDIR"
   File "/oname=aether-foyer.exe" "${EXE}"
   File "/oname=README.md" "${README}"
+  File "/oname=LICENSE" "${ROOT}\LICENSE"
+  File "/oname=NOTICE" "${ROOT}\NOTICE"
+  File "/oname=THIRD_PARTY_NOTICES.md" "${ROOT}\THIRD_PARTY_NOTICES.md"
+  SetOutPath "$INSTDIR\licenses"
+  File "/oname=Geist-OFL.txt" "${ROOT}\assets\fonts\OFL.txt"
+  File "/oname=OpenMono-OFL.txt" "${ROOT}\assets\fonts\OpenMono-OFL.txt"
+  File "/oname=Hugeicons-LICENSE.md" "${ROOT}\assets\icons\hugeicons\LICENSE.md"
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\Foyer.lnk" "$INSTDIR\aether-foyer.exe"
   WriteRegStr HKCU "Software\Foyer" "InstallDir" "$INSTDIR"
@@ -58,6 +69,13 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\aether-foyer.exe"
   Delete "$INSTDIR\README.md"
+  Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\NOTICE"
+  Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"
+  Delete "$INSTDIR\licenses\Geist-OFL.txt"
+  Delete "$INSTDIR\licenses\OpenMono-OFL.txt"
+  Delete "$INSTDIR\licenses\Hugeicons-LICENSE.md"
+  RMDir "$INSTDIR\licenses"
   Delete "$INSTDIR\Uninstall.exe"
   Delete "$SMPROGRAMS\Foyer.lnk"
   RMDir "$INSTDIR"

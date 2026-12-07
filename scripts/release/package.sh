@@ -25,6 +25,12 @@ chmod 755 "$contents/MacOS/aether-foyer"
 check_binary "$contents/MacOS/aether-foyer" arm64 x86_64
 [ "$("$contents/MacOS/aether-foyer" --version)" = "aether-foyer ${tag#v}" ] || fail 'Release binary reports the wrong version.'
 cp "$root/assets/brand/Foyer.icns" "$contents/Resources/Foyer.icns"
+mkdir -p "$contents/Resources/licenses"
+cp "$root/LICENSE" "$root/NOTICE" "$root/THIRD_PARTY_NOTICES.md" "$contents/Resources/"
+cp "$root/assets/fonts/OFL.txt" "$contents/Resources/licenses/Geist-OFL.txt"
+cp "$root/assets/fonts/OpenMono-OFL.txt" "$contents/Resources/licenses/OpenMono-OFL.txt"
+cp "$root/assets/icons/hugeicons/LICENSE.md" "$contents/Resources/licenses/Hugeicons-LICENSE.md"
+cp "$root/LICENSE" "$root/NOTICE" "$root/THIRD_PARTY_NOTICES.md" "$temp/$name/"
 bundle_version=${tag#v}
 bundle_version=${bundle_version%%-*}
 cat > "$contents/Info.plist" <<PLIST

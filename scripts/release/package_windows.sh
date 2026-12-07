@@ -22,9 +22,12 @@ esac
 name="foyer-v$version-windows-$arch"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/$name" "$out"
+mkdir -p "$stage/$name/licenses" "$out"
 cp "$bin" "$stage/$name/aether-foyer.exe"
-cp "$root/README.md" "$stage/$name/README.md"
+cp "$root/README.md" "$root/LICENSE" "$root/NOTICE" "$root/THIRD_PARTY_NOTICES.md" "$stage/$name/"
+cp "$root/assets/fonts/OFL.txt" "$stage/$name/licenses/Geist-OFL.txt"
+cp "$root/assets/fonts/OpenMono-OFL.txt" "$stage/$name/licenses/OpenMono-OFL.txt"
+cp "$root/assets/icons/hugeicons/LICENSE.md" "$stage/$name/licenses/Hugeicons-LICENSE.md"
 archive="$(cd "$out" && pwd)/$name.zip"
 rm -f "$archive"
 if command -v 7z >/dev/null 2>&1; then

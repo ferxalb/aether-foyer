@@ -22,8 +22,11 @@ make_slices() {
 
 # make_release ROOT TAG: package fixtures for TAG into ROOT/dist.
 make_release() {
-    mkdir -p "$1/assets/brand"
+    mkdir -p "$1/assets/brand" "$1/assets/fonts" "$1/assets/icons/hugeicons"
     printf icon > "$1/assets/brand/Foyer.icns"
+    cp "$repo/LICENSE" "$repo/NOTICE" "$repo/THIRD_PARTY_NOTICES.md" "$1/"
+    cp "$repo/assets/fonts/OFL.txt" "$repo/assets/fonts/OpenMono-OFL.txt" "$1/assets/fonts/"
+    cp "$repo/assets/icons/hugeicons/LICENSE.md" "$1/assets/icons/hugeicons/"
     make_slices "$1" "${2#v}"
     FOYER_ROOT=$1 FOYER_ARM64=$1/arm64 FOYER_X86_64=$1/x86_64 sh "$repo/scripts/release/package.sh" "$2" >/dev/null
 }

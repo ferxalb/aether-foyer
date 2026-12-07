@@ -21,6 +21,7 @@ app="$temp/unpacked/$name/Foyer.app"
 [ -d "$app" ] || fail 'The archive does not contain Foyer.app.'
 codesign --verify --deep --strict "$app"
 ditto "$app" "$temp/volume/Foyer.app"
+cp "$app/Contents/Resources/LICENSE" "$app/Contents/Resources/NOTICE" "$app/Contents/Resources/THIRD_PARTY_NOTICES.md" "$temp/volume/"
 ln -s /Applications "$temp/volume/Applications"
 hdiutil create -quiet -volname "Foyer ${tag#v}" -srcfolder "$temp/volume" -fs HFS+ -format UDZO "$image"
 hdiutil verify -quiet "$image"

@@ -259,3 +259,7 @@ Run the tests with `cargo test` and the core benchmarks with `cargo bench --benc
 | `docs/ade/` | Design, runtime contract, evaluation and performance notes |
 
 See the [installation guide](docs/installation.md) for how releases are built and signed.
+
+## License
+
+Foyer is licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution, vendored code, bundled font and icon licenses, and dependency notices.

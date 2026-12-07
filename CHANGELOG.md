@@ -4,8 +4,13 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
+### Added
+
+- **Apache-2.0 open-source licensing and third-party notices.** Added [LICENSE](LICENSE) (`Copyright 2026 ferxalb`), [NOTICE](NOTICE) (including branding/trademark exclusions for `assets/brand/`), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (covering vendored `gpui-pre-apple` and `vte`, `gpuicn` v0.13.8 under MIT, Geist/GeistMono and OpenMono under SIL OFL 1.1, Hugeicons under MIT, `MPL-2.0` dependencies with version-specific source locations, and transitive Cargo crates), `license = "Apache-2.0"` in `Cargo.toml` and `benches/retrieval/Cargo.toml`, and a License section in `README.md`.
+
 ### Changed
 
+- **Distribution packages include license and notice files.** Updated `scripts/release/package.sh`, `package_dmg.sh`, `package_linux.sh`, `package_windows.sh`, `package_windows_installer.sh`, and `scripts/release/windows/foyer.nsi` to bundle `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, and font/icon license texts (`Geist-OFL.txt`, `OpenMono-OFL.txt`, `Hugeicons-LICENSE.md`). Extended `scripts/tests/package_test.sh`, `scripts/tests/windows_installer_test.sh`, `scripts/tests/harness.sh`, and `.github/workflows/windows.yml` to verify those files.
 - **README redesigned for people installing Foyer.** It now opens with an overview of features, a "Choose your setup" table that says what else each feature needs (agent CLIs, an API key or local server, usage opt-ins, in-app updates) and a platform support table. Install steps follow for each platform, with first-launch warnings in collapsible sections, then a five-minute walkthrough, features grouped by area, updates and rollback, a privacy section, collapsible shortcuts, a FAQ and a short build-from-source section. It now presents Foyer as an agentic development environment built around work sessions, leading with the built-in agent runtime, multi-agent orchestration, the approval model, crash-safe history, repository search with parallel reads, Universal Render and long-session context handling, with terminals and external agent CLIs (Claude Code, Codex, Antigravity) as one capability among several. It covers image attachments, local models, a project status section and the composer mode under its in-app name, **Agent**. Emoji are not used. Docs only; no code changes.
 
 ### Fixed

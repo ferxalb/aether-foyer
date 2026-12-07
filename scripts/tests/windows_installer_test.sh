@@ -21,6 +21,12 @@ key='HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Foyer'
 
 "$setup" /S "/D=$native"
 [ -f "$target/aether-foyer.exe" ] || fail 'the executable was not installed'
+[ -f "$target/LICENSE" ] || fail 'LICENSE was not installed'
+[ -f "$target/NOTICE" ] || fail 'NOTICE was not installed'
+[ -f "$target/THIRD_PARTY_NOTICES.md" ] || fail 'THIRD_PARTY_NOTICES.md was not installed'
+[ -f "$target/licenses/Geist-OFL.txt" ] || fail 'Geist-OFL.txt was not installed'
+[ -f "$target/licenses/OpenMono-OFL.txt" ] || fail 'OpenMono-OFL.txt was not installed'
+[ -f "$target/licenses/Hugeicons-LICENSE.md" ] || fail 'Hugeicons-LICENSE.md was not installed'
 [ -f "$target/Uninstall.exe" ] || fail 'the uninstaller was not installed'
 [ "$("$target/aether-foyer.exe" --version | tr -d '\r')" = "aether-foyer $version" ] || fail 'wrong version installed'
 reg query "$key" /v DisplayVersion | grep -q "$version" || fail 'the uninstall entry has the wrong version'
@@ -33,5 +39,9 @@ reg query "$key" /v DisplayVersion | grep -q "$version" || fail 'the uninstall e
 "$target/Uninstall.exe" /S "_?=$native"
 [ ! -e "$target/aether-foyer.exe" ] || fail 'the executable survived uninstall'
 [ ! -e "$target/README.md" ] || fail 'the readme survived uninstall'
+[ ! -e "$target/LICENSE" ] || fail 'LICENSE survived uninstall'
+[ ! -e "$target/NOTICE" ] || fail 'NOTICE survived uninstall'
+[ ! -e "$target/THIRD_PARTY_NOTICES.md" ] || fail 'THIRD_PARTY_NOTICES.md survived uninstall'
+[ ! -e "$target/licenses" ] || fail 'licenses directory survived uninstall'
 if reg query "$key" >/dev/null 2>&1; then fail 'the uninstall entry survived uninstall'; fi
 echo "Windows installer verified: $version"
