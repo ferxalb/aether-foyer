@@ -251,7 +251,7 @@ fn budgets(base: &Path) -> Graded {
 
 fn terminal(_: &Path) -> Graded {
     let spec = SpawnSpec {
-        program: "/bin/sh".into(),
+        program: crate::terminal::posix_sh().into(),
         args: vec![
             "-c".into(),
             "printf 'foyer-%s\\r\\n' terminal; exit 3".into(),

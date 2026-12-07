@@ -309,7 +309,7 @@ fn launcher_section(cards: gpui_kit::Div, has_path: bool, theme: &UiTheme) -> gp
 }
 
 fn display_project_path(path: &std::path::Path) -> String {
-    if let Some(home) = std::env::var_os("HOME") {
+    if let Some(home) = crate::home::home_dir() {
         if let Ok(relative) = path.strip_prefix(home) {
             return format!("~/{}", relative.display());
         }

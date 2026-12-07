@@ -71,7 +71,7 @@ pub(super) fn transport() -> Value {
 }
 
 pub(super) fn command() -> Value {
-    let env = Environment::local("/bin/sh", std::env::temp_dir());
+    let env = Environment::local(crate::terminal::posix_sh(), std::env::temp_dir());
     let (run, rx) = runtime::start(&env, "printf 'ready\n'; sleep 30; printf 'missed\n'")
         .expect("fixture command");
     wait_for(

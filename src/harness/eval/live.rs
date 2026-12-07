@@ -122,7 +122,7 @@ fn task(
         .iter()
         .find_map(|s| s.turn())
         .cloned();
-    let test = Command::new("/bin/sh")
+    let test = Command::new(crate::terminal::posix_sh())
         .arg("test.sh")
         .current_dir(&repo.root)
         .output();

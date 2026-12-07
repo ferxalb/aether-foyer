@@ -202,7 +202,7 @@ fn prefix_reuse(requests: &[ModelRequest]) -> f64 {
 }
 
 fn verify(repo: &FixtureRepo, turn: &Turn, asked: usize, expected: usize) -> bool {
-    let tests = Command::new("/bin/sh")
+    let tests = Command::new(crate::terminal::posix_sh())
         .arg("test.sh")
         .current_dir(&repo.root)
         .output()

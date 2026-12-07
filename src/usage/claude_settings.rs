@@ -53,7 +53,7 @@ pub fn managed_dir() -> PathBuf {
 pub fn user_dir() -> Option<PathBuf> {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")))
+        .or_else(|| crate::home::home_dir().map(|h| h.join(".claude")))
 }
 
 fn managed_files(dir: &Path) -> Vec<PathBuf> {

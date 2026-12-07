@@ -46,7 +46,7 @@ impl Workspace {
             .selected
             .and_then(|id| self.project(id))
             .and_then(|p| p.path.clone())
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .or_else(|| crate::home::home_dir())
             .unwrap_or_default();
         let found = claude_settings::find_status_line(
             &cwd,

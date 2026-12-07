@@ -104,7 +104,7 @@ pub fn run_tree(
         model: "fixture-model".into(),
         effort: None,
         root: repo.root.clone(),
-        shell: "/bin/sh".into(),
+        shell: crate::terminal::posix_sh().into(),
         earlier: Vec::new(),
         // As the single-agent runner does, so both profiles send the same bytes.
         instructions: std::fs::read_to_string(repo.root.join("AGENTS.md"))

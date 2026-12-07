@@ -27,7 +27,7 @@ fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
 #[test]
 fn output_reaches_the_grid_and_exit_status_is_reported() {
     let (core, rx) = Core::spawn(&spec(
-        "/bin/sh",
+        crate::terminal::posix_sh(),
         &["-c", "printf 'foyer-%s\\r\\n' ok; exit 7"],
     ))
     .unwrap();
@@ -43,7 +43,7 @@ fn output_reaches_the_grid_and_exit_status_is_reported() {
 
 #[test]
 fn input_round_trips_through_a_real_pty_and_resize_reaches_the_child() {
-    let (core, _rx) = Core::spawn(&spec("/bin/sh", &[])).unwrap();
+    let (core, _rx) = Core::spawn(&spec(crate::terminal::posix_sh(), &[])).unwrap();
     core.write(b"echo typed-$((6*7))\r");
     wait_until("echo", || core.text().contains("typed-42"));
     core.resize(100, 30, 8, 16);
@@ -58,7 +58,7 @@ fn input_round_trips_through_a_real_pty_and_resize_reaches_the_child() {
 fn terminal_queries_are_answered_and_titles_are_reported() {
     // Device status report: the engine must answer on the PTY; `od` shows the bytes it received.
     let (core, rx) = Core::spawn(&spec(
-        "/bin/sh",
+        crate::terminal::posix_sh(),
         &[
             "-c",
             "stty -icanon -echo; printf '\\033]2;my-title\\007\\033[6n'; head -c 6 | od -c",
@@ -79,7 +79,7 @@ fn terminal_queries_are_answered_and_titles_are_reported() {
 #[test]
 fn wakeups_are_coalesced_until_the_view_paints() {
     let (core, rx) = Core::spawn(&spec(
-        "/bin/sh",
+        crate::terminal::posix_sh(),
         &["-c", "for i in 1 2 3 4 5; do echo line$i; sleep 0.05; done"],
     ))
     .unwrap();
@@ -101,7 +101,7 @@ fn search_covers_scrollback_with_smart_case_and_reveals_old_lines() {
     let (core, _rx) = Core::spawn(&SpawnSpec {
         rows: 10,
         cols: 40,
-        ..spec("/bin/sh", &["-c", script])
+        ..spec(crate::terminal::posix_sh(), &["-c", script])
     })
     .unwrap();
     wait_until("output", || core.text().contains("done-marker"));
@@ -120,7 +120,7 @@ fn search_covers_scrollback_with_smart_case_and_reveals_old_lines() {
 
 #[test]
 fn dropping_a_session_hangs_up_its_process() {
-    let (core, rx) = Core::spawn(&spec("/bin/sh", &["-c", "sleep 60"])).unwrap();
+    let (core, rx) = Core::spawn(&spec(crate::terminal::posix_sh(), &["-c", "sleep 60"])).unwrap();
     let pid = core.pid.expect("pid");
     drop(core);
     wait_until("process to exit", || {
@@ -167,7 +167,7 @@ fn agents_exec_through_a_login_shell_but_stay_unmodified() {
 #[test]
 fn the_exec_wrapper_passes_arguments_with_spaces_through() {
     let (p, a) = agent_command(
-        Path::new("/bin/sh"),
+        Path::new(crate::terminal::posix_sh()),
         Path::new("/bin/echo"),
         &["a b".into(), "$HOME".into()],
     );
@@ -201,7 +201,7 @@ fn a_stalled_child_never_blocks_input_and_queued_bytes_stay_bounded() {
 #[test]
 fn bell_floods_are_coalesced_until_the_view_paints() {
     let (core, rx) = Core::spawn(&spec(
-        "/bin/sh",
+        crate::terminal::posix_sh(),
         &[
             "-c",
             "i=0; while [ $i -lt 500 ]; do printf '\\a'; i=$((i+1)); done",

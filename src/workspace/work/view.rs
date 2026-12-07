@@ -221,7 +221,7 @@ pub(super) fn header_action(
 }
 
 pub(super) fn display_path(path: &std::path::Path) -> String {
-    match std::env::var_os("HOME").map(|home| path.strip_prefix(home).map(|r| r.to_path_buf())) {
+    match crate::home::home_dir().map(|home| path.strip_prefix(home).map(|r| r.to_path_buf())) {
         Some(Ok(relative)) if relative.as_os_str().is_empty() => "~".into(),
         Some(Ok(relative)) => format!("~/{}", relative.display()),
         _ => path.display().to_string(),

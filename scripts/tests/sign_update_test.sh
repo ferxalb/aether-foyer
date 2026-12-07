@@ -30,3 +30,14 @@ if minisign -V -H -p "$fixture/test.pub" -m "$archive" -x "$fixture/manifest.min
     echo 'Verification accepted a modified archive.' >&2
     exit 1
 fi
+
+# A Windows zip beside the macOS archive gets its own signed manifest entry.
+mkdir "$fixture/dist2"
+printf 'mac\n' > "$fixture/dist2/foyer-v0.0.2-macos-universal.tar.gz"
+printf 'win\n' > "$fixture/dist2/foyer-v0.0.2-windows-x86_64.zip"
+sh "$fixture/scripts/release/sign_update.sh" v0.0.2 "$fixture/test.key" "$fixture/dist2"
+jq -e '(.platforms | keys) == ["darwin-universal", "windows-x86_64"] and
+    .platforms["windows-x86_64"].url == "https://github.com/example/foyer/releases/download/v0.0.2/foyer-v0.0.2-windows-x86_64.zip"' \
+    "$fixture/dist2/latest.json" >/dev/null
+jq -er '.platforms["windows-x86_64"].signature' "$fixture/dist2/latest.json" | base64 -d > "$fixture/win.minisig"
+minisign -V -H -p "$fixture/test.pub" -m "$fixture/dist2/foyer-v0.0.2-windows-x86_64.zip" -x "$fixture/win.minisig"

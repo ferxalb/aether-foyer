@@ -162,7 +162,7 @@ pub fn run_as<D: Decider>(
         model: model.into(),
         effort: effort.map(str::to_string),
         root,
-        shell: "/bin/sh".into(),
+        shell: crate::terminal::posix_sh().into(),
         earlier,
         instructions,
         limits,

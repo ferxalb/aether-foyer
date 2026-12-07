@@ -22,9 +22,25 @@ public_key=$(printf '%s' "$encoded_key" | base64 -d | sed -n '2p')
 minisign -S -s "$2" -m "$archive" -x "$signature" </dev/null
 minisign -V -H -P "$public_key" -m "$archive" -x "$signature"
 
+
+# entry ARCHIVE_PATH: "<platform entry as JSON>" for a signed archive.
+entry() {
+    jq -n --arg url "https://github.com/$GH_REPO/releases/download/$tag/$(basename "$1")" \
+        --arg signature "$(base64 < "$1.minisig" | tr -d '\r\n')" '{url: $url, signature: $signature}'
+}
+platforms=$(entry "$archive" | jq '{"darwin-universal": .}')
+
+# The Windows portable zip is optional: a release without it keeps working as before.
+winzip="$3/foyer-$tag-windows-x86_64.zip"
+if [ -f "$winzip" ]; then
+    [ ! -e "$winzip.minisig" ] || fail 'Windows update signature already exists.'
+    minisign -S -s "$2" -m "$winzip" -x "$winzip.minisig" </dev/null
+    minisign -V -H -P "$public_key" -m "$winzip" -x "$winzip.minisig"
+    platforms=$(printf '%s' "$platforms" | jq --argjson w "$(entry "$winzip")" '. + {"windows-x86_64": $w}')
+fi
+
 jq -n --arg version "${tag#v}" \
     --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    --arg url "https://github.com/$GH_REPO/releases/download/$tag/$name" \
-    --arg signature "$(base64 < "$signature" | tr -d '\r\n')" \
-    '{version: $version, pub_date: $date, platforms: {"darwin-universal": {url: $url, signature: $signature}}}' \
+    --argjson platforms "$platforms" \
+    '{version: $version, pub_date: $date, platforms: $platforms}' \
     > "$manifest"

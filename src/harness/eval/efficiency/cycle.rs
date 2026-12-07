@@ -153,7 +153,7 @@ pub(super) fn run_cycle(base: &Path, profile: Profile) -> Result<Cycle, String> 
     );
     let wall_ms = ms(started);
     let turn = r.turn();
-    let tests = Command::new("/bin/sh")
+    let tests = Command::new(crate::terminal::posix_sh())
         .arg("test.sh")
         .current_dir(&repo.root)
         .output()

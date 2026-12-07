@@ -81,7 +81,7 @@ fn sample(repo: &FixtureRepo, phase: &str) -> (Duration, Outcome) {
         model: "fixture".into(),
         effort: None,
         root: repo.root.clone(),
-        shell: "/bin/sh".into(),
+        shell: crate::terminal::posix_sh().into(),
         earlier: vec![],
         instructions: vec![],
         limits: Limits {

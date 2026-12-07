@@ -216,7 +216,7 @@ fn a_stop_admits_no_more_reads_and_records_those_in_flight() {
         model: "fixture-model".into(),
         effort: None,
         root: repo.root.clone(),
-        shell: "/bin/sh".into(),
+        shell: crate::terminal::posix_sh().into(),
         earlier: Vec::new(),
         instructions: Vec::new(),
         limits: width(4),

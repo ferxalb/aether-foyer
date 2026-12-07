@@ -233,9 +233,13 @@ pub fn run_statusline() {
 /// inherited so its output reaches Claude Code untouched. Returns its exit code.
 fn forward_to(command: &str, input: &[u8]) -> i32 {
     use std::process::{Command, Stdio};
-    let Ok(mut child) = Command::new("/bin/sh")
-        .arg("-c")
-        .arg(command)
+    let (program, args) = if cfg!(windows) {
+        crate::terminal::run_line(&crate::terminal::default_shell(), command, false)
+    } else {
+        ("/bin/sh".into(), vec!["-c".to_string(), command.to_string()])
+    };
+    let Ok(mut child) = Command::new(program)
+        .args(args)
         .stdin(Stdio::piped())
         .spawn()
     else {

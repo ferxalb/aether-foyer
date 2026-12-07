@@ -215,7 +215,7 @@ fn inputs_are_validated_against_the_schema() {
 }
 
 fn sh(dir: &PathBuf, line: &str) {
-    let ok = std::process::Command::new("/bin/sh")
+    let ok = std::process::Command::new(crate::terminal::posix_sh())
         .args(["-c", line])
         .current_dir(dir)
         .stdout(std::process::Stdio::null())

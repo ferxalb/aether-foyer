@@ -71,7 +71,7 @@ impl World {
             model: "fixture-model".into(),
             effort: None,
             root: self.repo.root.clone(),
-            shell: "/bin/sh".into(),
+            shell: crate::terminal::posix_sh().into(),
             earlier,
             instructions: Vec::new(),
             limits: Limits::default(),

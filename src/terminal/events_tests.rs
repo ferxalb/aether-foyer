@@ -99,7 +99,7 @@ fn concurrent_producer_wakes_a_blocking_receiver_repeatedly() {
 #[test]
 fn a_hidden_session_keeps_parsing_output_during_metadata_floods() {
     let (core, rx) = Core::spawn(&SpawnSpec {
-        program: "/bin/sh".into(),
+        program: crate::terminal::posix_sh().into(),
         args: vec!["-c".into(), "i=0; while [ $i -lt 10000 ]; do printf '\\033]2;title-%s\\007\\033]4;1;?\\007' $i; i=$((i+1)); done; printf 'complete-marker'".into()],
         cwd: std::env::temp_dir(), env: vec![], cols: 80, rows: 24,
     }).unwrap();

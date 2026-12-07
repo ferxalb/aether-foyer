@@ -43,3 +43,8 @@ jobs:
         run: |
           version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
           test "$(target/release/aether-foyer.exe --version | tr -d '\r')" = "aether-foyer $version"
+      - name: Package the portable zip (not signed or published)
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        run: |
+          sh scripts/release/package_windows.sh target/release/aether-foyer.exe windist
+          7z l windist/*.zip | grep -q 'aether-foyer.exe'

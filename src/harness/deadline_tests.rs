@@ -196,7 +196,7 @@ fn command_expiry(at: ExpireAt, name: &str) -> Vec<Event> {
         model: "fixture".into(),
         effort: None,
         root: repo.root.clone(),
-        shell: "/bin/sh".into(),
+        shell: crate::terminal::posix_sh().into(),
         earlier: vec![],
         instructions: vec![],
         limits: limits(),

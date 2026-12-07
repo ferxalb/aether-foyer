@@ -124,7 +124,7 @@ impl ProjectContext {
     pub fn cwd(&self) -> PathBuf {
         self.folder
             .clone()
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .or_else(|| crate::home::home_dir())
             .unwrap_or_else(|| "/".into())
     }
 }

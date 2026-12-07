@@ -86,7 +86,7 @@ pub(super) fn tmp(name: &str) -> PathBuf {
 }
 
 pub(super) fn with_shell(view: &Entity<Workspace>, cx: &mut VisualTestContext) {
-    view.update(cx, |t, _| t.shell = "/bin/sh".into());
+    view.update(cx, |t, _| t.shell = crate::terminal::posix_sh().into());
 }
 
 /// Two projects' worth of setup for split tests: one project with one running shell.

@@ -8,6 +8,7 @@
 //! appends one line per event to `<config dir>/sessions/<launch id>.log`. Foyer folds those
 //! lines into what it shows. Nothing is inferred beyond what the hooks reported.
 
+use crate::agent_search::{find_in, search_dirs};
 use std::{
     fs,
     io::{Read, Write},
@@ -90,47 +91,6 @@ impl Detected {
     /// A shell or custom command is always launchable; agents need an executable.
     pub fn available(&self, kind: AgentKind) -> bool {
         matches!(kind, AgentKind::Shell | AgentKind::Custom) || self.path(kind).is_some()
-    }
-}
-
-/// `$PATH` plus the usual install locations: apps started from Finder get a minimal `PATH`.
-fn search_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).collect())
-        .unwrap_or_default();
-    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        for rel in [
-            ".local/bin",
-            ".claude/local",
-            ".npm-global/bin",
-            ".bun/bin",
-            ".volta/bin",
-            ".cargo/bin",
-        ] {
-            dirs.push(home.join(rel));
-        }
-    }
-    dirs.push("/opt/homebrew/bin".into());
-    dirs.push("/usr/local/bin".into());
-    dirs
-}
-
-pub fn find_in(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
-    dirs.iter().map(|d| d.join(name)).find(|p| is_executable(p))
-}
-
-fn is_executable(path: &Path) -> bool {
-    let Ok(meta) = fs::metadata(path) else {
-        return false;
-    };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.is_file() && meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        meta.is_file()
     }
 }
 

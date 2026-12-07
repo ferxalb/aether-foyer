@@ -1,7 +1,7 @@
 //! Where a work-session command runs, and with what authority.
 //!
 //! Only the local machine exists in this version: commands run as the user, in the project's
-//! folder, through the user's login shell, with stdin closed (they cannot prompt) and no
+//! folder, through the user's shell (login shell on Unix, PowerShell on Windows), with stdin closed (they cannot prompt) and no
 //! terminal (`TERM=dumb`). Remote machines and sandboxes become further variants here; the
 //! runtime and the UI only use this interface.
 
@@ -39,9 +39,10 @@ impl Environment {
     /// with a bare environment; `-i` is not used because there is no terminal to own.
     pub fn command(&self, line: &str) -> Command {
         let Self::Local { shell, cwd } = self;
-        let mut command = Command::new(shell);
+        let (program, args) = crate::terminal::run_line(shell, line, false);
+        let mut command = Command::new(program);
         command
-            .args(["-l", "-c", line])
+            .args(args)
             .current_dir(cwd)
             .env("TERM", "dumb")
             .stdin(Stdio::null())
@@ -52,6 +53,12 @@ impl Environment {
             // Own process group, so cancelling reaches the commands the shell started.
             use std::os::unix::process::CommandExt;
             command.process_group(0);
+        }
+        #[cfg(windows)]
+        {
+            // No console window per command; `taskkill /T` reaches the tree on cancel.
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(super::process_group::CREATE_NO_WINDOW);
         }
         command
     }

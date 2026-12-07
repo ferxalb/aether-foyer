@@ -14,6 +14,15 @@ use std::process::Command;
 
 /// Writes `#!/bin/sh`, then `body`, to `path` as an executable script.
 pub fn write(path: &Path, body: &str) {
+    if cfg!(windows) {
+        // No `ETXTBSY` and no mode bits on Windows: write the script as is. Tests
+        // execute them directly; on Windows they run through the `.cmd` shim below.
+        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        // A `.cmd` shim, so agent detection (which looks for `.exe`/`.cmd`/`.ps1`) finds it.
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        std::fs::write(path.with_extension("cmd"), format!("@sh \"%~dp0{name}\" %*\r\n")).unwrap();
+        return;
+    }
     let source = path.with_extension("src");
     std::fs::write(&source, format!("#!/bin/sh\n{body}\n")).unwrap();
     let _ = std::fs::remove_file(path);

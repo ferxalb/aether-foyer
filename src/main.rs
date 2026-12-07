@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 
 mod agent;
+mod agent_search;
 mod config;
 mod harness;
+mod home;
 mod icons;
 mod panes;
 mod startup;

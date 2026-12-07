@@ -110,13 +110,13 @@ impl Config {
         if let Some(dir) = std::env::var_os("AETHER_CONFIG_DIR") {
             return Some(PathBuf::from(dir).join("config"));
         }
-        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let home = crate::home::home_dir();
         let base = if cfg!(target_os = "macos") {
             home?.join("Library/Application Support")
-        } else if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-            PathBuf::from(xdg)
         } else if cfg!(windows) {
             PathBuf::from(std::env::var_os("APPDATA")?)
+        } else if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+            PathBuf::from(xdg)
         } else {
             home?.join(".config")
         };

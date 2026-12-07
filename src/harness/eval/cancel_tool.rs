@@ -88,7 +88,7 @@ pub(super) fn measure(base: &Path) -> Value {
         model: "fixture".into(),
         effort: None,
         root: repo.root,
-        shell: "/bin/sh".into(),
+        shell: crate::terminal::posix_sh().into(),
         earlier: Vec::new(),
         instructions: Vec::new(),
         limits: Limits::default(),

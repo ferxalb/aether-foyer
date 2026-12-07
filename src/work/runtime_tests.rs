@@ -2,7 +2,7 @@ use super::*;
 use std::path::PathBuf;
 
 fn env() -> Environment {
-    Environment::local("/bin/sh", std::env::temp_dir())
+    Environment::local(crate::terminal::posix_sh(), std::env::temp_dir())
 }
 
 /// Collects every message until the exit (bounded wait).
@@ -53,7 +53,7 @@ fn reports_the_real_failure_code() {
 fn runs_in_the_environment_folder_with_stdin_closed() {
     let dir = std::env::temp_dir().join(format!("foyer-work-cwd-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let env = Environment::local("/bin/sh", &dir);
+    let env = Environment::local(crate::terminal::posix_sh(), &dir);
     let (_run, rx) = start(&env, "pwd; cat; echo \"term=$TERM\"").unwrap();
     let (out, _, exit) = collect(rx);
     let real = std::fs::canonicalize(&dir).unwrap();
@@ -68,7 +68,7 @@ fn runs_in_the_environment_folder_with_stdin_closed() {
 
 #[test]
 fn missing_folder_starts_nothing() {
-    let env = Environment::local("/bin/sh", PathBuf::from("/nonexistent/foyer"));
+    let env = Environment::local(crate::terminal::posix_sh(), PathBuf::from("/nonexistent/foyer"));
     let error = start(&env, "echo hi").err().expect("must not start");
     assert!(error.contains("Folder not found"), "{error}");
 }

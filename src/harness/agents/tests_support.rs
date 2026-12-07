@@ -250,7 +250,7 @@ pub(super) fn run_tree_routed(
         model: "fixture-model".into(),
         effort: None,
         root: repo.root.clone(),
-        shell: "/bin/sh".into(),
+        shell: crate::terminal::posix_sh().into(),
         earlier: Vec::new(),
         instructions: Vec::new(),
         limits,

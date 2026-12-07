@@ -91,7 +91,7 @@ impl Workspace {
             return None;
         }
         let cwd = path
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .or_else(|| crate::home::home_dir())
             .unwrap_or_else(|| "/".into());
         let exe = self.agents.path(kind).map(Path::to_path_buf);
         if matches!(kind, AgentKind::Claude | AgentKind::Codex | AgentKind::Antigravity) && exe.is_none() {

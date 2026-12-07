@@ -6,7 +6,7 @@ fn session(cx: &mut TestAppContext) -> (Entity<TerminalView>, &mut VisualTestCon
     cx.update(crate::ui::theme::init);
     cx.executor().allow_parking();
     let (core, rx) = Core::spawn(&crate::terminal::SpawnSpec {
-        program: "/bin/sh".into(),
+        program: crate::terminal::posix_sh().into(),
         args: vec![],
         cwd: std::env::temp_dir(),
         env: vec![],
