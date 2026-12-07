@@ -58,6 +58,8 @@ git tag v0.0.2
 git push origin v0.0.2
 ```
 
+The release notes are built by `scripts/release/notes.sh`: an optional hand-written intro from `docs/releases/<tag>.md` (write it before tagging), then the commits since the previous release and a comparison link.
+
 RC tags use the form `vX.Y.Z-rc.N`, with a positive candidate number. They are published as prereleases without being marked latest.
 
 The `Release` workflow verifies the tag, builds and tests natively on ARM64 and Intel, packages the universal app and the disk image, builds and tests the Windows installer, signs the update archives with Minisign, publishes everything together with `latest.json`, and then mounts the published disk image and runs the published Windows installer. Nobody needs to be present, and a release is never visible without its signatures. If a step before publication fails, nothing is published. If only the final checks fail, the release exists and the run is marked failed; fix forward with a new version and never move a tag.

@@ -85,6 +85,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.verify.outputs.commit }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -112,6 +113,8 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key"
           sh scripts/release/sign_update.sh "$RELEASE_TAG" "$key" dist
+      - name: Write the release notes
+        run: sh scripts/release/notes.sh "$RELEASE_TAG" > "$RUNNER_TEMP/notes.md"
       - name: Publish release with signed artifacts
         run: |
           case "$RELEASE_TAG" in
@@ -119,7 +122,7 @@ jobs:
             *) set -- --latest ;;
           esac
           gh release create "$RELEASE_TAG" dist/* --verify-tag "$@" \
-            --title "Foyer $RELEASE_TAG" --generate-notes
+            --title "Foyer $RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes.md"
 
   install-macos:
     needs: publish
