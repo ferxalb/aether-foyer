@@ -53,3 +53,9 @@ jobs:
         run: |
           sh scripts/release/package_windows.sh target/release/aether-foyer.exe windist
           7z l windist/*.zip | grep -q 'aether-foyer.exe'
+      - name: Build and test the per-user installer (not signed or published)
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        run: |
+          choco install nsis --no-progress -y
+          sh scripts/release/package_windows_installer.sh target/release/aether-foyer.exe windist
+          sh scripts/tests/windows_installer_test.sh windist/foyer-v*-windows-*-setup.exe

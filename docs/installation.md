@@ -1,110 +1,78 @@
 # Install and update Foyer
 
-## macOS binary distribution
+## What a release contains
 
-The new distribution format is one **universal macOS app** containing native ARM64 and Intel x86_64 executables. Installation and updates download compiled binaries. Users need no Python, Rust, Git, Xcode or signing-key setup. The deployment target is macOS 12.0; this is a build target, not a claim that the GUI has been tested on every macOS version.
+Each release publishes, together and never half-published:
 
-Universal distribution starts with **v0.0.1**. A usable release contains the universal archive, `SHA256SUMS` and `SHA256SUMS.sig`. The existing release signing key is configured and embedded; users do not provide a key.
+| File | For |
+| --- | --- |
+| `foyer-<tag>-macos-universal.dmg` | Installing on macOS (drag to Applications) |
+| `foyer-<tag>-windows-x86_64-setup.exe` | Installing on Windows (per user, no administrator) |
+| `foyer-<tag>-macos-universal.tar.gz`, `foyer-<tag>-windows-x86_64.zip` | The in-app updater, and manual or portable use |
+| `*.minisig`, `latest.json` | Update signatures and the update manifest |
 
-Install the latest published universal release:
+New users only need the `.dmg` or the `-setup.exe`. The archives exist so the app can update itself.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/install.sh | sh
-```
+## macOS
 
-Open **Foyer** in your home Applications folder. Installation creates `~/Applications/Foyer.app`, pointing to a complete versioned app in the local Foyer distribution directory. Administrator access is unnecessary. An existing unmanaged app at that path is preserved and causes installation to stop.
+One **universal macOS app** contains native ARM64 and Intel x86_64 executables, so there is no architecture choice. The deployment target is macOS 12.0; this is a build target, not a claim that the GUI has been tested on every macOS version.
 
-The same command is also the updater: run it again and it moves to the latest published release, or stays put if you are already current. It never downgrades. `update` is accepted as an explicit alias that refuses to run when Foyer is not installed:
+Open the `.dmg`, drag **Foyer** onto **Applications** and open it. Administrator access is unnecessary for the app itself; copying into `/Applications` uses your account's normal rights.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/install.sh | sh -s -- update
-```
+The app is ad-hoc signed for structural integrity. It is **not Apple Developer ID signed or notarized**, so Gatekeeper asks for confirmation on first launch: Control-click Foyer and choose **Open**, or allow it in **System Settings › Privacy & Security**. Developer ID signing and notarization remain separate release work.
 
-Replace `update` with `status` to inspect the installed version or `rollback` to restore the previous retained version. An optional second argument selects a stable version, for example `install v0.0.1`. Updates refuse downgrades. Rollback follows the recorded installation history; it is not an undo/redo toggle.
+## Windows
 
-The installer embeds the existing release public key. It authenticates the manifest using an SSH signature in the dedicated `foyer-artifact` namespace, checks the archive SHA-256 and bundle integrity, and stages the entire new app before switching the application symlink with a rename. Failed downloads, invalid signatures and failed checks leave the active app unchanged. Running sessions are not stopped: restart Foyer when convenient. Configuration and project folders are not modified.
+Run the `-setup.exe`. It installs for your user only, under `%LOCALAPPDATA%\Programs\Foyer`, adds a Start menu entry and an entry in **Installed apps**, and needs no administrator rights. That folder is deliberately user-writable: the in-app updater replaces the executable in place. Uninstalling removes only what the installer put there; your settings and projects are not touched.
 
-Each version retains its signed manifest, signature and original archive. Status, updates and rollback verify the signature, archive hash and complete installed bundle against that archive. Retained versions are not deleted automatically. A directory lock prevents concurrent operations. An abrupt termination can leave a stale lock; remove only the named lock directory after confirming no installer is running. The activation rename protects against partial process interruption, but the shell installer does not claim power-loss durability or protection from a malicious process running as your user.
+The installer and the executable are **not Authenticode signed** (this needs a code-signing certificate), so Windows SmartScreen may warn on first run: choose **More info › Run anyway**. The portable `.zip` holds the same executable; the updater works on it too, as long as the folder is writable and on the same drive as Foyer's data folder.
 
-The initial shell script is trusted through GitHub HTTPS and repository control. Artifact signatures protect the subsequent archive download; they cannot protect an installer that has already been replaced. Key changes require a deliberate reviewed installer migration.
-
-The bundle is ad-hoc signed for structural integrity. **SSH artifact signing is not Apple Developer ID signing or notarization**, so it does not establish Gatekeeper trust. Do not strip quarantine or disable Gatekeeper in the installer. Developer ID and notarization remain separate release work.
+Windows support as a whole remains unverified; see [known issues](../KNOWN_ISSUES.md).
 
 ## In-app updates
 
-Starting with **v0.0.2**, standalone copies of `Foyer.app` can check for
-updates in **Settings → About**. Download and extract the universal archive
-from GitHub Releases and place the app in a writable Applications folder.
-Keep the standalone copy separate from any symlink managed by the shell installer.
+In **Settings › About**, choose **Check for updates**, then **Download and install** when a release is available. Foyer downloads the archive for your platform, verifies its Minisign signature against the key built into the app *before* anything is unpacked, unpacks it beside the installed copy, checks it, and then switches the two with renames. If any step fails, the installed copy is left as it was. The previous version is kept (one only), and **Restore** in About switches back. Running sessions are never stopped: the new version starts the next time you open Foyer. Enable **Include release candidates** in About to check for previews; updates never downgrade.
 
-In About, choose **Check for updates**, then **Download and install** when a
-release is available. Foyer verifies the signed archive, keeps the previous
-bundle for rollback and starts the new version the next time you open it.
-Enable **Include release candidates** in About to check for previews.
-For copies managed by the shell installer, use its `update` and `rollback`
-commands.
+Unpacking accepts only regular files and folders: links, absolute or parent-directory paths and oversized archives are refused. On macOS the bundle's code signature is checked too; on Windows the new executable must report the announced version.
 
-## Why universal
+If Foyer cannot write to its own folder (for example it sits in a read-only location), it says so and changes nothing. Install or move it somewhere you can write, or install the newer release by hand.
 
-Apple documents universal Mach-O files containing ARM64 and x86_64 slices, with native architecture selection. Foyer has one app executable and shared embedded fonts/icon resources; the packager rejects non-system dynamic library dependencies. One universal download avoids a user architecture choice and a second update channel. The cost is downloading and storing both executable slices; exact archive size must be measured from successful builds, not estimated as a benchmark.
+## Releases
 
-Universal does **not** mean one compilation: CI builds and runs tests natively on `macos-15` (ARM64) and `macos-15-intel` (Intel), checks each executable's version and architecture, then combines them using `lipo`. It verifies the resulting architecture set and system-library dependencies, checks its native version, signs the final bundle ad-hoc and produces one archive. The release tooling is plain `sh` with tools that ship with macOS and GitHub runners; none of it is shipped in that archive. No builds or compilation tests should run on the maintainer's workstation.
+A release tag must match the package version and lockfile and point to a validated commit on `main`. Update those versions and the dated changelog before tagging each candidate or stable release. Review [known issues](../KNOWN_ISSUES.md) and smoke-test actual agent sessions; CI success alone does not verify desktop interaction or long-running behavior.
 
-- [Apple: Building a universal macOS binary](https://developer.apple.com/documentation/apple-silicon/building-a-universal-macos-binary)
-- [GitHub: hosted runner architectures and labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
-
-Linux and Windows are outside this binary release pipeline. Their full application support remains unverified. Intel GUI behavior and older macOS versions require actual smoke testing beyond native unit tests and the `--version` check.
-
-## Release operation
-
-A release tag must match the package
-version and lockfile and point to a validated commit on `main`. Update those
-versions and the dated changelog before tagging each candidate or stable release.
-Review [known issues](../KNOWN_ISSUES.md) and smoke-test actual agent sessions;
-CI success alone does not verify desktop interaction or long-running behavior.
-
-Once that preparation is complete, pushing the matching tag publishes the release automatically:
+Pushing the matching tag publishes the release automatically:
 
 ```sh
 git tag v0.0.2
 git push origin v0.0.2
 ```
 
-RC tags use the form `vX.Y.Z-rc.N`, with a positive candidate number. The workflow publishes them as prereleases without marking them latest. Stable tags retain the stable publication behavior.
+RC tags use the form `vX.Y.Z-rc.N`, with a positive candidate number. They are published as prereleases without being marked latest.
 
-The tag must match the `Cargo.toml` version and point at a commit on `main`. The `Release` workflow then verifies this, builds and tests natively on ARM64 and Intel, packages the universal app, signs the archive with Minisign and the checksum manifest with SSH, publishes the archive, signatures, checksums and `latest.json` together and installs the published release on both architectures. Nobody needs to be present, and a release is never visible without its signature. If a step before publication fails, nothing is published. If only the final install test fails, the release exists and the run is marked failed; fix forward with a new version and never move a tag.
+The `Release` workflow verifies the tag, builds and tests natively on ARM64 and Intel, packages the universal app and the disk image, builds and tests the Windows installer, signs the update archives with Minisign, publishes everything together with `latest.json`, and then mounts the published disk image and runs the published Windows installer. Nobody needs to be present, and a release is never visible without its signatures. If a step before publication fails, nothing is published. If only the final checks fail, the release exists and the run is marked failed; fix forward with a new version and never move a tag.
 
 ### One-time setup
 
-The workflow signs with the existing release key stored as a secret of the `release` environment, which only runs for `v*` tags. Run once, with the private key whose public half is pinned in `scripts/install.sh`:
+The update signing key is a Minisign key stored as the secret `FOYER_UPDATE_SIGNING_KEY` of the `release` environment, which only runs for `v*` tags. The base64 of its public key file is pinned in `src/update/mod.rs`, and the workflow refuses to publish an archive that does not verify against that pin. Rotating the key is a reviewed change shipped in a release signed by the old key.
 
-```sh
-gh secret set FOYER_RELEASE_SIGNING_KEY --env release --repo ferxalb/aether-foyer < /path/to/existing-signing-key
-```
+Anyone who can push tags or change workflows on this repository can publish a release the app will trust. Consider protecting `main` and restricting who can create `v*` tags in the repository settings. The secrets `FOYER_RELEASE_SIGNING_KEY` and `FOYER_RELEASE_SIGNING_KEY_PASSPHRASE` belonged to the removed shell installer and can be deleted from the environment.
 
-If the key is protected by a passphrase, also store the passphrase; the workflow decrypts a temporary copy on the runner and deletes it:
+Signatures prove the bytes came from this repository's workflow, not that the build is reproducible.
 
-```sh
-gh secret set FOYER_RELEASE_SIGNING_KEY_PASSPHRASE --env release --repo ferxalb/aether-foyer
-```
+## Why universal
 
-The in-app updater uses a separate Minisign key. Store its private half as
-`FOYER_UPDATE_SIGNING_KEY` in the same environment and pin the base64-encoded
-public key file in `src/update/mod.rs`. CI verifies the archive signature
-against this pin before publishing.
+Apple documents universal Mach-O files containing ARM64 and x86_64 slices, with native architecture selection. Foyer has one app executable and shared embedded fonts and icon resources; the packager rejects non-system dynamic library dependencies. One download avoids an architecture choice and a second update channel. The cost is downloading and storing both executable slices.
 
-The signing step refuses any key that does not match the pinned one. Trade-off: the key is now held by GitHub Actions, so anyone who can push tags or change workflows on this repository can publish a release the installer will trust. Consider protecting `main` and restricting who can create `v*` tags in the repository settings. Rotating the key means changing the pin in `install.sh` and releasing a new installer.
+Universal does **not** mean one compilation: CI builds and tests natively on `macos-15` (ARM64) and `macos-15-intel` (Intel), checks each executable's version and architecture, then combines them with `lipo`, checks the result, signs the final bundle ad-hoc and produces the archive and the disk image. The release tooling is plain `sh` plus tools that ship with macOS and GitHub runners (the Windows installer script is built by NSIS); none of it is shipped in the app.
 
-Signed releases are authenticated by the SSH signature and archive SHA-256; the signature proves the bytes came from this repository's workflow, not that the build is reproducible. Releases are not Apple Developer ID signed or notarized.
+- [Apple: Building a universal macOS binary](https://developer.apple.com/documentation/apple-silicon/building-a-universal-macos-binary)
+- [GitHub: hosted runner architectures and labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 
 ## Building from source
 
-Contributors build with Cargo as described in the README. There is no source installer; the supported end-user path is the signed binary installer above.
+Contributors build with Cargo as described in the README. There is no source installer.
 
 ## Brand assets
 
 `assets/brand/foyer.png` is the transparent master and `assets/brand/Foyer.icns` contains the macOS icon sizes. About uses the embedded PNG; app bundles use the ICNS. Generation details are retained in `assets/brand/provenance.json`.
-
-## Repository settings
-
-The `release` environment holds the signing secret and only runs for `v*` tags. No branch or tag rulesets are configured; add them in Settings › Rules if you want signed-commit or review requirements.

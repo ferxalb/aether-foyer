@@ -1,4 +1,4 @@
-name: Installer integrity
+name: Release tooling
 on:
   push:
     paths: ["scripts/**", ".github/workflows/installer.yml", ".github/workflows/release.yml"]
@@ -18,6 +18,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Shell syntax
-        run: for f in scripts/install.sh scripts/release/*.sh scripts/tests/*.sh; do sh -n "$f"; done
-      - name: Release tooling and installer tests
+        run: for f in scripts/release/*.sh scripts/tests/*.sh; do sh -n "$f"; done
+      - name: Release tooling tests (packaging and disk image)
         run: sh scripts/tests/run.sh

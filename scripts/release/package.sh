@@ -51,5 +51,4 @@ PLIST
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 COPYFILE_DISABLE=1 tar -czf "$archive" -C "$temp" "$name"
-manifest_line "$archive" > "$root/dist/SHA256SUMS"
 printf '%s\n' "$archive"

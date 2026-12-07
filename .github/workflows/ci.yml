@@ -83,7 +83,7 @@ jobs:
           if [ -n "$RELEASE_TAG" ]; then test "$RELEASE_TAG" = "v$version"; fi
           echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
-      - name: Test release tooling and binary installer
+      - name: Test release tooling
         run: sh scripts/tests/run.sh
       - uses: actions/download-artifact@v4
         with:
@@ -97,6 +97,8 @@ jobs:
         run: |
           chmod +x target/*-apple-darwin/release/aether-foyer
           sh scripts/release/package.sh "$RELEASE_TAG"
+      - name: Package the disk image
+        run: sh scripts/release/package_dmg.sh "$RELEASE_TAG"
       - uses: actions/upload-artifact@v4
         with:
           name: verified-release

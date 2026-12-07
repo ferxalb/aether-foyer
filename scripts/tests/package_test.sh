@@ -2,7 +2,7 @@
 # Real Mach-O slices, lipo, bundle signing and archive contents. Requires macOS.
 set -u
 . "$(dirname "$0")/harness.sh"
-temp=$(mktemp -d); trap 'rm -rf "$temp"' EXIT
+temp=$(mktemp -d); mnt=$temp/mnt; trap 'hdiutil detach -quiet "$mnt" 2>/dev/null; rm -rf "$temp"' EXIT
 make_release "$temp" v0.5.0
 archive="$temp/dist/foyer-v0.5.0-macos-universal.tar.gz"
 mkdir "$temp/unpacked" && tar -xzf "$archive" -C "$temp/unpacked"
@@ -15,7 +15,6 @@ check 'bundle verifies' codesign --verify --deep --strict "$app"
 check 'universal slices' test "$(lipo -archs "$bin" | tr ' ' '\n' | sort | tr '\n' ' ')" = 'arm64 x86_64 '
 check 'native version' test "$("$bin")" = 'aether-foyer 0.5.0'
 check 'no development scripts shipped' fails sh -c "tar -tzf '$archive' | grep -q scripts/"
-check 'manifest matches' test "$(cat "$temp/dist/SHA256SUMS")" = "$(printf '%s  %s' "$(shasum -a 256 "$archive" | cut -d' ' -f1)" "$(basename "$archive")")"
 check 'refuses to overwrite' fails env FOYER_ROOT="$temp" FOYER_ARM64="$temp/arm64" FOYER_X86_64="$temp/x86_64" sh "$repo/scripts/release/package.sh" v0.5.0
 check 'rejects swapped slices' fails env FOYER_ROOT="$temp" FOYER_ARM64="$temp/x86_64" FOYER_X86_64="$temp/arm64" sh "$repo/scripts/release/package.sh" v0.5.1
 check 'rejects invalid tag' fails env FOYER_ROOT="$temp" sh "$repo/scripts/release/package.sh" v0.5
@@ -28,4 +27,16 @@ check 'RC uses numeric bundle version' test "$(/usr/libexec/PlistBuddy -c 'Print
 check 'RC retains full release identity' test "$(/usr/libexec/PlistBuddy -c 'Print :FoyerReleaseVersion' "$rc_app/Contents/Info.plist")" = 0.5.1-rc.1
 check 'RC executable reports full version' test "$("$rc_app/Contents/MacOS/aether-foyer" --version)" = 'aether-foyer 0.5.1-rc.1'
 check 'RC bundle verifies' codesign --verify --deep --strict "$rc_app"
+# The disk image: same signed app, drag-to-Applications layout.
+check 'dmg requires the archive' fails env FOYER_ROOT="$temp/rc" sh "$repo/scripts/release/package_dmg.sh" v0.9.9
+FOYER_ROOT=$temp sh "$repo/scripts/release/package_dmg.sh" v0.5.0 >/dev/null
+image="$temp/dist/foyer-v0.5.0-macos-universal.dmg"
+check 'disk image verifies' hdiutil verify -quiet "$image"
+mkdir "$mnt" && hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mnt" "$image"
+check 'image holds the app' test -d "$mnt/Foyer.app"
+check 'image links Applications' test "$(readlink "$mnt/Applications")" = /Applications
+check 'image app verifies' codesign --verify --deep --strict "$mnt/Foyer.app"
+check 'image app runs' test "$("$mnt/Foyer.app/Contents/MacOS/aether-foyer")" = 'aether-foyer 0.5.0'
+hdiutil detach -quiet "$mnt"
+check 'dmg refuses to overwrite' fails env FOYER_ROOT="$temp" sh "$repo/scripts/release/package_dmg.sh" v0.5.0
 finish

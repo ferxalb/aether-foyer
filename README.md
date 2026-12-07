@@ -32,25 +32,27 @@ It works with your shell and your existing **Claude Code** and **Codex** install
 
 ## Installation
 
+Download the installer for your system from the [latest release](https://github.com/ferxalb/aether-foyer/releases/latest). You don't need Rust, Python, Git, or Xcode to use Foyer.
+
 ### macOS
 
-One universal app runs on **Apple silicon and Intel Macs**. You don't need Rust, Python, Git, or Xcode to use it.
+One universal app runs on **Apple silicon and Intel Macs**.
 
-Open Terminal and run:
+1. Download `foyer-<version>-macos-universal.dmg` and open it.
+2. Drag **Foyer** onto **Applications**, then open it from there.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/install.sh | sh
-```
+The app is **not yet Apple Developer ID signed or notarized**, so macOS asks for confirmation the first time: Control-click Foyer and choose **Open**, or allow it under **System Settings › Privacy & Security**. See the [installation guide](docs/installation.md) for details.
 
-Then open **Foyer** from your home Applications folder (`~/Applications/Foyer.app`). No administrator access is required.
+### Windows
 
-The installer downloads a prebuilt release and verifies its distribution signature and integrity. The app is **not yet Apple Developer ID signed or notarized**. See the [installation guide](docs/installation.md) for details about verification and macOS security restrictions.
+1. Download `foyer-<version>-windows-x86_64-setup.exe` and run it.
+2. Open **Foyer** from the Start menu.
 
-**Stable release:** `v0.0.2`. See [installation and updates](docs/installation.md) for both the shell installer and the in-app updater.
+It installs for your user only and needs no administrator access, under `%LOCALAPPDATA%\Programs\Foyer`. The installer is **not yet Authenticode signed**, so Windows SmartScreen may warn; choose **More info › Run anyway**. A portable `.zip` with the same executable is also published. Windows support remains unverified; check the [known issues](KNOWN_ISSUES.md).
 
-### Linux and Windows
+### Linux
 
-Binary installers are currently available for macOS only. Linux builds and unit tests run in CI, but full desktop behavior remains unverified. Windows also remains unverified. To run on a cloud VM, container or remote machine without a display or GPU, see [Run Foyer on Linux, in the cloud or remotely](docs/remote.md). Check the [known issues](KNOWN_ISSUES.md) before building from source.
+Linux builds and unit tests run in CI, but full desktop. To run on a cloud VM, container or remote machine without a display or GPU, see [Run Foyer on Linux, in the cloud or remotely](docs/remote.md). Check the [known issues](KNOWN_ISSUES.md) before building from source.
 
 ## Getting started
 
@@ -186,21 +188,9 @@ On macOS: **⌘** = Command, **⇧** = Shift, **⌃** = Control, and **⌥** = O
 
 ## Update or roll back
 
-To update, run the [installation command](#installation) again. The new version takes effect when you reopen Foyer. Finish your work before quitting, since active terminal processes will stop.
+Open **Settings › About** and choose **Check for updates**, then **Download and install**. Foyer verifies the signed update, keeps the previous version, and starts the new one the next time you open it. Running sessions are not touched, but quitting Foyer stops its terminal processes, so finish your work first. **Restore** in the same place goes back to the previous version. Enable **Include release candidates** to see previews.
 
-Check your installation:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/install.sh | sh -s -- status
-```
-
-Return to the previous version retained by the installer:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/ferxalb/aether-foyer/main/scripts/install.sh | sh -s -- rollback
-```
-
-See the [installation guide](docs/installation.md) for preview releases, verification, and recovery details.
+See the [installation guide](docs/installation.md) for how updates are verified and what to do if one fails.
 
 ## FAQ
 

@@ -5,16 +5,11 @@ use std::path::{Path, PathBuf};
 
 pub const APP_NAME: &str = "Foyer.app";
 const EXECUTABLE: &str = "Contents/MacOS/aether-foyer";
-/// Where the legacy shell installer keeps versions; those installs are switched by symlink and
-/// are not replaced in place.
-const LEGACY_MARKER: &str = "/distribution/releases/";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BundleError {
     /// Not running from an `.app` bundle (for example `cargo run`).
     NotABundle,
-    /// Installed by the legacy `install.sh`; it keeps managing that copy.
-    Legacy,
     Missing(&'static str),
     NotExecutable,
     /// The staged bundle is not the version the manifest announced.
@@ -28,7 +23,6 @@ impl std::fmt::Display for BundleError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             BundleError::NotABundle => f.write_str("Foyer is not running from an app bundle"),
-            BundleError::Legacy => f.write_str("use the shell installer to update this copy of Foyer"),
             BundleError::Missing(what) => write!(f, "the update has no {what}"),
             BundleError::NotExecutable => f.write_str("the update's executable is not runnable"),
             BundleError::WrongVersion { expected, found } => {
@@ -52,11 +46,7 @@ pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
 /// The bundle this process runs from, when it can be replaced in place.
 pub fn running_bundle() -> Result<PathBuf, BundleError> {
     let exe = std::env::current_exe().and_then(|p| p.canonicalize()).map_err(|e| BundleError::Io(e.to_string()))?;
-    let bundle = bundle_of(&exe).ok_or(BundleError::NotABundle)?;
-    if bundle.to_string_lossy().contains(LEGACY_MARKER) {
-        return Err(BundleError::Legacy);
-    }
-    Ok(bundle)
+    bundle_of(&exe).ok_or(BundleError::NotABundle)
 }
 
 /// Finds `Foyer.app` at the top of `dir` or one folder down (both archive layouts).

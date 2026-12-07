@@ -2,7 +2,8 @@ name: Release
 
 # Push a tag such as v0.0.1 and everything else happens here: checks, native builds on both
 # architectures, packaging, signing, publication and a real install test of the published
-# release. The archive and metadata for both update paths are published together.
+# release. The update archives and their signatures are published together with the disk image
+# and the Windows installer new users download.
 on:
   push:
     tags: ["v*"]
@@ -55,12 +56,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked
-      - name: Package the portable zip
+      - name: Package the portable zip (the updater archive)
         run: sh scripts/release/package_windows.sh target/release/aether-foyer.exe windist
+      - name: Build and test the per-user installer
+        run: |
+          choco install nsis --no-progress -y
+          sh scripts/release/package_windows_installer.sh target/release/aether-foyer.exe windist
+          sh scripts/tests/windows_installer_test.sh windist/foyer-"$RELEASE_TAG"-windows-*-setup.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
-          path: windist/*.zip
+          path: |
+            windist/*.zip
+            windist/*-setup.exe
           if-no-files-found: error
 
   publish:
@@ -86,27 +94,6 @@ jobs:
         with:
           name: windows-release
           path: dist
-      - name: Sign the checksum manifest
-        env:
-          SIGNING_KEY: ${{ secrets.FOYER_RELEASE_SIGNING_KEY }}
-          SIGNING_KEY_PASSPHRASE: ${{ secrets.FOYER_RELEASE_SIGNING_KEY_PASSPHRASE }}
-        run: |
-          if [ -z "$SIGNING_KEY" ]; then
-            echo "Missing secret FOYER_RELEASE_SIGNING_KEY (one-time setup, see docs/installation.md)." >&2
-            exit 1
-          fi
-          umask 077
-          key="$RUNNER_TEMP/release-signing-key"
-          printf '%s\n' "$SIGNING_KEY" > "$key"
-          # An encrypted key cannot be used non-interactively: decrypt this temporary copy only.
-          if [ -n "$SIGNING_KEY_PASSPHRASE" ]; then
-            ssh-keygen -p -q -P "$SIGNING_KEY_PASSPHRASE" -N "" -f "$key" </dev/null \
-              || { rm -f "$key"; echo "Could not decrypt FOYER_RELEASE_SIGNING_KEY with FOYER_RELEASE_SIGNING_KEY_PASSPHRASE." >&2; exit 1; }
-          fi
-          status=0
-          sh scripts/release/sign.sh "$RELEASE_TAG" --key "$key" --directory dist </dev/null || status=$?
-          rm -f "$key"
-          exit $status
       - name: Install Minisign
         run: brew install minisign
       - name: Test updater signing with fixture keys
@@ -134,16 +121,35 @@ jobs:
           gh release create "$RELEASE_TAG" dist/* --verify-tag "$@" \
             --title "Foyer $RELEASE_TAG" --generate-notes
 
-  install:
+  install-macos:
     needs: publish
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install the published release in an isolated home
-        run: sh scripts/tests/published_install.sh "$RELEASE_TAG"
+      - name: Mount the published disk image and run the app
+        run: sh scripts/tests/published_dmg.sh "$RELEASE_TAG"
+
+  install-windows:
+    needs: publish
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the published installer, reinstall and uninstall
+        run: sh scripts/tests/published_setup.sh "$RELEASE_TAG"

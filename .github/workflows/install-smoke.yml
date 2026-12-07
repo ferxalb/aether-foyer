@@ -1,4 +1,4 @@
-name: Published macOS installation
+name: Published installers
 
 # Manual re-check of a published release (the release workflow already runs this once).
 on:
@@ -12,17 +12,31 @@ on:
 permissions:
   contents: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ inputs.tag }}
+
 jobs:
-  install:
+  macos:
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    env:
-      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: sh scripts/tests/published_install.sh "$TAG"
+      - run: sh scripts/tests/published_dmg.sh "$TAG"
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh scripts/tests/published_setup.sh "$TAG"

@@ -44,7 +44,7 @@ pub fn running_install() -> Result<Install, BundleError> {
         let exe = std::env::current_exe().map_err(|e| BundleError::Io(e.to_string()))?;
         return replaceable_exe(&exe).map(Install::Exe);
     }
-    // Elsewhere the bundle lookup's refusal (not a bundle, legacy install) is the answer.
+    // Elsewhere the bundle lookup's refusal (not an app bundle) is the answer.
     bundle.map(Install::Bundle)
 }
 
