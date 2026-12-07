@@ -4,6 +4,14 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
+### Changed
+
+- **README redesigned for people installing Foyer.** It now opens with an overview of features, a "Choose your setup" table that says what else each feature needs (agent CLIs, an API key or local server, usage opt-ins, in-app updates) and a platform support table. Install steps follow for each platform, with first-launch warnings in collapsible sections, then a five-minute walkthrough, features grouped by area, updates and rollback, a privacy section, collapsible shortcuts, a FAQ and a short build-from-source section. It now presents Foyer as an agentic development environment built around work sessions, leading with the built-in agent runtime, multi-agent orchestration, the approval model, crash-safe history, repository search with parallel reads, Universal Render and long-session context handling, with terminals and external agent CLIs (Claude Code, Codex, Antigravity) as one capability among several. It covers image attachments, local models, a project status section and the composer mode under its in-app name, **Agent**. Emoji are not used. Docs only; no code changes.
+
+### Fixed
+
+- Two flaky tests that blocked the v0.0.4 release run: the two universal-edit restart tests in `work::store` shared one temp folder (`universal`), so they overwrote each other when run in parallel (the tree test now uses its own); and the cancellation transport probe relied on a 200 ms stall against a 400 ms hold, which a loaded runner could miss before any text arrived (now 800 ms against 3 s; what it measures, the cancel latency after the idle event, is unchanged). Not yet re-run in CI.
+
 ## [0.0.4] - 2026-12-06
 
 ### Added
