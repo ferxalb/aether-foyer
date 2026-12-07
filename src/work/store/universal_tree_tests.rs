@@ -4,7 +4,7 @@ fn universal_tree_edits_survive_writer_restart() {
         synthetic,
         turn_event::{Authority, TurnEvent as T},
     };
-    let paths = temp_store("universal");
+    let paths = temp_store("universal-tree");
     let (writer, failures) = Writer::spawn(paths.clone());
     let mut s = WorkSession::new(SessionId(0xc), project("universal"), 100);
     for event in synthetic::open_turn(1, "Estimate") {

@@ -27,11 +27,11 @@ pub(super) fn transport() -> Value {
     // Keep the connection open after visible text, without sending the terminal event.
     let prefix = body.split("event: message_stop").next().unwrap();
     let mut reply = Reply::stream(prefix, 0);
-    reply.chunks.push((Duration::from_millis(400), Vec::new()));
+    reply.chunks.push((Duration::from_millis(3000), Vec::new()));
     let server = Server::start(vec![reply]);
     let mut config = AnthropicConfig::new(ApiKey::new("fixture-key-not-real").unwrap());
     config.endpoint = server.endpoint;
-    config.stall = Duration::from_millis(200);
+    config.stall = Duration::from_millis(800);
     config.max_retries = 0;
     let provider = Anthropic::new(config);
     let request = ModelRequest {
