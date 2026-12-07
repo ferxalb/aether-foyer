@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1248 1248" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Foyer</title>
+  <desc id="desc">Two nested ivory architectural thresholds on a graphite rounded square, with light spilling from the inner opening.</desc>
+  <defs>
+    <path id="silhouette" d="M326 15H922C1029 15 1091 47 1152 106C1210 163 1233 233 1233 330V918C1233 1027 1200 1097 1143 1151C1085 1206 1020 1233 917 1233H331C228 1233 162 1205 105 1150C46 1094 15 1025 15 918V330C15 233 38 163 96 106C157 47 219 15 326 15Z"/>
+    <path id="outer-threshold" d="M267 996V437C267 369 305 330 375 316L928 247C955 243 974 256 974 284V400C974 422 963 434 941 438L493 490C461 494 446 509 446 540V977L296 1020C278 1026 267 1015 267 996Z"/>
+    <path id="inner-threshold" d="M565 941V620C565 596 576 583 601 582L897 573C919 572 930 585 930 606V699C930 722 918 733 895 733H658C641 733 633 742 633 759V941Z"/>
+    <clipPath id="tile-clip"><use href="#silhouette"/></clipPath>
+    <clipPath id="floor-clip"><path d="M565 940H633L1187 1120V1233H15V1111Z"/></clipPath>
+    <linearGradient id="graphite" x1="230" y1="15" x2="915" y2="1233" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35363b"/><stop offset=".42" stop-color="#25262b"/><stop offset="1" stop-color="#15161b"/>
+    </linearGradient>
+    <radialGradient id="ambient" cx="0" cy="0" r="1" gradientTransform="translate(340 106) rotate(72) scale(850 1000)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#777880" stop-opacity=".13"/><stop offset=".68" stop-color="#44454c" stop-opacity=".035"/><stop offset="1" stop-color="#090a0e" stop-opacity=".09"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="624" y1="15" x2="624" y2="1233" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#96979c" stop-opacity=".48"/><stop offset=".035" stop-color="#5c5d65" stop-opacity=".16"/><stop offset=".5" stop-color="#777880" stop-opacity=".08"/><stop offset="1" stop-color="#090a0c" stop-opacity=".64"/>
+    </linearGradient>
+    <linearGradient id="outer-ivory" x1="445" y1="268" x2="751" y2="1015" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f6f4f4"/><stop offset=".27" stop-color="#eeebec"/><stop offset=".67" stop-color="#e2dfe2"/><stop offset="1" stop-color="#c9c7cb"/>
+    </linearGradient>
+    <linearGradient id="inner-ivory" x1="640" y1="570" x2="827" y2="935" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f8f5f5"/><stop offset=".43" stop-color="#e6e3e5"/><stop offset="1" stop-color="#cfccd0"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="500" y1="250" x2="780" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".96"/><stop offset=".48" stop-color="#fff" stop-opacity=".36"/><stop offset="1" stop-color="#a6a5ab" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="inner-edge" x1="600" y1="573" x2="850" y2="941" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".98"/><stop offset=".45" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#9999a0" stop-opacity=".45"/>
+    </linearGradient>
+    <radialGradient id="floor-light" cx="0" cy="0" r="1" gradientTransform="translate(599 938) scale(450 245)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f4f0f1" stop-opacity=".96"/><stop offset=".17" stop-color="#bbb9bf" stop-opacity=".81"/><stop offset=".39" stop-color="#8b8b92" stop-opacity=".58"/><stop offset=".68" stop-color="#676871" stop-opacity=".20"/><stop offset="1" stop-color="#52535b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="inner-light" cx="0" cy="0" r="1" gradientTransform="translate(600 938) scale(109 155)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="150%" height="155%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="15"/>
+    </filter>
+    <filter id="contact-shadow" x="-10%" y="-10%" width="125%" height="130%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <clipPath id="inner-clip"><use href="#inner-threshold"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile-clip)">
+    <use href="#silhouette" fill="url(#graphite)"/>
+    <use href="#silhouette" fill="url(#ambient)"/>
+    <use href="#silhouette" stroke="url(#rim)" stroke-width="3"/>
+    <g fill="#050509" filter="url(#shadow)">
+      <use href="#outer-threshold" transform="translate(8 19)" opacity=".63"/>
+      <use href="#inner-threshold" transform="translate(7 15)" opacity=".65"/>
+    </g>
+    <g fill="#08090c" filter="url(#contact-shadow)" opacity=".56">
+      <use href="#outer-threshold" transform="translate(2 5)"/>
+      <use href="#inner-threshold" transform="translate(2 4)"/>
+    </g>
+    <use href="#outer-threshold" fill="url(#outer-ivory)" stroke="url(#edge)" stroke-width="1.8" stroke-linejoin="round"/>
+    <use href="#inner-threshold" fill="url(#inner-ivory)" stroke="url(#inner-edge)" stroke-width="1.6" stroke-linejoin="round"/>
+    <g clip-path="url(#inner-clip)"><rect x="550" y="780" width="100" height="163" fill="url(#inner-light)"/></g>
+    <g clip-path="url(#floor-clip)"><rect x="15" y="938" width="1218" height="295" fill="url(#floor-light)"/></g>
+  </g>
+</svg>

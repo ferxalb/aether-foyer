@@ -1,9 +1,9 @@
 {
-  "tool": "image_gen built-in",
   "use_case": "logo-brand",
-  "prompt": "Use case: logo-brand. Asset type: production app icon for Foyer, a refined native dark terminal workspace for projects and coding agents. Create one beautifully precise minimalist macOS app icon on a transparent canvas: a charcoal rounded-square tile with generous margins, containing a luminous warm ivory geometric open doorway, its right inner edge subtly forming a terminal chevron and a short cursor baseline. Elegant architectural threshold/foyer metaphor. Bold simple silhouette readable at 16px, balanced optical weight, restrained slight material depth in tile only, crisp straight geometry, premium developer tool identity. No letters, no words, no typography, no extra symbols, no mockup, no scene, no watermark. One centered square icon, tile occupies 82 percent of canvas, clean transparent outside tile.",
+  "source": "foyer-icon.svg",
+  "description": "Two nested ivory architectural thresholds on a graphite rounded square, with light spilling from the inner opening.",
   "transparent_background": true,
   "master": "foyer.png",
   "macos": "Foyer.icns",
-  "packaging": "ICNS sizes generated with sips and iconutil; no visual edits"
+  "packaging": "PNG rasterized from foyer-icon.svg with qlmanage; ICNS sizes generated with ~80.5% macOS tile margin using sips and iconutil"
 }
