@@ -1,0 +1,6 @@
+* @ferxalb
+/src/update/ @ferxalb
+/.github/ @ferxalb
+/scripts/release/ @ferxalb
+/src/work/sandbox* @ferxalb
+/src/work/redact.rs @ferxalb
