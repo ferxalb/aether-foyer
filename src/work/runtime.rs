@@ -159,7 +159,7 @@ pub(crate) fn start_if(
     if !env.cwd().is_dir() {
         return Err(format!("Folder not found: {}", env.cwd().display()));
     }
-    let mut command = env.command(line);
+    let mut command = env.command(line)?;
     if !allowed() {
         return Ok(None);
     }

@@ -111,7 +111,7 @@ Ctrl+/ elsewhere).
   Stopped at a limit, Interrupted).
 - **Approvals in place.** An edit shows its exact diff and "Writes this change once, only if
   the file is still exactly as shown". A command shows itself, the folder and the timeout, and
-  "Runs once with your permissions on this machine. It is not sandboxed." There are two
+  "Runs once in a sandbox: it can write only in the project and temporary folders and cannot read your credentials." (or, with the sandbox off, "…with your permissions on this machine. The sandbox is off.") There are two
   buttons, **Allow once** and **Decline**. Enter in the composer never answers an approval, so
   a habit cannot approve anything.
 - **Stop** ends the model request at once and stops the turn's running commands (their whole

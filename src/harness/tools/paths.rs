@@ -5,7 +5,7 @@
 //! exist yet (a file to create) is checked through its deepest existing ancestor, and its
 //! remaining components must be plain names. The check is repeated right before a write, so a
 //! symlink swapped in after the approval is still caught; a race inside that window is
-//! possible and documented (Local runs with the user's permissions; this is not a sandbox).
+//! possible and documented (commands are confined by `work::sandbox`, but file edits run with the user's permissions).
 //!
 //! On Windows the root is a verbatim (`\\?\`) path, so every component is pushed as a
 //! plain name: drive-relative (`C:x`), rooted (`\x`) and UNC paths are rejected as prefixes

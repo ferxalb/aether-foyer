@@ -58,11 +58,37 @@ impl Workspace {
             format!(
                 "Commands, their output, instructions and times are kept on this computer, readable only by \
                  your user account, until you delete them, so sessions survive restarts. Nothing is sent \
-                 anywhere and nothing is redacted: output may contain secrets. Turned off, new sessions are \
+                 anywhere. Recognizable secrets (tokens, passwords, private keys) are masked before saving, \
+                 but masking is best effort. Turned off, new sessions are \
                  temporary; existing history stays until deleted. {count}"
             )
             .into(),
             controls,
+        )
+    }
+
+    /// Settings › General: whether approved commands run confined.
+    pub(in crate::workspace::root) fn work_sandbox_setting(
+        &mut self,
+        row: Row,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Div {
+        let on = crate::work::sandbox::enabled();
+        row(
+            "Sandbox commands".into(),
+            "Approved commands may write only inside the project folder and temporary folders, and \
+             cannot read SSH, cloud or registry credentials, agent logins or Foyer's saved history. \
+             Network access stays open. Where no sandbox exists the command is refused. Applies to \
+             commands started after the change."
+                .into(),
+            Switch::new("work-sandbox")
+                .aria_label("Sandbox commands")
+                .checked(on)
+                .on_change(cx.listener(|_, value: &bool, _, cx| {
+                    crate::work::sandbox::set_enabled(*value);
+                    cx.notify();
+                }))
+                .into_any_element(),
         )
     }
 

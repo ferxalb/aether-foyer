@@ -78,7 +78,7 @@ executes.
 | --- | --- | --- |
 | `list_files`, `read_file`, `search_text`, `git_status`, `git_diff` inside the project | Policy: runs | Bounded output; symlinks are listed, never followed. Listing and search skip what the repository excludes (.gitignore, .ignore, .git/info/exclude), and a search result ends with `[complete: …]` or `[incomplete: …]` and the reason. |
 | `edit_file` inside the project | User, once | Preview is the exact unified diff. The binding includes the file's SHA-256 at preview time. If the file changed since, nothing is written ("changed after it was shown"). The write is atomic (temp file and rename). |
-| `run_command` | User, once | Preview: the command, folder, environment and timeout. Runs through the login shell in the project folder, in its own process group, with stdin closed and a timeout (default 120 s, at most 600 s). Not sandboxed, and the UI says so. |
+| `run_command` | User, once | Preview: the command, folder, environment and timeout. Runs through the login shell in the project folder, in its own process group, with stdin closed and a timeout (default 120 s, at most 600 s). Sandboxed by default (`work::sandbox`: writes only in the project and temporary folders, no reads of credential stores or Foyer's history, network open; refused where no sandbox exists); the approval card says whether the sandbox is on. |
 | Any path that does not resolve inside the project (`..`, absolute, through a symlink) | Refused | No approval is offered. |
 | A call identical to one declined earlier in the turn | Refused | The model is told not to propose it again. |
 | Malformed input, unknown tool | Rejected | Before policy. |

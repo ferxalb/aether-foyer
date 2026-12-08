@@ -24,7 +24,7 @@ impl WorkSurface {
         line: String,
         cx: &mut Context<Self>,
     ) {
-        let env = Environment::local(context.shell.clone(), context.cwd());
+        let env = Environment::for_project(context.shell.clone(), context.cwd());
         let cwd = env.cwd().display().to_string();
         let environment = env.name().to_string();
         let Some(s) = self.session_mut(session) else {

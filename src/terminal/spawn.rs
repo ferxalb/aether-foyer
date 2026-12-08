@@ -15,6 +15,11 @@ fn command(spec: &SpawnSpec) -> CommandBuilder {
         // Apps started from Finder carry no locale; without one most CLIs fall back to ASCII.
         cmd.env("LANG", "en_US.UTF-8");
     }
+    // A Foyer started from inside a Foyer terminal inherits the outer launch's tracking
+    // variables; a session that is not tracked must not report into the outer session's log.
+    for k in ["AETHER_FOYER_LAUNCH", "AETHER_FOYER_DIR"] {
+        cmd.env_remove(k);
+    }
     for (k, v) in &spec.env {
         cmd.env(k, v);
     }

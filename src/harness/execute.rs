@@ -87,7 +87,7 @@ pub fn command(
     c: &CommandCall,
     cancel: &Cancel,
 ) -> Result<(bool, String), String> {
-    let env = Environment::local(c.shell, c.root.path());
+    let env = Environment::for_project(c.shell, c.root.path());
     let cwd = c.root.path().display().to_string();
     let origin = Origin::Agent {
         turn: c.turn,

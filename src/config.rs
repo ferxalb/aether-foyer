@@ -40,6 +40,8 @@ pub struct Config {
     pub remember_commands: bool,
     /// Whether new work sessions are saved to disk (off: they are temporary).
     pub save_work_history: bool,
+    /// Confine approved commands (see `work::sandbox`). On unless the user turns it off.
+    pub work_sandbox: bool,
     /// Check for a newer version once at startup (and on demand from Settings › About).
     pub update_check: bool,
     /// Also offer release candidates.
@@ -71,6 +73,7 @@ impl Default for Config {
             commands: Vec::new(),
             remember_commands: true,
             save_work_history: true,
+            work_sandbox: true,
             update_check: true,
             update_rc: false,
             onboarding: crate::onboarding::Status::Pending,
@@ -168,6 +171,7 @@ impl Config {
                 "inspector_open" => config.inspector_open = flag(),
                 "remember_commands" => config.remember_commands = flag(),
                 "save_work_history" => config.save_work_history = flag(),
+                "work_sandbox" => config.work_sandbox = flag(),
                 "update_check" => config.update_check = flag(),
                 "update_rc" => config.update_rc = flag(),
                 "onboarding" => {
@@ -252,7 +256,7 @@ impl Config {
     pub fn serialize(&self) -> String {
         let b = |v: bool| if v { 1 } else { 0 };
         let mut out = format!(
-            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nusage_bridge={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsave_work_history={}\nupdate_check={}\nupdate_rc={}\nonboarding={}\nsidebar_open={}\nsidebar_width={}\n",
+            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nusage_bridge={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsave_work_history={}\nwork_sandbox={}\nupdate_check={}\nupdate_rc={}\nonboarding={}\nsidebar_open={}\nsidebar_width={}\n",
             self.appearance,
             b(self.confirm_remove),
             b(self.show_paths),
@@ -264,6 +268,7 @@ impl Config {
             b(self.inspector_open),
             b(self.remember_commands),
             b(self.save_work_history),
+            b(self.work_sandbox),
             b(self.update_check),
             b(self.update_rc),
             self.onboarding.key(),
@@ -334,6 +339,7 @@ mod tests {
             commands: vec!["npm run dev".into(), "tail -f\tlog".into()],
             remember_commands: true,
             save_work_history: false,
+            work_sandbox: false,
             update_check: false,
             update_rc: true,
             onboarding: crate::onboarding::Status::Skipped,

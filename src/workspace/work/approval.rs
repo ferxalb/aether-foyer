@@ -42,7 +42,10 @@ pub(super) fn render_approval(
         command_preview(&preview, theme)
     };
     let what = match call.name.as_str() {
-        "run_command" => "Runs once with your permissions on this machine. It is not sandboxed.",
+        "run_command" if crate::work::sandbox::enabled() => {
+            "Runs once in a sandbox: it can write only in the project and temporary folders and cannot read your credentials."
+        }
+        "run_command" => "Runs once with your permissions on this machine. The sandbox is off.",
         _ => "Writes this change once, only if the file is still exactly as shown.",
     };
     let allow = Button::new(("work-allow", id as usize))

@@ -116,6 +116,8 @@ pub fn encode(event: &Event, at_ms: u64) -> Value {
     if let (Value::Object(target), Value::Object(extra)) = (&mut value, fields) {
         target.extend(extra);
     }
+    // Saved history never holds recognizable secrets (see `redact`).
+    super::redact::value(&mut value);
     value
 }
 

@@ -218,7 +218,7 @@ On Windows and Linux, use **Ctrl** where this table shows **⌘**.
 
 ## Project status
 
-Foyer is young and moving fast. The agent runtime, orchestration and provider adapters are covered by automated tests and an evaluation suite that uses scripted providers and local test servers. They have not yet been checked against the live provider APIs. Approved commands run with your user's permissions and are not sandboxed. See [Known issues](KNOWN_ISSUES.md) for the full list, and the [changelog](CHANGELOG.md) for what is new.
+Foyer is young and moving fast. The agent runtime, orchestration and provider adapters are covered by automated tests and an evaluation suite that uses scripted providers and local test servers. They have not yet been checked against the live provider APIs. Approved commands run in a sandbox that limits where they can write and which credentials they can read (it is not a hardened boundary; see Known issues), and saved history masks recognizable secrets on a best-effort basis. See [Known issues](KNOWN_ISSUES.md) for the full list, and the [changelog](CHANGELOG.md) for what is new.
 
 ---
 
