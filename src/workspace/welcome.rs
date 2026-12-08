@@ -15,6 +15,8 @@ pub(super) struct Welcome {
     pub scan: Scan,
     /// A folder check or the sample is being prepared; further clicks are ignored.
     pub busy: bool,
+    /// The welcome currently owns the keyboard (see `sync_welcome_focus`).
+    focused: bool,
     pub notice: Option<SharedString>,
 }
 
@@ -25,6 +27,7 @@ impl Welcome {
             forced: false,
             scan: Scan::default(),
             busy: false,
+            focused: false,
             notice: None,
         }
     }
@@ -39,6 +42,26 @@ impl Workspace {
                 || (self.welcome.status == Status::Pending
                     && self.projects.is_empty()
                     && self.config_path.is_some()))
+    }
+
+    /// Keeps the app's shortcuts alive while the welcome shows. A hidden project composer or
+    /// terminal must not keep the keyboard, and when the welcome goes away the project view
+    /// takes focus back. Runs once per frame; it only acts on a change.
+    pub(super) fn sync_welcome_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let active = self.welcome_active();
+        if active {
+            // No hidden terminal or composer may take the keyboard (e.g. after a selection).
+            self.focus_terminal = false;
+        }
+        if active == self.welcome.focused {
+            return;
+        }
+        self.welcome.focused = active;
+        if active {
+            window.focus(&self.focus, cx);
+        } else {
+            self.focus_terminal = true;
+        }
     }
 
     /// Looks for agent CLIs off the UI thread. Only empty slots are filled, so a path that is

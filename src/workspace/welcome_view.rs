@@ -42,7 +42,7 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .px(theme.space(6.))
-                    .py(theme.space(8.))
+                    .py(theme.space(5.))
                     .child(enter_motion::enter_up(column, ("welcome", 0), 0)),
             );
         div()
@@ -197,7 +197,12 @@ impl Workspace {
             .items_center()
             .gap(theme.space(2.))
             .text_size(theme.text(13.))
-            .child(hugeicon(icon).size(px(14.)))
+            .child(crate::icons::icon_element(
+                icon,
+                px(14.),
+                theme.mode,
+                theme.colors.foreground,
+            ))
             .child(div().flex_1().child(kind.label()))
             .child(div().text_color(color).child(text))
     }
@@ -208,8 +213,11 @@ impl Workspace {
         } else {
             "Back to projects"
         };
+        // The ghost button's own 11 px inset is pulled back so its text lines up with the
+        // column (fixed-pixel exception: the inset belongs to the shared button, not a token).
         div()
             .flex()
+            .ml(px(-11.))
             .child(tagged(
                 "welcome-skip",
                 Button::new("welcome-skip")
@@ -227,12 +235,15 @@ impl Workspace {
         row(
             "Welcome".into(),
             "Show the first-run welcome again. Your projects and settings are not changed.".into(),
-            Button::new("show-welcome")
-                .variant(ButtonVariant::Outline)
-                .size(ButtonSize::Sm)
-                .label("Show welcome")
-                .on_click(cx.listener(|this, _, _, cx| this.show_welcome(cx)))
-                .into_any_element(),
+            tagged(
+                "show-welcome",
+                Button::new("show-welcome")
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .label("Show welcome")
+                    .on_click(cx.listener(|this, _, _, cx| this.show_welcome(cx))),
+            )
+            .into_any_element(),
         )
     }
 }

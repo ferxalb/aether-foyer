@@ -34,6 +34,7 @@ impl Workspace {
             self.last_selected = self.selected;
             self.focus_terminal = true;
         }
+        self.sync_welcome_focus(window, cx);
         self.focus_visible_terminal(window, cx);
         self.release_hidden_composer(window, cx);
     }
