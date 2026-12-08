@@ -160,6 +160,8 @@ More detail, including what each release file is for: [installation guide](docs/
 
 ## Your first five minutes
 
+The first time Foyer opens it shows a short welcome: **Open a project**, **Connect an agent** (it takes you to Settings › Agents) or **Explore Foyer**, which creates a small sample folder in Foyer's data folder so you can try it without your own code. You can skip it, and bring it back from **Settings › General** or the command palette. Nothing is sent anywhere while you look around, and an existing installation is never sent through it after an update.
+
 1. **Add a project.** Press **⌘O** and choose a folder.
 2. **Connect a model.** Open **Settings › Agents** (**⌘,**), choose Anthropic, OpenAI or a local server, and add your key if it needs one. Keys are kept in your system's credential store.
 3. **Give it a task.** Press **⌘/** to switch the composer to **Agent** mode, describe what you want, and press Enter. Watch it read and search, then approve or decline each change it proposes.

@@ -55,6 +55,10 @@ impl Workspace {
                 .icon(HugeIcon::ChartBar)
                 .shortcut("secondary-shift-u")
                 .keywords(["quota", "limits", "cost", "context", "codex", "claude"]),
+            CommandItem::new("welcome", "Show welcome")
+                .group("Actions")
+                .icon(HugeIcon::Sparkles)
+                .keywords(["onboarding", "start", "first run", "intro"]),
             CommandItem::new("check-updates", "Check for updates")
                 .group("Actions")
                 .icon(HugeIcon::RefreshCw)
@@ -219,6 +223,7 @@ impl Workspace {
                 self.usage.open = false;
             }
             "usage" => self.open_usage(window, cx),
+            "welcome" => self.show_welcome(cx),
             "check-updates" => {
                 self.settings = Some(Section::About);
                 self.usage.open = false;

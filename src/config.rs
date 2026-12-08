@@ -44,6 +44,8 @@ pub struct Config {
     pub update_check: bool,
     /// Also offer release candidates.
     pub update_rc: bool,
+    /// First-run onboarding. A file without this key belongs to an existing user (see `load`).
+    pub onboarding: crate::onboarding::Status,
     pub sidebar_open: bool,
     pub sidebar_width: f32,
     /// x, y, width, height in logical pixels.
@@ -71,6 +73,7 @@ impl Default for Config {
             save_work_history: true,
             update_check: true,
             update_rc: false,
+            onboarding: crate::onboarding::Status::Pending,
             sidebar_open: true,
             sidebar_width: 220.,
             window: None,
@@ -123,10 +126,24 @@ impl Config {
         Some(base.join("AETHER Foyer").join("config"))
     }
 
+    /// A missing file is a first launch. A file from before onboarding existed, or one that
+    /// cannot be read, belongs to an existing user and is never sent through the welcome.
     pub fn load(path: &Path) -> Self {
-        fs::read_to_string(path)
-            .map(|text| Self::parse(&text))
-            .unwrap_or_default()
+        use crate::onboarding::Status;
+        match fs::read_to_string(path) {
+            Ok(text) => {
+                let mut config = Self::parse(&text);
+                if !text.lines().any(|l| l.starts_with("onboarding=")) {
+                    config.onboarding = Status::Done;
+                }
+                config
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(_) => Self {
+                onboarding: Status::Done,
+                ..Self::default()
+            },
+        }
     }
 
     pub fn parse(text: &str) -> Self {
@@ -153,6 +170,11 @@ impl Config {
                 "save_work_history" => config.save_work_history = flag(),
                 "update_check" => config.update_check = flag(),
                 "update_rc" => config.update_rc = flag(),
+                "onboarding" => {
+                    if let Some(status) = crate::onboarding::Status::from_key(value) {
+                        config.onboarding = status;
+                    }
+                }
                 "project_uid" => {
                     if let Some((Ok(index), uid)) =
                         value.split_once('\t').map(|(i, u)| (i.parse::<usize>(), u))
@@ -230,7 +252,7 @@ impl Config {
     pub fn serialize(&self) -> String {
         let b = |v: bool| if v { 1 } else { 0 };
         let mut out = format!(
-            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nusage_bridge={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsave_work_history={}\nupdate_check={}\nupdate_rc={}\nsidebar_open={}\nsidebar_width={}\n",
+            "appearance={}\nconfirm_remove={}\nshow_paths={}\ntrack_claude={}\nusage_claude={}\nusage_codex={}\nusage_bridge={}\nconfirm_close={}\ninspector_open={}\nremember_commands={}\nsave_work_history={}\nupdate_check={}\nupdate_rc={}\nonboarding={}\nsidebar_open={}\nsidebar_width={}\n",
             self.appearance,
             b(self.confirm_remove),
             b(self.show_paths),
@@ -244,6 +266,7 @@ impl Config {
             b(self.save_work_history),
             b(self.update_check),
             b(self.update_rc),
+            self.onboarding.key(),
             b(self.sidebar_open),
             self.sidebar_width,
         );
@@ -313,6 +336,7 @@ mod tests {
             save_work_history: false,
             update_check: false,
             update_rc: true,
+            onboarding: crate::onboarding::Status::Skipped,
             sidebar_open: false,
             sidebar_width: 301.5,
             window: Some([10., 20., 900., 600.]),

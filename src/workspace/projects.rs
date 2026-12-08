@@ -29,6 +29,7 @@ impl Workspace {
         let id = self.push_project(name, path, cx);
         self.entering_project = Some(id);
         self.selected = Some(id);
+        self.complete_onboarding();
         cx.notify();
     }
 
@@ -71,6 +72,7 @@ impl Workspace {
             save_work_history: self.save_work_history,
             update_check: self.updates.auto,
             update_rc: self.updates.rc,
+            onboarding: self.welcome.status,
             sidebar_open: self.sidebar_open,
             sidebar_width: f32::from(self.sidebar_width),
             window: self.bounds,

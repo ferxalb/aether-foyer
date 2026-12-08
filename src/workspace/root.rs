@@ -337,6 +337,8 @@ pub struct Workspace {
     /// The native work surface (work sessions, composer, inspector); owns its own state.
     work: Entity<work::WorkSurface>,
     work_header: Entity<work::WorkHeader>,
+    /// First-run onboarding state (see `welcome.rs`).
+    welcome: welcome::Welcome,
     _subs: Vec<Subscription>,
 }
 
@@ -400,6 +402,13 @@ mod usage_state;
 mod usage_tests;
 #[path = "usage_view.rs"]
 mod usage_view;
+#[path = "welcome.rs"]
+mod welcome;
+#[path = "welcome_view.rs"]
+mod welcome_view;
+#[cfg(test)]
+#[path = "welcome_tests.rs"]
+mod welcome_tests;
 #[path = "work/mod.rs"]
 mod work;
 #[path = "work_demo.rs"]

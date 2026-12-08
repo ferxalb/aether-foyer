@@ -6,6 +6,7 @@ mod config;
 mod harness;
 mod home;
 mod icons;
+mod onboarding;
 mod panes;
 mod startup;
 mod terminal;
