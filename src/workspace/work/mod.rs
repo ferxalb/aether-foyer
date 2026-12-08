@@ -402,6 +402,13 @@ impl WorkSurface {
         }
     }
 
+    /// Configured built-in agent provider label, if one is ready to send turns.
+    pub(in crate::workspace) fn provider_summary(&self) -> Option<String> {
+        self.provider
+            .configured()
+            .then(|| self.provider.endpoint_label())
+    }
+
     /// Re-runs an instruction's text as a shell command, by explicit user action.
     fn run_as_command(&mut self, session: SessionId, text: String, cx: &mut Context<Self>) {
         let Some(context) = self.context.clone() else {

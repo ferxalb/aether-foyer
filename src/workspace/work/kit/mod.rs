@@ -7,3 +7,4 @@ pub(super) mod code_block;
 pub(super) mod diff_view;
 pub(super) mod markdown_view;
 pub(super) mod motion;
+pub(super) mod selectable_rich_text;

@@ -138,3 +138,19 @@ fn agent_detection_runs_off_the_ui_thread_and_never_replaces_known_paths(cx: &mu
         Some(known)
     );
 }
+
+#[gpui_kit::test]
+fn welcome_appearance_picker_updates_theme_without_leaving_onboarding(cx: &mut TestAppContext) {
+    let (view, cx, _) = first_launch(cx, "welcome-appearance");
+    click(cx, "welcome-appearance-light");
+    view.read_with(cx, |t, _| {
+        assert_eq!(t.appearance, Appearance::Light);
+        assert!(t.welcome_active());
+    });
+    click(cx, "welcome-appearance-dark");
+    view.read_with(cx, |t, _| {
+        assert_eq!(t.appearance, Appearance::Dark);
+        assert!(t.welcome_active());
+    });
+    assert!(cx.debug_bounds("welcome-rescan").is_some());
+}

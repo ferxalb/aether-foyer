@@ -98,7 +98,7 @@ impl WorkSurface {
             return div().into_any_element();
         };
         let count = timeline.rows.len();
-        let content = self.row_content(session, row.key, theme, cx).unwrap_or_else(|| div().into_any_element());
+        let content = self.row_content(session, row.key, ix, theme, cx).unwrap_or_else(|| div().into_any_element());
         let lead = match row.key {
             _ if ix == 0 => theme.space(5.),
             k if k.starts_step() => theme.space(5.),
@@ -119,6 +119,7 @@ impl WorkSurface {
         &self,
         session: SessionId,
         key: RowKey,
+        ix: usize,
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -135,7 +136,7 @@ impl WorkSurface {
             RowKey::TurnBlock { request, item, block, part, .. } => {
                 let doc = timeline.doc(step.id, request, item)?;
                 let block = doc.blocks.get(block as usize)?;
-                div().ml(px(24.)).child(markdown_block(block, part as usize, theme)).into_any_element()
+                div().ml(px(24.)).child(markdown_block(block, part as usize, ix, theme)).into_any_element()
             }
             RowKey::RenderComponent(_, call, component) => {
                 let surface = step.turn()?.call(call)?.surface.as_ref()?;

@@ -230,6 +230,12 @@ fn block_rows(step: StepId, request: u32, item: u32, doc: &Doc, rows: &mut Vec<R
                 }
                 continue;
             }
+            Block::Table { headers, alignments, rows: table_rows } => {
+                let key = RowKey::TurnBlock { step, request, item, block: b as u32, part: 0 };
+                let table_rev = rev((headers.len(), alignments, table_rows));
+                rows.push(Row { key, rev: table_rev });
+                continue;
+            }
             Block::Heading { text, .. } | Block::Paragraph(text) | Block::Quote(text) => text.len(),
             Block::Item { text, .. } => text.len(),
             Block::Rule => 0,

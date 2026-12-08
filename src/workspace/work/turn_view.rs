@@ -47,7 +47,10 @@ impl WorkSurface {
                         div()
                             .text_size(theme.text(13.))
                             .font_weight(FontWeight::MEDIUM)
-                            .child(turn.text.clone()),
+                            .child(gpui_kit::base::SelectableText::new(
+                                ("turn-prompt", step.id as usize),
+                                turn.text.clone(),
+                            )),
                     )
                     .children(attached_line(turn, theme)),
             )
@@ -220,7 +223,10 @@ fn result_preview(call: &ToolCall, theme: &UiTheme) -> Option<gpui_kit::Div> {
         mono(div(), theme)
             .text_size(theme.text(12.))
             .text_color(theme.colors.muted_foreground)
-            .child(shown.join("\n")),
+            .child(gpui_kit::base::SelectableText::new(
+                ("call-result", call.call as usize),
+                shown.join("\n"),
+            )),
     )
 }
 

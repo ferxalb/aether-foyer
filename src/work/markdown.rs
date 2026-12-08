@@ -1,7 +1,6 @@
-//! A narrow Markdown model for model responses: headings, paragraphs, list items, quotes,
-//! fenced code and rules, with inline code, strong and emphasis. Model text is untrusted
-//! presentation data: nothing here produces a link, an action or anything executable; link
-//! syntax is kept as its visible text followed by the address.
+//! A narrow, streaming-safe Markdown model for model responses: headings, paragraphs, list
+//! items, quotes, tables, fenced code and rules, with inline code, strong, emphasis,
+//! strikethrough and safe links (`http://`, `https://`, `mailto:`).
 //!
 //! [`Doc::update`] grows a parse as streamed text arrives: blocks before the last one are final
 //! (text only ever appends), so only the last block is parsed again. All work is bounded.
@@ -12,6 +11,18 @@ pub const MAX_BLOCKS: usize = 4000;
 pub const MAX_DEPTH: u8 = 6;
 /// Characters per paragraph block; longer runs are split at a space so no row is enormous.
 pub const MAX_PARAGRAPH: usize = 4000;
+/// Maximum columns parsed in a Markdown table.
+pub const MAX_TABLE_COLS: usize = 32;
+/// Maximum body rows parsed in a Markdown table.
+pub const MAX_TABLE_ROWS: usize = 200;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Block {
@@ -19,6 +30,7 @@ pub enum Block {
     Paragraph(String),
     Item { marker: Marker, depth: u8, text: String },
     Quote(String),
+    Table { headers: Vec<String>, alignments: Vec<Align>, rows: Vec<Vec<String>> },
     Code { lang: String, lines: Vec<String>, closed: bool },
     Rule,
 }
@@ -35,6 +47,8 @@ pub enum Span {
     Code(String),
     Strong(String),
     Emph(String),
+    Strike(String),
+    Link { text: String, url: String },
 }
 
 /// A parsed text and where each block starts in it.
@@ -116,6 +130,12 @@ fn parse_into(src: &str, base: usize, blocks: &mut Vec<Block>, starts: &mut Vec<
             flush(&mut para, blocks, starts);
             continue;
         }
+        if let Some(table) = try_parse_table(trimmed, &mut lines) {
+            flush(&mut para, blocks, starts);
+            blocks.push(table);
+            starts.push(base + at);
+            continue;
+        }
         let single = if let Some(level) = heading_level(trimmed) {
             let text = trimmed[level as usize..].trim().trim_end_matches('#').trim();
             Some(Block::Heading { level, text: text.to_string() })
@@ -179,6 +199,20 @@ struct LineIter<'a> {
     at: usize,
 }
 
+impl<'a> LineIter<'a> {
+    fn peek(&self) -> Option<(usize, &'a str)> {
+        if self.at >= self.src.len() {
+            return None;
+        }
+        let rest = &self.src[self.at..];
+        let line = match rest.find('\n') {
+            Some(i) => &rest[..i],
+            None => rest,
+        };
+        Some((self.at, line.strip_suffix('\r').unwrap_or(line)))
+    }
+}
+
 impl<'a> Iterator for LineIter<'a> {
     type Item = (usize, &'a str);
     fn next(&mut self) -> Option<Self::Item> {
@@ -194,6 +228,109 @@ impl<'a> Iterator for LineIter<'a> {
         self.at += used;
         Some((start, line.strip_suffix('\r').unwrap_or(line)))
     }
+}
+
+/// Parses a GFM pipe table starting at `header_line` if the immediately following line is a
+/// valid separator row (`| --- | :---: | ---: |`).
+fn try_parse_table(header_line: &str, lines: &mut LineIter<'_>) -> Option<Block> {
+    if !header_line.contains('|') {
+        return None;
+    }
+    let (_, sep_line) = lines.peek()?;
+    let alignments = parse_table_separator(sep_line.trim())?;
+    let headers = split_table_row(header_line);
+    if headers.is_empty() || headers.len() != alignments.len() {
+        return None;
+    }
+    let cols = headers.len().min(MAX_TABLE_COLS);
+    let headers: Vec<String> = headers.into_iter().take(cols).collect();
+    let alignments: Vec<Align> = alignments.into_iter().take(cols).collect();
+    // Consume the separator line.
+    lines.next();
+    let mut rows = Vec::new();
+    while let Some((_, next_line)) = lines.peek() {
+        let trimmed = next_line.trim();
+        if trimmed.is_empty()
+            || !trimmed.contains('|')
+            || fence_of(trimmed).is_some()
+            || heading_level(trimmed).is_some()
+        {
+            break;
+        }
+        lines.next();
+        if rows.len() < MAX_TABLE_ROWS {
+            let mut cells = split_table_row(trimmed);
+            cells.truncate(cols);
+            while cells.len() < cols {
+                cells.push(String::new());
+            }
+            rows.push(cells);
+        }
+    }
+    Some(Block::Table {
+        headers,
+        alignments,
+        rows,
+    })
+}
+
+fn split_table_row(line: &str) -> Vec<String> {
+    let trimmed = line.trim();
+    let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
+    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    let mut cells = Vec::new();
+    let mut current = String::new();
+    let mut chars = inner.chars().peekable();
+    let mut in_code = false;
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if !in_code && chars.peek() == Some(&'|') => {
+                chars.next();
+                current.push('|');
+            }
+            '`' => {
+                in_code = !in_code;
+                current.push(c);
+            }
+            '|' if !in_code => {
+                cells.push(current.trim().to_string());
+                current.clear();
+            }
+            _ => current.push(c),
+        }
+    }
+    cells.push(current.trim().to_string());
+    cells
+}
+
+fn parse_table_separator(line: &str) -> Option<Vec<Align>> {
+    if !line.contains('|') && !line.contains('-') {
+        return None;
+    }
+    let cells = split_table_row(line);
+    if cells.is_empty() {
+        return None;
+    }
+    let mut alignments = Vec::with_capacity(cells.len());
+    for cell in cells {
+        let t = cell.trim();
+        if t.is_empty() {
+            return None;
+        }
+        let left = t.starts_with(':');
+        let right = t.ends_with(':');
+        let dashes = t.trim_start_matches(':').trim_end_matches(':');
+        if dashes.is_empty() || !dashes.bytes().all(|b| b == b'-') {
+            return None;
+        }
+        let align = match (left, right) {
+            (true, true) => Align::Center,
+            (false, true) => Align::Right,
+            _ => Align::Left,
+        };
+        alignments.push(align);
+    }
+    Some(alignments)
 }
 
 fn fence_of(line: &str) -> Option<&'static str> {
@@ -227,8 +364,26 @@ fn list_item(line: &str) -> Option<(Marker, &str)> {
     None
 }
 
-/// Inline spans of one block's text. Unclosed markers stay as written. Links show their text
-/// and address as plain text: model output never becomes something to click.
+/// Returns `url` trimmed if it uses an allowed external scheme (`http://`, `https://`, `mailto:`)
+/// and contains no whitespace or control characters. Anything else is refused.
+pub fn safe_url(url: &str) -> Option<&str> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("https://")
+        || lower.starts_with("http://")
+        || lower.starts_with("mailto:")
+    {
+        Some(trimmed)
+    } else {
+        None
+    }
+}
+
+/// Inline spans of one block's text. Unclosed markers stay as written. Safe links (`http`,
+/// `https`, `mailto`) become [`Span::Link`]; unsafe schemes stay plain text.
 pub fn spans(text: &str) -> Vec<Span> {
     let mut out = Vec::new();
     let mut plain = String::new();
@@ -236,6 +391,9 @@ pub fn spans(text: &str) -> Vec<Span> {
     while let Some(c) = rest.chars().next() {
         let taken = match c {
             '`' => delimited(rest, "`").map(|(inner, n)| (Span::Code(inner.into()), n)),
+            '~' if rest[1..].starts_with('~') => {
+                delimited(rest, "~~").map(|(inner, n)| (Span::Strike(inner.into()), n))
+            }
             '*' | '_' if rest[1..].starts_with(c) => {
                 let mark = &rest[..2];
                 delimited(rest, mark).map(|(inner, n)| (Span::Strong(inner.into()), n))
@@ -243,7 +401,12 @@ pub fn spans(text: &str) -> Vec<Span> {
             '*' | '_' if word_start(&plain) => {
                 delimited(rest, &rest[..1]).map(|(inner, n)| (Span::Emph(inner.into()), n))
             }
-            '[' => link(rest).map(|(shown, n)| (Span::Text(shown), n)),
+            '[' => link(rest),
+            'h' if word_start(&plain)
+                && (rest.starts_with("https://") || rest.starts_with("http://")) =>
+            {
+                bare_url(rest)
+            }
             _ => None,
         };
         match taken {
@@ -281,12 +444,60 @@ fn delimited<'a>(s: &'a str, mark: &str) -> Option<(&'a str, usize)> {
     (end > 0 && !body[..end].starts_with(' ')).then(|| (&body[..end], mark.len() * 2 + end))
 }
 
-/// `[text](address)` as `text (address)`.
-fn link(s: &str) -> Option<(String, usize)> {
+/// `[text](address)` as a clickable [`Span::Link`] when `address` is a safe URL, or literal
+/// `text (address)` otherwise.
+fn link(s: &str) -> Option<(Span, usize)> {
     let close = s.find("](")?;
     let end = s[close..].find(')')? + close;
     let (text, address) = (&s[1..close], &s[close + 2..end]);
-    (!text.contains('[')).then(|| (format!("{text} ({address})"), end + 1))
+    if text.contains('[') {
+        return None;
+    }
+    if let Some(url) = safe_url(address) {
+        let label = if text.is_empty() { url } else { text };
+        Some((
+            Span::Link {
+                text: label.to_string(),
+                url: url.to_string(),
+            },
+            end + 1,
+        ))
+    } else {
+        Some((Span::Text(format!("{text} ({address})")), end + 1))
+    }
+}
+
+/// Bare `https://...` or `http://...` auto-link, trimming trailing sentence punctuation.
+fn bare_url(s: &str) -> Option<(Span, usize)> {
+    let raw_end = s
+        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\''))
+        .unwrap_or(s.len());
+    let mut candidate = &s[..raw_end];
+    while let Some(last) = candidate.chars().last() {
+        if matches!(last, '.' | ',' | ';' | ':' | '!' | '?') {
+            candidate = &candidate[..candidate.len() - last.len_utf8()];
+        } else if last == ')'
+            && candidate.bytes().filter(|&b| b == b')').count()
+                > candidate.bytes().filter(|&b| b == b'(').count()
+        {
+            candidate = &candidate[..candidate.len() - 1];
+        } else {
+            break;
+        }
+    }
+    let url = safe_url(candidate)?;
+    // Must have something after the scheme.
+    let after_scheme = url.split_once("://").map(|(_, rest)| rest)?;
+    if after_scheme.is_empty() {
+        return None;
+    }
+    Some((
+        Span::Link {
+            text: url.to_string(),
+            url: url.to_string(),
+        },
+        url.len(),
+    ))
 }
 
 #[cfg(test)]

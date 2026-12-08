@@ -26,9 +26,9 @@ fn blocks_of_a_typical_response() {
 }
 
 #[test]
-fn inline_spans_and_literal_links() {
+fn inline_spans_links_and_safety() {
     assert_eq!(
-        spans("use `cargo test` **now**, _maybe_ [docs](https://x.test) a*b"),
+        spans("use `cargo test` **now**, _maybe_ ~~old~~ [docs](https://x.test) a*b"),
         vec![
             text("use "),
             Span::Code("cargo test".into()),
@@ -36,11 +36,77 @@ fn inline_spans_and_literal_links() {
             Span::Strong("now".into()),
             text(", "),
             Span::Emph("maybe".into()),
-            text(" docs (https://x.test) a*b"),
+            text(" "),
+            Span::Strike("old".into()),
+            text(" "),
+            Span::Link {
+                text: "docs".into(),
+                url: "https://x.test".into(),
+            },
+            text(" a*b"),
+        ]
+    );
+    // Unsafe schemes stay plain text and never become clickable links.
+    assert_eq!(
+        spans("[click](javascript:alert(1)) and [local](file:///etc/passwd)"),
+        vec![text("click (javascript:alert(1)) and local (file:///etc/passwd)")]
+    );
+    // Bare https/http URLs auto-link without trailing punctuation.
+    assert_eq!(
+        spans("see https://example.com/docs?a=1, and (http://local.test/x)."),
+        vec![
+            text("see "),
+            Span::Link {
+                text: "https://example.com/docs?a=1".into(),
+                url: "https://example.com/docs?a=1".into(),
+            },
+            text(", and ("),
+            Span::Link {
+                text: "http://local.test/x".into(),
+                url: "http://local.test/x".into(),
+            },
+            text(")."),
         ]
     );
     // Unclosed markers stay as typed; `snake_case` is not emphasis.
-    assert_eq!(spans("an `open and snake_case"), vec![text("an `open and snake_case")]);
+    assert_eq!(
+        spans("an `open and snake_case"),
+        vec![text("an `open and snake_case")]
+    );
+}
+
+#[test]
+fn tables_parse_with_alignment_and_stream_incrementally() {
+    let src = "\
+Intro
+
+| Name | Count | Status |
+| :--- | :---: | ---: |
+| `alpha` | 42 | **ok** |
+| beta\\|gamma | 7 | done |
+
+After";
+    let doc = Doc::parse(src);
+    assert_eq!(
+        doc.blocks,
+        vec![
+            Block::Paragraph("Intro".into()),
+            Block::Table {
+                headers: vec!["Name".into(), "Count".into(), "Status".into()],
+                alignments: vec![Align::Left, Align::Center, Align::Right],
+                rows: vec![
+                    vec!["`alpha`".into(), "42".into(), "**ok**".into()],
+                    vec!["beta|gamma".into(), "7".into(), "done".into()],
+                ],
+            },
+            Block::Paragraph("After".into()),
+        ]
+    );
+    let mut streamed = Doc::default();
+    for end in (1..=src.len()).filter(|e| src.is_char_boundary(*e)) {
+        streamed.update(&src[..end]);
+    }
+    assert_eq!(streamed.blocks, doc.blocks);
 }
 
 #[test]

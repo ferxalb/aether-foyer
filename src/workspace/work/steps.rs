@@ -32,7 +32,10 @@ impl WorkSurface {
             .text_size(theme.text(13.))
             .when(command, |el| mono(el, theme))
             .font_weight(FontWeight::MEDIUM)
-            .child(step.text().to_string());
+            .child(gpui_kit::base::SelectableText::new(
+                ("step-text", step.id as usize),
+                step.text().to_string(),
+            ));
         let head = div()
             .flex()
             .items_start()

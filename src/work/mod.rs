@@ -27,6 +27,7 @@ mod codec_turn;
 pub mod composer;
 pub mod environment;
 pub mod event;
+pub mod highlight;
 pub mod ids;
 pub mod image;
 pub mod markdown;
