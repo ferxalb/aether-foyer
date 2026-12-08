@@ -36,6 +36,11 @@ impl Workspace {
             "universal" => self.demo_universal(window, cx),
             "agent" | "agentapproval" => self.demo_agent(mode == "agentapproval", window, cx),
             "gallery" | "history" | "stream" | "workempty" => self.demo_work(mode, window, cx),
+            "workdither" => {
+                // An empty session with the ambient dither on (demo mode never saves it).
+                crate::dither::set_enabled(true);
+                self.demo_work("workempty", window, cx)
+            }
             "remove" => self.open_modal(Modal::Remove(2), window, cx),
             "menu" => self.demo_project_menu(window, cx),
             _ => {}

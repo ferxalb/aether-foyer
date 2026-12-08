@@ -41,6 +41,15 @@ impl Render for WorkSurface {
         self.sync_draft(window, cx);
         self.sync_session_menu(cx);
         self.sync_model_menu(cx);
+        // Only an empty session shows the ambient dither; a log being read never does.
+        let empty = self
+            .current(context.id)
+            .map_or(true, |s| s.steps().is_empty());
+        let ambient = if empty {
+            self.ambient_layer(&theme, window, cx)
+        } else {
+            None
+        };
         let compact_inspector =
             self.inspecting.is_some() && window.viewport_size().width < px(1000.);
         let main = div()
@@ -54,6 +63,7 @@ impl Render for WorkSurface {
         div()
             .id("work-surface")
             .key_context("WorkSurface")
+            .relative()
             .flex_1()
             .min_h_0()
             .min_w_0()
@@ -92,6 +102,7 @@ impl Render for WorkSurface {
                     cx.propagate();
                 }
             }))
+            .children(ambient)
             .children((!compact_inspector).then_some(main))
             .children(self.render_inspector(&theme, window, cx))
             .into_any_element()

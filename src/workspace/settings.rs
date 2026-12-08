@@ -139,6 +139,7 @@ impl Workspace {
             Appearance::System => "system",
         };
         let weak = cx.entity().downgrade();
+        let dither = self.dither_settings(row, cx);
         div().child(row(
             "Theme".into(),
             "Follow the system or pick a fixed appearance.".into(),
@@ -159,6 +160,7 @@ impl Workspace {
                 })
                 .into_any_element(),
         ))
+        .child(dither)
     }
 }
 

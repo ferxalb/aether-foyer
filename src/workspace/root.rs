@@ -376,6 +376,11 @@ mod test_support;
 #[cfg(test)]
 #[path = "tests/mod.rs"]
 mod tests;
+#[path = "dither_settings.rs"]
+mod dither_settings;
+#[path = "dither_tests.rs"]
+#[cfg(test)]
+mod dither_tests;
 #[path = "update_run.rs"]
 mod update_run;
 #[path = "update_settings.rs"]

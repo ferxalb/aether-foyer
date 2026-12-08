@@ -50,6 +50,9 @@ pub struct Config {
     pub update_rc: bool,
     /// First-run onboarding. A file without this key belongs to an existing user (see `load`).
     pub onboarding: crate::onboarding::Status,
+    /// Ambient dither behind quiet work surfaces (Settings › Appearance), and its pattern key.
+    pub dither: bool,
+    pub dither_pattern: String,
     pub sidebar_open: bool,
     pub sidebar_width: f32,
     /// x, y, width, height in logical pixels.
@@ -80,6 +83,8 @@ impl Default for Config {
             update_check: true,
             update_rc: false,
             onboarding: crate::onboarding::Status::Pending,
+            dither: false,
+            dither_pattern: crate::dither::Pattern::Horizon.key().into(),
             sidebar_open: true,
             sidebar_width: 220.,
             window: None,
@@ -178,6 +183,10 @@ impl Config {
                 "work_network" => config.work_network = flag(),
                 "update_check" => config.update_check = flag(),
                 "update_rc" => config.update_rc = flag(),
+                "dither" => config.dither = flag(),
+                "dither_pattern" if crate::dither::Pattern::from_key(value).is_some() => {
+                    config.dither_pattern = value.into()
+                }
                 "onboarding" => {
                     if let Some(status) = crate::onboarding::Status::from_key(value) {
                         config.onboarding = status;
@@ -280,6 +289,7 @@ impl Config {
             b(self.sidebar_open),
             self.sidebar_width,
         );
+        out.push_str(&format!("dither={}\ndither_pattern={}\n", b(self.dither), self.dither_pattern));
         if let Some(i) = self.selected {
             out.push_str(&format!("selected={i}\n"));
         }
@@ -349,6 +359,8 @@ mod tests {
             update_check: false,
             update_rc: true,
             onboarding: crate::onboarding::Status::Skipped,
+            dither: true,
+            dither_pattern: "aurora".into(),
             sidebar_open: false,
             sidebar_width: 301.5,
             window: Some([10., 20., 900., 600.]),

@@ -115,12 +115,6 @@ impl WorkSurface {
                 "{unreadable} saved session file(s) could not be read. They were left unchanged."
             ));
         }
-        if loaded.unmasked > 0 && self.storage.notice.is_none() {
-            self.storage.notice = Some(format!(
-                "{} saved session(s) were written before secrets were masked and may contain them. They were left unchanged; Settings › General › Delete all removes them.",
-                loaded.unmasked
-            ));
-        }
         let recovered: Vec<SessionId> = loaded
             .sessions
             .iter()

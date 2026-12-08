@@ -3,6 +3,7 @@
 mod agent;
 mod agent_search;
 mod config;
+mod dither;
 mod harness;
 mod home;
 mod icons;

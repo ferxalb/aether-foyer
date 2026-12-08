@@ -88,6 +88,12 @@ sleep 5
 shot 00-empty-session-fixture
 stop
 
+# The same page with the ambient dither on (the fixture turns it on; nothing is saved).
+start workdither 1280 800
+sleep 6
+shot 00b-empty-session-dither-fixture
+stop
+
 # First-run welcome: dark, light, and a compact window (demo mode; agent presence is real).
 start welcome 1280 800
 sleep 4

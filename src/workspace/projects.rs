@@ -75,6 +75,8 @@ impl Workspace {
             update_check: self.updates.auto,
             update_rc: self.updates.rc,
             onboarding: self.welcome.status,
+            dither: crate::dither::enabled(),
+            dither_pattern: crate::dither::pattern().key().into(),
             sidebar_open: self.sidebar_open,
             sidebar_width: f32::from(self.sidebar_width),
             window: self.bounds,

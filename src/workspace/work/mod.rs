@@ -25,6 +25,9 @@ use crate::work::session::SessionId;
 
 mod agent;
 mod agents_view;
+mod ambient;
+#[cfg(test)]
+mod ambient_tests;
 mod attach;
 mod attach_view;
 mod approval;
@@ -191,6 +194,8 @@ pub(super) struct WorkSurface {
     confirm_delete: Option<SessionId>,
     /// Unsent composer text of the projects not on screen.
     drafts: drafts::Drafts,
+    /// The ambient dither behind an empty session (Settings › Appearance).
+    ambient: ambient::Ambient,
     _subs: Vec<Subscription>,
 }
 
@@ -235,6 +240,7 @@ impl WorkSurface {
             confirm_delete: None,
             session_menu: header_menu::SessionMenu::new(cx),
             drafts: drafts::Drafts::default(),
+            ambient: ambient::Ambient::default(),
             model_menu: model_menu::ModelMenu::new(cx),
             key_input: cx.new(|cx| InputState::new(window, cx).masked(true)),
             provider_inputs: provider_kind::ProviderInputs::new(window, cx),
