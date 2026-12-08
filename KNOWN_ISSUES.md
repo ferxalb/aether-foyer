@@ -1,6 +1,6 @@
 # Known issues
 
-The limitations below apply to **v0.0.4** and current `[Unreleased]` changes on `main`.
+The limitations below apply to **v0.0.5** and current `[Unreleased]` changes on `main`.
 
 - Linux and Windows builds and unit tests run in CI, but full desktop behavior on Linux and Windows remains unverified.
 - Intel GUI behavior and the macOS 12 deployment target still require manual testing on the corresponding hardware/OS.

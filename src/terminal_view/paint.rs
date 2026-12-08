@@ -289,4 +289,5 @@ pub(super) fn paint_grid(
 }
 
 #[cfg(test)]
+#[path = "paint/marks_tests.rs"]
 mod marks_tests;

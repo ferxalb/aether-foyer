@@ -12,8 +12,8 @@ use gpui_kit::Context;
 use super::{WorkEvent, WorkSurface};
 use crate::work::event::Interruption;
 use crate::work::ids::SessionId;
+use crate::work::now_ms;
 use crate::work::store::{self, Op, State, StorePaths, WriteFailure, Writer};
-use crate::work::{codec, now_ms};
 
 /// How long quitting waits for queued writes.
 const QUIT_FLUSH: Duration = Duration::from_secs(2);

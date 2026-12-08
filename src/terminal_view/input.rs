@@ -357,21 +357,44 @@ impl TerminalView {
 
 /// Writes a clipboard image under the temp folder (owner-only) and returns its path.
 fn save_pasted_image(img: &gpui_kit::Image) -> Option<String> {
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let dir = std::env::temp_dir().join("aether-foyer-paste");
+    create_private_dir(&dir)?;
+    let path = dir.join(format!("image-{:016x}.{}", img.id, img.format.extension()));
+    let mut f = create_private_file(&path)?;
+    std::io::Write::write_all(&mut f, &img.bytes).ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+/// Owner-only folder on Unix; the per-user temp folder is already private elsewhere.
+#[cfg(unix)]
+fn create_private_dir(dir: &std::path::Path) -> Option<()> {
+    use std::os::unix::fs::DirBuilderExt;
     std::fs::DirBuilder::new()
         .mode(0o700)
         .recursive(true)
-        .create(&dir)
-        .ok()?;
-    let path = dir.join(format!("image-{:016x}.{}", img.id, img.format.extension()));
-    let mut f = std::fs::OpenOptions::new()
+        .create(dir)
+        .ok()
+}
+
+#[cfg(not(unix))]
+fn create_private_dir(dir: &std::path::Path) -> Option<()> {
+    std::fs::create_dir_all(dir).ok()
+}
+
+/// Owner-only file on Unix (truncated if it exists).
+#[cfg(unix)]
+fn create_private_file(path: &std::path::Path) -> Option<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .mode(0o600)
-        .open(&path)
-        .ok()?;
-    std::io::Write::write_all(&mut f, &img.bytes).ok()?;
-    Some(path.to_string_lossy().into_owned())
+        .open(path)
+        .ok()
+}
+
+#[cfg(not(unix))]
+fn create_private_file(path: &std::path::Path) -> Option<std::fs::File> {
+    std::fs::File::create(path).ok()
 }
