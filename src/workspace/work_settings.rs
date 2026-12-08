@@ -78,7 +78,7 @@ impl Workspace {
             "Sandbox commands".into(),
             "Approved commands may write only inside the project folder and temporary folders, and \
              cannot read SSH, cloud or registry credentials, agent logins or Foyer's saved history. \
-             Network access stays open. Where no sandbox exists the command is refused. Applies to \
+             Where no sandbox exists the command is refused. Applies to \
              commands started after the change."
                 .into(),
             Switch::new("work-sandbox")
@@ -86,6 +86,30 @@ impl Workspace {
                 .checked(on)
                 .on_change(cx.listener(|_, value: &bool, _, cx| {
                     crate::work::sandbox::set_enabled(*value);
+                    cx.notify();
+                }))
+                .into_any_element(),
+        )
+    }
+
+    /// Settings › General: whether confined commands may use the network.
+    pub(in crate::workspace::root) fn work_network_setting(
+        &mut self,
+        row: Row,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Div {
+        row(
+            "Network for sandboxed commands".into(),
+            "Turn off to stop sandboxed commands from opening network connections, so nothing they \
+             can read leaves this computer. Package installs and fetches then fail. Needs the \
+             sandbox on; applies to commands started after the change."
+                .into(),
+            Switch::new("work-network")
+                .aria_label("Network for sandboxed commands")
+                .checked(crate::work::sandbox::network())
+                .disabled(!crate::work::sandbox::enabled())
+                .on_change(cx.listener(|_, value: &bool, _, cx| {
+                    crate::work::sandbox::set_network(*value);
                     cx.notify();
                 }))
                 .into_any_element(),

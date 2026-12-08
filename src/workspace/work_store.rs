@@ -30,6 +30,7 @@ impl Workspace {
             .and_then(StorePaths::beside_config);
         self.sync_work_projects(cx);
         crate::work::sandbox::set_enabled(config.work_sandbox);
+        crate::work::sandbox::set_network(config.work_network);
         let save = config.save_work_history;
         self.work
             .update(cx, |work, cx| work.attach_store(paths, save, cx));

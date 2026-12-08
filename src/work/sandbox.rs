@@ -3,7 +3,8 @@
 //! Free of GPUI. The policy: the command may *write* only inside its project folder, the
 //! temporary folders and the usual package caches; it may not *read* credential stores
 //! (SSH, cloud and registry tokens, keychains, agent logins) nor Foyer's own saved history
-//! and configuration. Network stays open, because builds and package managers need it.
+//! and configuration. Network stays open by default, because builds and package managers need it; a separate
+//! setting closes it (IP connections only; local sockets keep working).
 //! macOS uses Seatbelt (`sandbox-exec`), Linux uses `bwrap`. Where neither exists the command
 //! is refused (fail closed) rather than run unconfined; Settings can turn the sandbox off.
 //! The wrapper never builds shell text: paths travel as separate arguments.
@@ -13,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static ENABLED: AtomicBool = AtomicBool::new(true);
+static NETWORK: AtomicBool = AtomicBool::new(true);
 
 pub fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
@@ -22,12 +24,23 @@ pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
 
+/// Whether confined commands may use the network (on by default: builds need it).
+pub fn network() -> bool {
+    NETWORK.load(Ordering::Relaxed)
+}
+
+pub fn set_network(on: bool) {
+    NETWORK.store(on, Ordering::Relaxed);
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
     /// Folders the command may write to (and read).
     pub writable: Vec<PathBuf>,
     /// Folders and files the command may neither read nor write.
     pub hidden: Vec<PathBuf>,
+    /// Whether the command may open network connections (local sockets stay available).
+    pub network: bool,
 }
 
 /// Home-relative credential stores that are always hidden.
@@ -62,7 +75,11 @@ impl Policy {
         }
         hidden.extend(config_dir.map(canon));
         writable.dedup();
-        Self { writable, hidden }
+        Self {
+            writable,
+            hidden,
+            network: true,
+        }
     }
 
     /// The policy for the running app: real home and configuration folders.
@@ -70,7 +87,10 @@ impl Policy {
         let home = crate::home::home_dir();
         let config = crate::config::Config::default_path()
             .and_then(|p| p.parent().map(Path::to_path_buf));
-        Self::for_project(cwd, home.as_deref(), config.as_deref())
+        Self {
+            network: network(),
+            ..Self::for_project(cwd, home.as_deref(), config.as_deref())
+        }
     }
 }
 
@@ -121,6 +141,11 @@ pub(crate) fn seatbelt(
     if !deny.is_empty() {
         profile.push_str(&format!("(deny file-read* file-write*{deny})\n"));
     }
+    if !policy.network {
+        profile.push_str(
+            "(deny network-outbound (remote ip))\n(deny network-inbound (local ip))\n(deny network-bind (local ip))\n",
+        );
+    }
     out.push("-p".into());
     out.push(profile.into());
     out.push(program.into());
@@ -137,6 +162,9 @@ fn bubblewrap(
     let mut out: Vec<OsString> = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
         .map(OsString::from)
         .into();
+    if !policy.network {
+        out.push("--unshare-net".into());
+    }
     for dir in policy.writable.iter().filter(|d| d.exists()) {
         out.extend(["--bind".into(), dir.into(), dir.into()]);
     }

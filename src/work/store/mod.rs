@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use super::ids::SessionId;
 
 mod load;
+mod scan;
 mod state;
 mod writer;
 

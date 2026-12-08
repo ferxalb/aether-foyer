@@ -71,6 +71,7 @@ impl Workspace {
             remember_commands: self.remember_commands,
             save_work_history: self.save_work_history,
             work_sandbox: crate::work::sandbox::enabled(),
+            work_network: crate::work::sandbox::network(),
             update_check: self.updates.auto,
             update_rc: self.updates.rc,
             onboarding: self.welcome.status,

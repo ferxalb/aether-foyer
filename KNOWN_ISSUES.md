@@ -41,14 +41,17 @@ The limitations below apply to **v0.0.4** and current `[Unreleased]` changes on 
 - Approved commands run in a sandbox (Settings › General › Sandbox commands, on by default):
   they can write only in the project folder, temporary folders and package caches, and cannot
   read credential stores or Foyer's saved history. This is a guard against accidents and
-  prompt-injected commands, not a hardened boundary: network access stays open (a command can
-  still send out anything it can read), reads outside the hidden folders are allowed, and
+  prompt-injected commands, not a hardened boundary: network access is open unless you turn
+  off "Network for sandboxed commands" (then a command can still send out anything it can
+  read), reads outside the hidden folders are allowed, and
   macOS Seatbelt is a deprecated interface. macOS and Linux (with `bubblewrap` installed) are
   supported; elsewhere commands are refused until the sandbox is turned off.
 - Saved history masks recognizable secrets (token formats, private key blocks, passwords in
   URLs, values of secret-named variables and flags) before writing. Masking is best effort: a
   secret with no telltale name or shape, or split across two output chunks, is saved as is.
-  What is on screen during a session is not masked.
+  What is on screen during a session, what is sent to the model and image attachments are not
+  masked. Sessions saved before masking existed are left unchanged; Foyer says so at startup
+  and Delete all removes them.
 - If Foyer stops while an approved edit or command is running, its outcome is recorded as
   unknown. Foyer guarantees it is not repeated without a new approval, not that it ran exactly
   once.

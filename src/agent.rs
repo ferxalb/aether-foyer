@@ -578,7 +578,7 @@ pub fn event_line(input: &str, ts: u64) -> Option<String> {
         esc(model),
         esc(s("tool_name")),
         esc(s("notification_type")),
-        esc(&clip(s("message"), 300)),
+        esc(&clip(&crate::work::redact::text(s("message")), 300)),
         esc(reason),
     ))
 }

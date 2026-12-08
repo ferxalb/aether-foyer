@@ -28,6 +28,7 @@ impl Workspace {
             .child(self.remember_commands_setting(row, cx))
             .child(self.work_history_settings(row, cx))
             .child(self.work_sandbox_setting(row, cx))
+            .child(self.work_network_setting(row, cx))
             .child(self.show_paths_setting(row, cx))
             .child(self.sidebar_width_setting(row, cx))
             .child(self.welcome_setting(row, cx))

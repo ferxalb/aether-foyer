@@ -66,6 +66,19 @@ pub fn value(value: &mut serde_json::Value) {
     }
 }
 
+/// Whether [`value`] would change anything: true for a record saved before masking existed.
+pub fn changes(value: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    match value {
+        Value::String(s) => matches!(text(s), Cow::Owned(_)),
+        Value::Array(items) => items.iter().any(changes),
+        Value::Object(map) => map
+            .iter()
+            .any(|(k, v)| !matches!(k.as_str(), "type" | "stream" | "reason" | "environment") && changes(v)),
+        _ => false,
+    }
+}
+
 fn private_keys(text: &str) -> Cow<'_, str> {
     const BEGIN: &str = "-----BEGIN ";
     let Some(start) = text.find(BEGIN) else {
@@ -262,6 +275,16 @@ mod tests {
         let pem = "a\n-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\nBBBB\n-----END OPENSSH PRIVATE KEY-----\nb";
         assert_eq!(r(pem), "a\n[redacted private key]\nb");
         assert_eq!(r("-----BEGIN CERTIFICATE-----\nx"), "-----BEGIN CERTIFICATE-----\nx");
+    }
+
+    #[test]
+    fn changes_finds_unmasked_records_only() {
+        let old = serde_json::json!({"type": "output", "text": "API_KEY=abc"});
+        assert!(changes(&old));
+        let mut fresh = old.clone();
+        value(&mut fresh);
+        assert!(!changes(&fresh));
+        assert!(!changes(&serde_json::json!({"type": "usage", "tokens": 12})));
     }
 
     #[test]
