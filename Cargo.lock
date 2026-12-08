@@ -120,6 +120,7 @@ dependencies = [
  "gpui-kit",
  "gpui-pre-platform",
  "ignore",
+ "image",
  "memchr",
  "minisign-verify",
  "native-titlebar",

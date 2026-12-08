@@ -11,12 +11,11 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 mod bayer;
 mod field;
 mod noise;
-mod png;
 mod raster;
 #[cfg(test)]
 mod tests;
 
-pub use raster::render_png;
+pub use raster::render;
 
 /// A built-in light pattern: dots in one colour over whatever is behind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +79,9 @@ pub struct Params {
     pub intensity: f32,
     /// Opacity of the brightest dot, 0 to 1. The effect is a texture, so this stays low.
     pub strength: f32,
+    /// 0 to 1: how much the picture is weighted towards the bottom edge, so the top (where the
+    /// text usually is) stays quiet. 0 leaves it even.
+    pub bias: f32,
     pub rgb: [u8; 3],
 }
 

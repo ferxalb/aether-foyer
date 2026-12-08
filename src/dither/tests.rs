@@ -10,6 +10,7 @@ fn params(pattern: Pattern) -> Params {
         matrix: 8,
         intensity: 0.75,
         strength: 0.3,
+        bias: 0.,
         rgb: [200, 210, 220],
     }
 }
@@ -65,21 +66,35 @@ fn dots_carry_only_the_requested_colour() {
 }
 
 #[test]
-fn rendering_is_deterministic() {
-    assert_eq!(
-        raster::render_png(&params(Pattern::Aurora)),
-        raster::render_png(&params(Pattern::Aurora))
-    );
+fn rendering_is_deterministic_across_threads() {
+    let a = raster::render(&params(Pattern::Aurora));
+    assert_eq!(a, raster::render(&params(Pattern::Aurora)));
 }
 
 #[test]
-fn the_png_has_a_valid_signature_and_header() {
-    let bytes = raster::render_png(&params(Pattern::Clouds));
-    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
-    assert_eq!(&bytes[12..16], b"IHDR");
-    assert_eq!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()), 160);
-    assert_eq!(u32::from_be_bytes(bytes[20..24].try_into().unwrap()), 96);
-    assert_eq!(&bytes[bytes.len() - 8..bytes.len() - 4], b"IEND");
+fn sizes_round_up_to_whole_dots_and_the_buffer_matches() {
+    let mut odd = params(Pattern::Glow);
+    (odd.width, odd.height, odd.dot) = (161, 95, 4);
+    let (w, h, rgba) = raster::render(&odd);
+    assert_eq!((w, h), (164, 96));
+    assert_eq!(rgba.len(), (w * h * 4) as usize);
+}
+
+#[test]
+fn bias_moves_the_light_towards_the_bottom() {
+    let lit_rows = |bias: f32| {
+        let mut p = params(Pattern::Clouds);
+        p.bias = bias;
+        let (w, h, rgba) = raster::render(&p);
+        let lit = |rows: std::ops::Range<u32>| {
+            rows.flat_map(|y| (0..w).map(move |x| (x, y)))
+                .filter(|&(x, y)| rgba[((y * w + x) * 4 + 3) as usize] > 0)
+                .count()
+        };
+        (lit(0..h / 2), lit(h / 2..h))
+    };
+    let (top, bottom) = lit_rows(1.);
+    assert!(top < bottom, "top {top} bottom {bottom}");
 }
 
 #[test]

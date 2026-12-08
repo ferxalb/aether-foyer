@@ -1,7 +1,7 @@
 //! The ambient dither behind an empty session (Settings › Appearance): a fine, faint texture
 //! over the whole work surface, so the page feels lit without competing with the text on it.
 //!
-//! The picture is a still PNG rendered on the background executor once per window size
+//! The picture is a still bitmap rendered on the background executor once per window size
 //! (rounded up to 128 px), pattern and theme, at one image pixel per logical pixel and painted
 //! 1:1, never scaled, so the dots stay crisp. It is anchored to the bottom-left of the surface,
 //! so the pattern's horizon sits on the composer. No timers, no per-frame work, and a session
@@ -10,8 +10,8 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    AnyElement, Background, Context, Div, Image, ImageFormat, IntoElement as _, ObjectFit,
-    ParentElement as _, Rgba, Styled as _, StyledImage as _, Window, div, img, linear_color_stop,
+    AnyElement, Background, Context, Div, IntoElement as _, ObjectFit, ParentElement as _,
+    RenderImage, Rgba, Styled as _, StyledImage as _, Window, div, img, linear_color_stop,
     linear_gradient, px,
 };
 
@@ -29,8 +29,10 @@ const DOT: u32 = 1;
 const INTENSITY: f32 = 0.55;
 /// Opacity of the brightest dot. Dots are tinted with the theme's ink and stay well below the
 /// muted text color, so a label over the brightest area is still easy to read.
-const STRENGTH_ON_DARK: f32 = 0.26;
-const STRENGTH_ON_LIGHT: f32 = 0.18;
+const STRENGTH_ON_DARK: f32 = 0.34;
+const STRENGTH_ON_LIGHT: f32 = 0.24;
+/// How much the picture is weighted towards the bottom edge, away from the text.
+const BIAS: f32 = 0.85;
 
 /// How far the page color fades in over the top and side edges, in logical pixels.
 const FADE_TOP: f32 = 240.;
@@ -50,9 +52,19 @@ fn fade(strip: Div, angle: f32, page: Rgba) -> Div {
 #[derive(Default)]
 pub(super) struct Ambient {
     /// The picture on screen and what it was made from.
-    shown: Option<(Params, Arc<Image>)>,
+    shown: Option<(Params, Arc<RenderImage>)>,
     /// What is rendering now; a repeated request is ignored until it lands.
     pending: Option<Params>,
+}
+
+/// The picture as GPUI paints it: BGRA, not premultiplied, ready to draw with no decode.
+fn bitmap(params: &Params) -> Option<Arc<RenderImage>> {
+    let (width, height, mut bytes) = dither::render(params);
+    for pixel in bytes.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    let buffer = image::RgbaImage::from_raw(width, height, bytes)?;
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
 fn bucket(css: f32, max: f32) -> f32 {
@@ -74,6 +86,7 @@ fn wanted(theme: &UiTheme, window: &Window) -> Params {
         dot: DOT,
         matrix: 8,
         intensity: INTENSITY,
+        bias: BIAS,
         strength: if dark {
             STRENGTH_ON_DARK
         } else {
@@ -142,18 +155,20 @@ impl WorkSurface {
         )
     }
 
+    /// Renders the picture on the background executor. It is kept as a ready `RenderImage`, so
+    /// painting it again, for example when returning from Settings, needs no decode and no wait.
     fn render_ambient(&mut self, want: Params, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let params = want.clone();
-            let png = cx
+            let image = cx
                 .background_executor()
-                .spawn(async move { dither::render_png(&params) })
+                .spawn(async move { bitmap(&params) })
                 .await;
             this.update(cx, move |this, cx| {
-                // A newer request (resize, pattern change) replaced this one: drop it.
-                if this.ambient.pending.as_ref() == Some(&want) {
+                // A newer request (resize, pattern change) replaced this one: drop it. A failed
+                // build keeps `pending`, so it is not retried on every frame.
+                if let (true, Some(image)) = (this.ambient.pending.as_ref() == Some(&want), image) {
                     this.ambient.pending = None;
-                    let image = Arc::new(Image::from_bytes(ImageFormat::Png, png));
                     this.ambient.shown = Some((want, image));
                     cx.notify();
                 }

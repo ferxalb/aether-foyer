@@ -31,6 +31,8 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2
 # Repository retrieval: ripgrep's walker (.gitignore, .ignore and exclude rules, globs) and matcher.
 ignore = "0.4.35"
 regex = "1.13"
+# Pixel buffer for the ambient dither (the same `image` GPUI links; features stay GPUI's).
+image = { version = "0.25", default-features = false }
 memchr = "2.8"
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit"] }
 gpui-kit = { version = "=0.10.0", default-features = false, features = ["component"] }
