@@ -270,9 +270,8 @@ impl Workspace {
     }
 
     pub(in crate::workspace::root) fn redetect_agents(&mut self, cx: &mut Context<Self>) {
-        self.agents = agent::Detected::detect();
-        self.rebuild_menus(cx);
-        cx.notify();
+        // The scan walks every PATH entry; keep it off the UI thread.
+        self.search_agents(true, cx);
     }
 
     // ---- tracking ------------------------------------------------------

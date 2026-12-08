@@ -52,6 +52,7 @@ mod recall;
 mod runs;
 mod sessions;
 mod steps;
+mod suggest;
 mod timeline;
 mod turn_view;
 mod universal;
@@ -428,5 +429,7 @@ mod perf_probe;
 mod perf_tests;
 #[cfg(test)]
 mod persist_tests;
+#[cfg(test)]
+mod suggest_tests;
 #[cfg(test)]
 mod tests;

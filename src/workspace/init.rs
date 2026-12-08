@@ -54,7 +54,7 @@ impl Workspace {
         let controls = WorkspaceControls::new(window, cx);
         crate::startup::mark("inputs + dialogs built");
         let mut this = Self::from_config(&config, config_path, controls);
-        crate::startup::mark("state from config (agent detection)");
+        crate::startup::mark("state from config");
         this.subscribe_controls(window, cx);
         this.observe_window(window, cx);
         this.install_window_hooks(window, cx);
@@ -65,6 +65,7 @@ impl Workspace {
         this.restore_projects(&config, cx);
         this.attach_work_store(&config, cx);
         this.start_update_check(false, cx);
+        this.detect_agents_in_background(cx);
         this.start_demo(window, cx);
         crate::startup::mark("Workspace::new done");
         this
@@ -101,7 +102,8 @@ impl Workspace {
             commands: config.commands.clone(),
             remember_commands: config.remember_commands,
             save_work_history: config.save_work_history,
-            agents: Detected::detect(),
+            // Found off the UI thread right after construction (`detect_agents_in_background`).
+            agents: Detected::default(),
             shell: crate::terminal::default_shell(),
             terminals: Vec::new(),
             saved_workspaces: HashMap::new(),
@@ -138,6 +140,7 @@ impl Workspace {
             focus_palette_field: false,
             work: controls.work,
             work_header: controls.work_header,
+            welcome: welcome::Welcome::new(config.onboarding),
             _subs: Vec::new(),
         }
     }

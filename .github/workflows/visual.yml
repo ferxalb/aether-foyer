@@ -40,6 +40,8 @@ jobs:
         run: cargo build --locked
       - name: Capture
         run: sh scripts/visual/capture.sh target/debug/aether-foyer visual-review
+      - name: Clean install and existing-user migration (asserts the saved configuration)
+        run: sh scripts/visual/capture_firstrun.sh target/debug/aether-foyer visual-review/firstrun
       - name: Capture saved history across restarts
         run: |
           sudo apt-get install -y --no-install-recommends ffmpeg

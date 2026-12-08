@@ -192,6 +192,7 @@ impl WorkSurface {
                 "They have no terminal: they cannot prompt for input. \
                  Use a terminal for interactive programs and coding agents.",
             ))
+            .child(self.render_suggestions(theme, cx))
             .child(
                 div().flex().child(
                     Button::new("work-open-terminal")

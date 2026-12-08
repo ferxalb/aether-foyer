@@ -23,6 +23,7 @@ impl Workspace {
     fn open_demo(&mut self, mode: &str, window: &mut Window, cx: &mut Context<Self>) {
         match mode {
             "palette" => self.open_palette(window, cx),
+            "welcome" => self.show_welcome(cx),
             "settings" => self.settings = Some(Section::General),
             "appearance" => self.settings = Some(Section::Appearance),
             "new" => self.open_modal(Modal::Create, window, cx),

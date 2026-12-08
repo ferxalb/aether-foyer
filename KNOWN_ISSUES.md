@@ -7,6 +7,17 @@ The limitations below apply to **v0.0.2**.
 - macOS archives are not Apple Developer ID signed or notarized.
 - Terminal processes stop on quit. Saved tabs and split layouts restart fresh processes on explicit restore; scrollback and agent conversations are not restored.
 
+## First-run welcome
+
+- The welcome screen and the suggested first actions in a new session were written and compile,
+  but their tests have not been run, and the screens have not been checked by eye on macOS,
+  Windows or Linux. Keyboard navigation and screen-reader labels on the welcome are untested.
+- The welcome reports whether Claude Code, Codex and Antigravity are installed. It does not
+  test whether they are signed in, and "Connect an agent" opens Settings › Agents instead of
+  running a guided connection check there.
+- Agent detection now runs in the background after the window opens. In the first moments of a
+  launch the agent launchers can still show an agent as missing.
+
 ## Work sessions
 
 - Saved work history is not redacted: commands and their output are stored as printed. Use a

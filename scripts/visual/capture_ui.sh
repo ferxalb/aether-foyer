@@ -88,6 +88,19 @@ sleep 5
 shot 00-empty-session-fixture
 stop
 
+# First-run welcome: dark, light, and a compact window (demo mode; agent presence is real).
+start welcome 1280 800
+sleep 4
+shot 00a-welcome-dark
+light
+shot 00b-welcome-light
+stop
+
+start welcome 640 420
+sleep 4
+shot 00c-welcome-compact-dark
+stop
+
 start gallery 1280 900
 sleep 6
 shot 01-gallery-dark-fixture

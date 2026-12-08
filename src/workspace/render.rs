@@ -34,6 +34,7 @@ impl Workspace {
             self.last_selected = self.selected;
             self.focus_terminal = true;
         }
+        self.sync_welcome_focus(window, cx);
         self.focus_visible_terminal(window, cx);
         self.release_hidden_composer(window, cx);
     }
@@ -58,6 +59,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
+        if self.welcome_active() {
+            return self.render_welcome(window, cx);
+        }
         let main = self.render_main(window, cx);
         if !self.sidebar_open {
             return main;
