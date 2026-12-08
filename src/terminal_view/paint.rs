@@ -6,6 +6,8 @@ pub(super) struct PaintCell {
     col: usize,
     line: usize,
     ch: char,
+    /// Combining marks stored with the base character (rare, so boxed).
+    marks: Option<Box<[char]>>,
     fg: Hsla,
     bg: Option<Hsla>,
     flags: Flags,
@@ -63,6 +65,7 @@ pub(super) fn snapshot(core: &Core, pal: &Palette, focused: bool, hl: &Highlight
                 col: indexed.point.column.0,
                 line: line as usize,
                 ch: cell.c,
+                marks: cell.zerowidth().map(Box::from),
                 fg,
                 bg,
                 flags: cell.flags,
@@ -226,6 +229,7 @@ pub(super) fn paint_grid(
                 && r.flags == flags
             {
                 r.text.push(ch);
+                r.text.extend(c.marks.iter().flat_map(|m| m.iter()));
                 r.cells += 1;
                 continue;
             }
@@ -234,7 +238,7 @@ pub(super) fn paint_grid(
             line: c.line,
             col: c.col,
             cells: if wide { 2 } else { 1 },
-            text: ch.to_string(),
+            text: ch.to_string() + &c.marks.iter().flat_map(|m| m.iter()).collect::<String>(),
             fg: c.fg,
             flags,
             width_cells: if wide { 2 } else { 1 },
@@ -283,3 +287,6 @@ pub(super) fn paint_grid(
             .ok();
     }
 }
+
+#[cfg(test)]
+mod marks_tests;

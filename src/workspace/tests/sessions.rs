@@ -35,6 +35,9 @@ fn sessions_are_independent_real_terminals_scoped_to_projects(cx: &mut TestAppCo
         core_of(&view, cx, 2),
     );
     assert_ne!(a.pid, b.pid);
+    for (core, tag) in [(&a, "a"), (&b, "b"), (&c, "c")] {
+        shell_ready(cx, core, tag);
+    }
     a.write(b"echo only-in-$((1+1))-a; pwd\r");
     b.write(b"echo only-in-$((2+2))-b\r");
     c.write(b"pwd\r");

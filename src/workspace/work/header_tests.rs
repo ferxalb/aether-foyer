@@ -28,3 +28,19 @@ fn the_menu_copies_the_log_and_closes_a_temporary_session(cx: &mut TestAppContex
         assert_eq!(count, 0, "a temporary session closes at once");
     }
 }
+
+#[gpui_kit::test]
+fn the_title_keeps_a_readable_width_in_a_narrow_window(cx: &mut TestAppContext) {
+    let (_view, cx, _dir) = work_project(cx, "work-header-narrow");
+    submit(cx, "echo a-rather-long-first-instruction-for-the-title");
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(640.), gpui_kit::px(700.)));
+    super::super::test_support::draw(cx);
+    let title = cx
+        .debug_bounds("work-session-title")
+        .expect("the title is on screen");
+    assert!(
+        title.size.width >= gpui_kit::px(90.),
+        "title is {:?} wide",
+        title.size.width
+    );
+}

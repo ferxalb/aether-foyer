@@ -44,6 +44,25 @@ pub(super) fn wait_for(
     }
 }
 
+/// Waits until the shell in `core` runs commands. Input sent while a shell is still starting
+/// can be dropped (some shells flush pending input when they set up the terminal), so the
+/// probe is repeated until its output shows up.
+pub(super) fn shell_ready(cx: &mut VisualTestContext, core: &crate::terminal::Core, tag: &str) {
+    let probe = format!("echo ready-{tag}-$((3+4))\r");
+    let seen = format!("ready-{tag}-7");
+    let mut last: Option<std::time::Instant> = None;
+    wait_for(cx, "the shell to run commands", |_| {
+        if core.text().contains(&seen) {
+            return true;
+        }
+        if last.is_none_or(|t| t.elapsed() > Duration::from_millis(400)) {
+            core.write(probe.as_bytes());
+            last = Some(std::time::Instant::now());
+        }
+        false
+    });
+}
+
 pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();

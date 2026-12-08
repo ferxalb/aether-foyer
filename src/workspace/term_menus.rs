@@ -10,6 +10,7 @@ impl Workspace {
             claude: self.agents.claude.is_some(),
             codex: self.agents.codex.is_some(),
             antigravity: self.agents.antigravity.is_some(),
+            scanning: self.welcome.scan.running(),
             commands: self.commands.clone(),
         }
     }
@@ -69,7 +70,9 @@ impl Workspace {
         ] {
             let mut item = MenuItem::new(("ns", kind as usize), kind.label()).icon(icon);
             if missing {
-                item = item.disabled(true).description("Not found on this Mac");
+                item = item
+                    .disabled(true)
+                    .description(crate::onboarding::not_found(key.scanning));
             } else if !key.has_path {
                 item = item
                     .disabled(true)

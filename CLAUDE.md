@@ -31,7 +31,7 @@ cargo run --release -- --agent-eval [--live] [--json f]   # agent evaluation (do
 sh scripts/perf/compare.sh <base-bin> <cand-bin> [runs] [agent]   # same-VM perf comparison (Xvfb)
 ```
 
-- `cargo test --release` fails 15 generated `src/ui` tests (gpui only records `debug_bounds` selectors with `debug_assertions`). Known, unverified against pinned GPUI source; see `KNOWN_ISSUES.md`. Don't "fix" by editing assertions.
+- `cargo test --release` fails 15 generated `src/ui` tests (gpui only records `debug_bounds` selectors with `debug_assertions`). Cause confirmed against the pinned GPUI source (`debug_selector` is a no-op without `debug_assertions`); see `KNOWN_ISSUES.md`. Don't "fix" by editing assertions.
 - Never commit build output. Put extra Cargo target dirs (e.g. a baseline for perf comparisons) outside the checkout or under the ignored `/target-*/`; `sh scripts/check_tracked_artifacts.sh [rev]` (run first in Linux CI) fails on tracked target dirs, compiled artifacts or files over 5 MB.
 - `cargo install --git … --locked aether-foyer` is a supported install route and `Cargo install` (workflow) checks it; it relies on the root `[patch.crates-io]` and `Cargo.lock`, so never publish to crates.io and keep `--locked` in the docs.
 - Release builds are slow (full GPUI dependency rebuild when profile settings change); avoid needless profile experiments.

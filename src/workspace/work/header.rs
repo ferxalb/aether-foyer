@@ -95,8 +95,10 @@ impl WorkSurface {
             })
             .child(
                 div()
+                    .debug_selector(|| "work-session-title".into())
                     .flex_1()
-                    .min_w_0()
+                    // The title gives way first, but never below a readable width.
+                    .min_w(px(96.))
                     .truncate()
                     .text_size(theme.text(13.))
                     .font_weight(FontWeight::MEDIUM)
@@ -143,6 +145,7 @@ impl WorkSurface {
             div()
                 .debug_selector(|| "work-history-note".into())
                 .min_w_0()
+                .max_w(px(220.))
                 .truncate()
                 .text_size(theme.text(12.))
                 .text_color(color)

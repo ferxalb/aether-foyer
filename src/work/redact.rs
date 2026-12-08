@@ -3,11 +3,14 @@
 //! Free of crate imports. Heuristic by design: it removes well-known token shapes, private
 //! key blocks, credentials inside URLs, `Authorization` values and the values of
 //! assignments or flags whose name says they are secret (`API_KEY=…`, `"password": "…"`,
-//! `--token …`). It cannot see a secret split across two output chunks or one with no
-//! telltale name or shape; `KNOWN_ISSUES.md` says so. Values that only reference another
-//! variable (`$TOKEN`) are kept.
+//! `--token …`). It cannot see a secret with no telltale name or shape; `KNOWN_ISSUES.md`
+//! says so. A secret split across output chunks is handled by [`Carry`]. Values that only
+//! reference another variable (`$TOKEN`) are kept.
 
 use std::borrow::Cow;
+
+mod carry;
+pub use carry::Carry;
 
 pub const MASK: &str = "[redacted]";
 const KEY_BLOCK: &str = "[redacted private key]";

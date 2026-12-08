@@ -43,6 +43,7 @@ mod kit;
 mod model_menu;
 mod output_view;
 mod persist;
+mod persist_carry;
 mod provider;
 mod provider_kind;
 mod provider_openai_settings;

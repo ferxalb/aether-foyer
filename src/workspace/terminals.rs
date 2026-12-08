@@ -85,6 +85,7 @@ pub(super) struct NewMenuKey {
     claude: bool,
     codex: bool,
     antigravity: bool,
+    scanning: bool,
     commands: Vec<String>,
 }
 

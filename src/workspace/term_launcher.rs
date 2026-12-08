@@ -83,7 +83,7 @@ impl Workspace {
             } else if !has_path {
                 "Add a project folder to get started."
             } else {
-                "Not installed on this Mac."
+                crate::onboarding::not_found(self.welcome.scan.running())
             };
             cards = cards.child(
                 Button::new(("launch", kind as usize))
@@ -154,9 +154,11 @@ impl Workspace {
         row: &dyn Fn(SharedString, SharedString, gpui_kit::AnyElement) -> gpui_kit::Div,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
+        let scanning = self.welcome.scan.running();
         let found = |path: Option<&std::path::Path>| -> SharedString {
             match path {
                 Some(path) => display_project_path(&path).into(),
+                None if scanning => "Detecting…".into(),
                 None => "Not found. Install it, then re-detect.".into(),
             }
         };

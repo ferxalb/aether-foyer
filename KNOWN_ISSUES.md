@@ -11,7 +11,7 @@ The limitations below apply to **v0.0.4** and current `[Unreleased]` changes on 
 
 - The welcome screen and suggested first actions are covered by automated unit and GPUI click-through tests (`welcome_tests.rs`, `suggest_tests.rs`, `onboarding.rs`), but visual checks on Windows and Linux desktops and screen-reader verification remain open.
 - The welcome reports whether Claude Code, Codex and Antigravity are installed and whether a built-in model provider is configured. It does not test whether CLI agents are signed in, and "Connect an agent" opens Settings › Agents instead of running a live network check.
-- Agent detection runs in the background after the window opens. In the first moments of a launch the agent launchers can briefly show an agent as detecting or missing until the scan completes.
+- Agent detection runs in the background after the window opens. Until the scan completes, launchers say "Detecting…" instead of reporting an agent as missing.
 
 ## Work sessions
 
@@ -19,14 +19,10 @@ The limitations below apply to **v0.0.4** and current `[Unreleased]` changes on 
   temporary session for sensitive work. Deleting removes files but cannot remove copies in
   backups or file-system snapshots.
 - All saved sessions are read into memory at start. A very large history costs memory and
-  start-up reading time (in the background). The composer's unsent text is not saved.
-- On restore, a step whose kept output is longer than the display's 10,000 lines does not show
-  the "not kept" marker inside the output; the step and the inspector still state the omitted
-  size.
+  start-up reading time (in the background). The composer's unsent text is kept per project
+  while Foyer runs but is deliberately never written to disk, because unsent text is not masked.
 - After a cancel, Foyer stops a process group only while it is watching the command. Background
   processes that a command started and that outlive its normal exit are not stopped.
-- In narrow windows, the session title is shortened first and can shrink to a few characters
-  beside the header actions.
 - On Linux under a virtual display without a window manager, Ctrl+Q was ignored during visual
   checks after the window had been resized and its theme changed from the command palette,
   until the window was focused again. The cause has not been established. (Ctrl+Q now asks
@@ -48,7 +44,9 @@ The limitations below apply to **v0.0.4** and current `[Unreleased]` changes on 
   supported; elsewhere commands are refused until the sandbox is turned off.
 - Saved history masks recognizable secrets (token formats, private key blocks, passwords in
   URLs, values of secret-named variables and flags) before writing. Masking is best effort: a
-  secret with no telltale name or shape, or split across two output chunks, is saved as is.
+  secret with no telltale name or shape is saved as is. A secret that a read boundary splits
+  across two output chunks has its later part masked, but the characters before the split
+  (at most the tail of one line) are already saved.
   What is on screen during a session, what is sent to the model and image attachments are not
   masked. Sessions saved before masking existed are left unchanged; Foyer says so at startup
   and Delete all removes them.
@@ -65,8 +63,6 @@ The limitations below apply to **v0.0.4** and current `[Unreleased]` changes on 
   as typed until it closes.
 - OpenMono has no CJK glyphs; those characters come from the system's fallback font, as with
   Geist Mono before. Italic terminal text uses the regular face.
-- The terminal does not draw combining marks (for example the accent in "é" typed as "e" plus
-  U+0301); the base character is shown alone. This predates OpenMono, which has the glyph.
 - The timeline's frame measurements were taken with software rendering on a virtual display.
   Display refresh rates, GPU cost and presentation latency on macOS have not been measured.
 
@@ -76,7 +72,9 @@ Command blocks, regex scrollback search, IME composition, the kitty keyboard pro
 
 During v0.0.2 runtime validation, one run of the independent-sessions test timed
 out waiting for session output. A rerun of the same commit passed. The cause has
-not been identified; a passing retry does not establish that it is fixed.
+not been identified. The test now waits until each shell runs a probe command before
+sending input (input sent while a shell starts can be dropped), which removes one
+plausible race; until it has run cleanly in CI over time, this is not confirmed as the cause.
 
 Automated suites do not replace manual testing of long-running agent sessions,
 clipboard permission actions and switching between projects and panes before release.
@@ -87,11 +85,10 @@ GUI interaction tests that query element bounds with `debug_bounds` or depend on
 drawn rows fail under the release profile while passing under `cargo test` (debug).
 CI runs the debug test suite and builds release binaries separately.
 
-Suspected cause (not yet verified against the pinned GPUI source): `gpui-pre 0.3.12`
-documents `debug_bounds` as returning `None` in builds without `debug_assertions`,
-and gpui, gpui-base and gpui-component gate selector recording on
-`debug_assertions` or their `inspector` feature. Release builds have both off, so
-the assertions see no bounds. This looks like a test-instrumentation limitation,
-not an application defect.
+Cause (checked against the pinned `gpui-pre 0.3.12` source): `debug_selector` is
+compiled to a no-op unless GPUI itself is built with `debug_assertions` and its
+`test-support` feature, and `debug_bounds` then returns `None`. Release builds
+record no selectors, so the assertions see no bounds. This is a test-instrumentation
+limitation, not an application defect.
 
 Run tests with `cargo test --locked`.

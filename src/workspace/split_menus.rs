@@ -222,7 +222,9 @@ impl Workspace {
             let mut item =
                 MenuItem::new((id, n), format!("New {}", kind.label())).icon(kind_icon(kind));
             if !self.agents.available(kind) {
-                item = item.disabled(true).description("Not found on this Mac");
+                item = item
+                    .disabled(true)
+                    .description(crate::onboarding::not_found(self.welcome.scan.running()));
             } else if !has_path {
                 item = item
                     .disabled(true)

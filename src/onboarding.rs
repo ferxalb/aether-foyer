@@ -59,6 +59,16 @@ impl Presence {
     }
 }
 
+/// What a launcher says about an agent it cannot start: while the first search is still
+/// running the agent may simply not have been found yet, so it is not called missing.
+pub fn not_found(scanning: bool) -> &'static str {
+    if scanning {
+        "Detecting installed agents…"
+    } else {
+        "Not found on this Mac"
+    }
+}
+
 /// Orders background searches so an older answer can never replace a newer one: every search
 /// takes a ticket from [`Scan::begin`], and only the newest ticket is accepted by
 /// [`Scan::finish`].
@@ -227,6 +237,12 @@ mod tests {
         assert_eq!(Presence::of(false, false), Presence::Unavailable);
         assert_eq!(Presence::of(true, true), Presence::Installed);
         assert_eq!(Presence::of(true, false), Presence::Installed);
+    }
+
+    #[test]
+    fn a_missing_agent_is_not_called_missing_while_the_search_runs() {
+        assert_eq!(not_found(true), "Detecting installed agents…");
+        assert_eq!(not_found(false), "Not found on this Mac");
     }
 
     #[test]

@@ -127,7 +127,9 @@ impl OutputBuffer {
     fn push_line(&mut self, line: Line) {
         self.lines.push_back(line);
         if self.lines.len() > MAX_LINES {
-            self.lines.pop_front();
+            // A gap marker at the front stays: it is the only sign that output was not kept.
+            let oldest = usize::from(self.lines.front().is_some_and(|l| l.elided.is_some()));
+            self.lines.remove(oldest);
             self.dropped += 1;
         }
     }
@@ -262,6 +264,20 @@ mod tests {
                 ("tail".into(), None)
             ]
         );
+    }
+
+    #[test]
+    fn a_gap_marker_survives_the_line_limit() {
+        let mut b = OutputBuffer::default();
+        b.push(Stream::Stdout, "head\n");
+        b.push_gap(9);
+        for i in 0..MAX_LINES + 5 {
+            b.push(Stream::Stdout, &format!("{i}\n"));
+        }
+        assert_eq!(b.len(), MAX_LINES);
+        let first = b.range(0, 1);
+        assert_eq!(first[0].elided, Some(9), "the marker is still the first line");
+        assert_eq!(b.tail(1)[0].text, (MAX_LINES + 4).to_string());
     }
 
     #[test]

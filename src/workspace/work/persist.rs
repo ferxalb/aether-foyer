@@ -34,6 +34,8 @@ pub(super) struct Storage {
     /// Ids of files found on disk, including unreadable ones: never given to a new session.
     reserved: HashSet<SessionId>,
     last_state: Option<String>,
+    /// Masking context between the output chunks of each running step.
+    carry: super::persist_carry::Carries,
 }
 
 impl Storage {
@@ -180,7 +182,7 @@ impl WorkSurface {
         let lines: Vec<String> = session
             .unsaved()
             .iter()
-            .map(|r| codec::encode(&r.event, r.at_ms).to_string())
+            .map(|r| self.storage.carry.line(id, r))
             .collect();
         if lines.is_empty() {
             return;
