@@ -113,7 +113,9 @@ GPUI renders on a headless Linux VM through Xvfb plus Mesa lavapipe (software Vu
 
 ## Build execution
 
-- Do not run local builds or tests that compile code on the maintainer's machine. Use GitHub Actions for Rust builds/tests and the macOS packaging/installer integration tests. Local syntax checks and static inspection are permitted.
+- Do not run local builds or tests that compile code on the maintainer's machine without the maintainer's explicit authorization. Use GitHub Actions for Rust builds/tests and the macOS packaging/installer integration tests. Local syntax checks and static inspection are permitted.
+- Permitted without asking: `cargo check` (also `cargo check --tests`), `cargo clippy`, `cargo fmt --check` / `rustfmt --check`, `cargo metadata` and other commands that only type-check, lint or format and produce no binary or test run. Run `cargo check` after code changes to catch errors like missing imports before reporting work as done.
+- Still requires explicit authorization each time: `cargo build`, `cargo run`, `cargo test`, `cargo bench`, packaging scripts and anything else that links a binary or executes the code.
 
 ## Release integrity (mandatory)
 

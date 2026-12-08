@@ -305,6 +305,7 @@ fn bind_workspace_keys(cx: &mut Context<Workspace>) {
         KeyBinding::new(concat!(m!(), "f"), Find, Some("Terminal")),
         KeyBinding::new(concat!(m!(), "g"), FindNext, Some("Terminal")),
         KeyBinding::new(concat!(m!(), "shift-g"), FindPrev, Some("Terminal")),
+        KeyBinding::new(concat!(m!(), "k"), ClearTerminal, Some("Terminal")),
         KeyBinding::new("tab", SendTab, Some("Terminal")),
         KeyBinding::new("shift-tab", SendBackTab, Some("Terminal")),
     ]);

@@ -44,7 +44,7 @@ use alacritty_terminal::{
     vte::ansi::{Color as AnsiColor, CursorShape, NamedColor, Rgb},
 };
 use gpui_kit::{
-    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    App, AppContext as _, ClipboardEntry, ClipboardItem, Context, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render,
     ScrollEvent, SharedString, StatefulInteractiveElement as _, StrikethroughStyle, Styled as _,
@@ -63,7 +63,7 @@ use crate::ui::{
 mod find;
 use find::FindState;
 
-actions!(terminal, [SendTab, SendBackTab, Find, FindNext, FindPrev]);
+actions!(terminal, [SendTab, SendBackTab, ClearTerminal, Find, FindNext, FindPrev]);
 
 pub const FONT_SIZE: f32 = 13.;
 

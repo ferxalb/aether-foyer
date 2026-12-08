@@ -31,7 +31,30 @@ impl TerminalView {
         cx.notify();
     }
 
+    /// ⌘K: wipes the visible screen and the scrollback, then asks the program to redraw (Ctrl-L).
+    pub fn clear_screen(&mut self, cx: &mut Context<Self>) {
+        self.core.with_term(|t| t.grid_mut().clear_history());
+        self.send(b"\x0c", cx);
+    }
+
     pub fn paste(&mut self, cx: &mut Context<Self>) {
+        if let Some(item) = cx.read_from_clipboard() {
+            // Files and images win over the text entry (a copied file also carries its name).
+            if self.paste_attachment(&item, cx) {
+                return;
+            }
+        }
+        match cx.read_from_clipboard() {
+            None => self.input_notice(
+                "Nothing was pasted: the clipboard has no text, image or file this app can read.",
+                cx,
+            ),
+            Some(item) if item.text().is_none() => self.input_notice(
+                "Nothing was pasted: the clipboard has no text, and its image or file could not be read.",
+                cx,
+            ),
+            Some(_) => {}
+        }
         if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
             // Check before normalization allocates additional copies. Reserve bracket markers.
             if text.len() > crate::terminal::MAX_INPUT_BYTES - 12 {
@@ -41,6 +64,47 @@ impl TerminalView {
             let bytes = paste_bytes(&text, self.mode());
             self.send(&bytes, cx);
         }
+    }
+
+    /// Copied files paste as shell-quoted paths. An image is saved to a temporary file and its
+    /// path is pasted, which agent CLIs (Claude Code, Codex) attach as an image.
+    fn paste_attachment(&mut self, item: &ClipboardItem, cx: &mut Context<Self>) -> bool {
+        let mut paths: Vec<String> = Vec::new();
+        let mut image = None;
+        for e in item.entries() {
+            match e {
+                ClipboardEntry::ExternalPaths(p) => {
+                    paths.extend(p.paths().iter().map(|p| p.to_string_lossy().into_owned()))
+                }
+                ClipboardEntry::Image(i) => image = Some(i),
+                _ => {}
+            }
+        }
+        if paths.is_empty() {
+            if item.text().is_some() {
+                return false;
+            }
+            let Some(img) = image else { return false };
+            match save_pasted_image(img) {
+                Some(p) => paths.push(p),
+                None => {
+                    self.input_notice("Image was not pasted: it could not be saved.", cx);
+                    return true;
+                }
+            }
+        }
+        self.paste_paths(&paths, cx);
+        true
+    }
+
+    /// Pastes file paths shell-quoted, as a drop or a copied file does.
+    pub fn paste_paths(&mut self, paths: &[String], cx: &mut Context<Self>) {
+        let quoted: Vec<String> = paths
+            .iter()
+            .map(|p| format!("'{}'", p.replace('\'', "'\\''")))
+            .collect();
+        let bytes = paste_bytes(&format!("{} ", quoted.join(" ")), self.mode());
+        self.send(&bytes, cx);
     }
 
     pub fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
@@ -289,4 +353,25 @@ impl TerminalView {
             cx.notify();
         }
     }
+}
+
+/// Writes a clipboard image under the temp folder (owner-only) and returns its path.
+fn save_pasted_image(img: &gpui_kit::Image) -> Option<String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let dir = std::env::temp_dir().join("aether-foyer-paste");
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(&dir)
+        .ok()?;
+    let path = dir.join(format!("image-{:016x}.{}", img.id, img.format.extension()));
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&path)
+        .ok()?;
+    std::io::Write::write_all(&mut f, &img.bytes).ok()?;
+    Some(path.to_string_lossy().into_owned())
 }

@@ -115,8 +115,18 @@ impl Render for TerminalView {
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
             .on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_step(1, cx)))
             .on_action(cx.listener(|this, _: &FindPrev, _, cx| this.find_step(-1, cx)))
+            .on_action(cx.listener(|this, _: &ClearTerminal, _, cx| this.clear_screen(cx)))
             .on_action(cx.listener(|this, _: &SendTab, _, cx| this.send(b"\t", cx)))
             .on_action(cx.listener(|this, _: &SendBackTab, _, cx| this.send(b"\x1b[Z", cx)))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                window.focus(&this.focus, cx);
+                let paths: Vec<String> = paths
+                    .paths()
+                    .iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect();
+                this.paste_paths(&paths, cx);
+            }))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))

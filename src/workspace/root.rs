@@ -15,7 +15,7 @@ use gpui_kit::{
 use crate::agent::{self, AgentKind, Detected, Session};
 use crate::config::Config;
 use crate::panes::{Axis, Dir, Panes};
-use crate::terminal_view::{Find, FindNext, FindPrev, SendBackTab, SendTab};
+use crate::terminal_view::{ClearTerminal, Find, FindNext, FindPrev, SendBackTab, SendTab};
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant, style_button},
     command::{CommandEvent, CommandItem, CommandState, command_dialog_popup},
