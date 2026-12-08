@@ -63,7 +63,7 @@ jobs:
           choco install nsis --no-progress -y
           sh scripts/release/package_windows_installer.sh target/release/aether-foyer.exe windist
           sh scripts/tests/windows_installer_test.sh windist/foyer-"$RELEASE_TAG"-windows-*-setup.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-release
           path: |

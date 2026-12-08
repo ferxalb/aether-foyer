@@ -33,7 +33,7 @@ jobs:
           AETHER_PERF_OUT="$RUNNER_TEMP/measurements/baseline.jsonl" cargo test --release perf_ -- --ignored --nocapture --test-threads 1
           git checkout "$candidate"
           AETHER_PERF_OUT="$RUNNER_TEMP/measurements/candidate.jsonl" cargo test --release perf_ -- --ignored --nocapture --test-threads 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: universal-performance

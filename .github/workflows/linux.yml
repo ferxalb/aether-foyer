@@ -60,7 +60,7 @@ jobs:
         run: |
           git fetch --no-tags origin ab3ccb03f204537b401bfc8368994d20dfb5a7ca
           sh scripts/perf/deadline.sh "$RUNNER_TEMP/release-performance/deadline"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         with:
           name: release-performance
