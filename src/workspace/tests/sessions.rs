@@ -124,9 +124,10 @@ fn keyboard_reaches_the_focused_terminal_including_control_keys(cx: &mut TestApp
     wait_for(cx, "shell back after interrupt", |_| {
         core.text().matches("back-42").count() >= 2
     });
-    // App shortcuts still work while the terminal has focus, and never reach the process.
+    // ⌘K clears the terminal while it has focus (it does not open the palette here), and it
+    // never reaches the process as Ctrl-K.
     cx.simulate_keystrokes(concat!(m!(), "k"));
-    assert!(view.read_with(cx, |t, _| t.palette_handle.is_open()));
+    assert!(!view.read_with(cx, |t, _| t.palette_handle.is_open()));
     assert!(!core.text().contains('\u{b}'));
     cx.simulate_keystrokes("escape");
     // ⌘W on a running session asks first; confirming ends the process.
