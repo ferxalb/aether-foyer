@@ -16,6 +16,8 @@ impl Workspace {
             .bg(theme.colors.background)
             .text_color(theme.colors.foreground)
             .child(header)
+            // Breathing room between the title bar band and the content.
+            .child(div().flex_none().h(theme.space(6.)))
             .child(body)
             .into_any_element()
     }

@@ -1,10 +1,9 @@
 //! Native macOS title bar geometry, read from AppKit instead of assumed.
 //!
-//! The app keeps the system's own title bar: no toolbar, and the window
-//! controls (close, minimize, zoom) stay where AppKit puts them. Apple sizes a
-//! title-bar-only window's corner radius to wrap those controls, so leaving
-//! them in place is what makes the corners look native on every macOS
-//! version. The app then lays its own header out from these measurements.
+//! The app keeps the system's own title bar (no toolbar) and positions the
+//! window controls (close, minimize, zoom) in its header band. The app then
+//! lays its own header out from what AppKit reports: the band height and the
+//! right edge of the zoom button.
 //!
 //! This is the only place in the app that needs `unsafe`: turning the raw
 //! `NSView` pointer GPUI reports into a reference. Everything else uses the

@@ -30,6 +30,9 @@ pub enum TabsSize {
     Default,
     /// 13 px labels in a slightly shorter row, for sidebars and toolbars.
     Sm,
+    /// 13 px labels in a row short enough to float inside a window title bar
+    /// with space above and below (the project Work / Terminals switch).
+    Xs,
 }
 
 type SecondaryHandler = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
@@ -198,6 +201,7 @@ impl RenderOnce for Tabs {
         let (height, size) = match self.size {
             TabsSize::Default => (6.5, 14.),
             TabsSize::Sm => (6., 13.),
+            TabsSize::Xs => (5., 13.),
         };
         let children = self
             .items

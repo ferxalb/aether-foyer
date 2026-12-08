@@ -151,7 +151,7 @@ impl Workspace {
         };
         let weak = cx.entity().downgrade();
         Tabs::new("project-view")
-            .size(crate::ui::tabs::TabsSize::Sm)
+            .size(crate::ui::tabs::TabsSize::Xs)
             .aria_label("Project view")
             .selected(if terminals { "terminals" } else { "work" })
             .item(Tab::new("project-view-work", "work", "Work"))

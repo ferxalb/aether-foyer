@@ -43,7 +43,9 @@ impl Workspace {
             .w_full()
             .h(crate::window_chrome::header_height(window))
             .pl(inset)
-            .pr(px(8.))
+            // Fixed-pixel exception: macOS 26+ rounds the window corners more, so the
+            // right-hand controls need the same 12px breathing room as the left inset.
+            .pr(px(16.))
             .flex()
             .items_center()
             .gap(px(6.));
