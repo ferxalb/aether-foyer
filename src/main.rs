@@ -62,6 +62,8 @@ fn main() {
         Config::default_path()
     };
     let config = path.as_deref().map(Config::load).unwrap_or_default();
+    // The ambient dither switch is process-wide: restore it once here, at startup.
+    dither::apply(config.dither, &config.dither_pattern);
     startup::mark("config loaded");
 
     let sane = |v: f32, lo: f32, hi: f32| v.is_finite() && (lo..=hi).contains(&v);

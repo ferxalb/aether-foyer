@@ -16,6 +16,7 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 
 #[gpui_kit::test]
 fn the_switch_turns_the_dither_on_and_off_and_the_choice_is_saved(cx: &mut TestAppContext) {
+    let _switch = dither::switch_lock();
     dither::apply(false, "horizon");
     let path = tmp("dither-setting").join("config");
     let (view, cx) = open(cx, Config::default(), Some(path.clone()));

@@ -96,6 +96,14 @@ pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
 
+/// Serialises the tests that change this process-wide switch: tests run in parallel in one
+/// process, so without it one test's setting leaks into another's.
+#[cfg(test)]
+pub fn switch_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub fn pattern() -> Pattern {
     Pattern::ALL[usize::from(PATTERN.load(Ordering::Relaxed)) % Pattern::ALL.len()]
 }
