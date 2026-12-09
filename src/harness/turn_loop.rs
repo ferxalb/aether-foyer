@@ -48,6 +48,8 @@ pub struct Limits {
     pub max_repeats: u32,
     /// Parallel-safe reads that may run at once; 1 runs every call serially.
     pub read_width: usize,
+    /// Auto mode: fixed local rules answer approval requests ([`super::auto`]). Off by default.
+    pub auto: bool,
 }
 
 impl Default for Limits {
@@ -61,6 +63,7 @@ impl Default for Limits {
             max_declines: 3,
             max_repeats: 3,
             read_width: parallel::READ_WIDTH,
+            auto: false,
         }
     }
 }
@@ -345,6 +348,7 @@ impl Loop<'_> {
             shell: &self.setup.shell,
             max_repeats: self.setup.limits.max_repeats,
             scope: self.scope.as_ref(),
+            auto: self.setup.limits.auto,
         }
     }
 

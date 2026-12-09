@@ -31,6 +31,7 @@ impl Workspace {
         self.sync_work_projects(cx);
         crate::work::sandbox::set_enabled(config.work_sandbox);
         crate::work::sandbox::set_network(config.work_network);
+        crate::harness::auto::set_enabled(config.work_auto);
         let save = config.save_work_history;
         self.work
             .update(cx, |work, cx| work.attach_store(paths, save, cx));

@@ -44,6 +44,8 @@ pub struct Config {
     pub work_sandbox: bool,
     /// Whether confined commands may use the network (only meaningful with the sandbox on).
     pub work_network: bool,
+    /// Auto mode for agent turns (see `harness::auto`). Off unless the user turns it on.
+    pub work_auto: bool,
     /// Check for a newer version once at startup (and on demand from Settings › About).
     pub update_check: bool,
     /// Also offer release candidates.
@@ -80,6 +82,7 @@ impl Default for Config {
             save_work_history: true,
             work_sandbox: true,
             work_network: true,
+            work_auto: false,
             update_check: true,
             update_rc: false,
             onboarding: crate::onboarding::Status::Pending,
@@ -181,6 +184,7 @@ impl Config {
                 "save_work_history" => config.save_work_history = flag(),
                 "work_sandbox" => config.work_sandbox = flag(),
                 "work_network" => config.work_network = flag(),
+                "work_auto" => config.work_auto = flag(),
                 "update_check" => config.update_check = flag(),
                 "update_rc" => config.update_rc = flag(),
                 "dither" => config.dither = flag(),
@@ -290,6 +294,7 @@ impl Config {
             self.sidebar_width,
         );
         out.push_str(&format!("dither={}\ndither_pattern={}\n", b(self.dither), self.dither_pattern));
+        out.push_str(&format!("work_auto={}\n", b(self.work_auto)));
         if let Some(i) = self.selected {
             out.push_str(&format!("selected={i}\n"));
         }
@@ -356,6 +361,7 @@ mod tests {
             save_work_history: false,
             work_sandbox: false,
             work_network: false,
+            work_auto: true,
             update_check: false,
             update_rc: true,
             onboarding: crate::onboarding::Status::Skipped,

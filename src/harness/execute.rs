@@ -78,6 +78,8 @@ pub struct CommandCall<'a> {
     pub root: &'a Root,
     pub line: &'a str,
     pub timeout: Duration,
+    /// `false` when the call asked to run outside the sandbox and the user allowed it.
+    pub sandbox: bool,
 }
 
 /// Runs a command as step `c.step` (already named by `tool.started`). Returns `(ok, result)`;
@@ -87,7 +89,11 @@ pub fn command(
     c: &CommandCall,
     cancel: &Cancel,
 ) -> Result<(bool, String), String> {
-    let env = Environment::for_project(c.shell, c.root.path());
+    let env = if c.sandbox {
+        Environment::for_project(c.shell, c.root.path())
+    } else {
+        Environment::local(c.shell, c.root.path())
+    };
     let cwd = c.root.path().display().to_string();
     let origin = Origin::Agent {
         turn: c.turn,
@@ -138,7 +144,11 @@ pub fn command(
     })?;
     let (exit, why_stopped, out) = drain(rec, c.step, &run, &rx, &stop)?;
     rec.emit(Event::CommandExited { step: c.step, exit })?;
-    Ok(result(&exit, why_stopped, c.timeout, &out))
+    let (ok, mut text) = result(&exit, why_stopped, c.timeout, &out);
+    if !ok && env.name() == "sandbox" {
+        text.push_str(crate::work::sandbox::denial::hint(&out.text).unwrap_or_default());
+    }
+    Ok((ok, text))
 }
 
 #[derive(Clone)]

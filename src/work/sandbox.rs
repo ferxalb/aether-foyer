@@ -118,7 +118,8 @@ fn unavailable(why: &str) -> String {
 const SEATBELT_RULES: &str = "(version 1)\n(allow default)\n(deny file-write*)\n";
 
 /// Later rules win in Seatbelt, so: allow default, deny writes, re-allow the writable
-/// folders, then deny the hidden ones. Paths are `-D` parameters, never profile text.
+/// folders (and `/dev/ptmx`, so commands such as test suites can open pseudo-terminals), then
+/// deny the hidden ones. Paths are `-D` parameters, never profile text.
 pub(crate) fn seatbelt(
     policy: &Policy,
     program: &Path,
@@ -131,7 +132,7 @@ pub(crate) fn seatbelt(
         out.push(format!("-DW{n}={}", dir.display()).into());
         allow.push_str(&format!(" (subpath (param \"W{n}\"))"));
     }
-    allow.push_str(" (literal \"/dev/null\") (literal \"/dev/tty\") (regex #\"^/dev/(fd|tty|pty)\")");
+    allow.push_str(" (literal \"/dev/null\") (literal \"/dev/tty\") (literal \"/dev/ptmx\") (regex #\"^/dev/(fd|tty|pty)\")");
     profile.push_str(&format!("(allow file-write*{allow})\n"));
     let mut deny = String::new();
     for (n, dir) in policy.hidden.iter().enumerate() {
@@ -185,6 +186,8 @@ fn which(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file())
 }
+
+pub mod denial;
 
 #[cfg(test)]
 mod tests;

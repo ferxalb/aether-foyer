@@ -73,6 +73,8 @@ pub enum Invocation {
     RunCommand {
         command: String,
         timeout_secs: u32,
+        /// `false` when the model asked to run outside the sandbox (the user is always asked).
+        sandbox: bool,
     },
     GitStatus,
     GitDiff {
@@ -205,9 +207,9 @@ pub fn specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "run_command",
-            description: "Run a shell command in the project root with the user's permissions (no terminal, no input). The user must allow each command. Returns the exit status and output (head and tail if long). `timeout_secs` defaults to 120 (max 600).",
+            description: "Run a shell command in the project root (no terminal, no input), in a sandbox unless the user turned it off. The user allows each command, or auto mode does. Returns the exit status and output (head and tail if long). `timeout_secs` defaults to 120 (max 600). If the sandbox blocked something the command needs, run it again with `sandbox: false`; the user is always asked for that.",
             schema: object(
-                json!({"command": {"type": "string"}, "timeout_secs": {"type": "integer"}}),
+                json!({"command": {"type": "string"}, "timeout_secs": {"type": "integer"}, "sandbox": {"type": "boolean"}}),
                 &["command"],
             ),
         },

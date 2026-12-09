@@ -42,6 +42,8 @@ pub enum Authority {
     Policy,
     /// The user allowed this exact call once.
     User,
+    /// The user turned on auto mode and its fixed rules allowed this call.
+    Auto,
 }
 
 /// How a turn ended.

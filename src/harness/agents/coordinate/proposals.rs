@@ -145,6 +145,7 @@ pub(crate) fn resolve_apply(
                 } => Invocation::RunCommand {
                     command: command.clone(),
                     timeout_secs: *timeout_secs,
+                    sandbox: true,
                 },
             }))
         })

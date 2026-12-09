@@ -125,7 +125,10 @@ impl WorkSurface {
                 images,
                 blobs,
             },
-            limits: Limits::default(),
+            limits: Limits {
+                auto: crate::harness::auto::enabled(),
+                ..Limits::default()
+            },
         };
         let (tx, rx) = async_channel::bounded(256);
         let (decide, decisions) = mpsc::channel();

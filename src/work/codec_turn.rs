@@ -95,7 +95,7 @@ pub(super) fn encode_turn(event: &TurnEvent) -> Value {
             ..
         } => json!({
             "call": call,
-            "authority": match authority { Authority::Policy => "policy", Authority::User => "user" },
+            "authority": match authority { Authority::Policy => "policy", Authority::User => "user", Authority::Auto => "auto" },
             "command": command,
         }),
         E::ToolCompleted {
@@ -362,6 +362,7 @@ fn decode_known(kind: &str, step: StepId, f: &Fields) -> Result<TurnEvent, Unsup
             authority: match f.str("authority")?.as_str() {
                 "policy" => Authority::Policy,
                 "user" => Authority::User,
+                "auto" => Authority::Auto,
                 _ => return Err(Unsupported::InvalidFields("authority")),
             },
             command: match f.0.get("command") {

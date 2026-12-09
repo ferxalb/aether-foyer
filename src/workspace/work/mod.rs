@@ -31,6 +31,7 @@ mod ambient_tests;
 mod attach;
 mod attach_view;
 mod approval;
+mod auto_switch;
 mod call_inspector;
 mod composer;
 mod delegation;

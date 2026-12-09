@@ -5,6 +5,8 @@
 pub mod accounting;
 pub mod agents;
 pub mod anthropic;
+pub mod auto;
+mod authorized;
 pub mod calls;
 pub mod context;
 pub mod context_window;
@@ -31,6 +33,8 @@ pub mod turn_loop;
 
 #[cfg(test)]
 mod accounting_tests;
+#[cfg(test)]
+mod auto_loop_tests;
 #[cfg(test)]
 mod compaction_tests;
 #[cfg(test)]

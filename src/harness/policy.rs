@@ -2,7 +2,8 @@
 //! decides whether Foyer may run it on its own authority, must ask the user, or must refuse.
 //!
 //! The policy is fixed and restrictive, and nothing the model or a tool result says changes
-//! it: there is no "allow all" or autonomous mode.
+//! it: there is no "allow all". The user may turn on auto mode ([`super::auto`]), which answers
+//! some of the requests this policy makes with fixed local rules; it never widens a refusal.
 //! * Read-only tools inside the project run on Foyer's authority ([`Verdict::Allow`]).
 //! * Edits and shell commands always ask, once per call ([`Verdict::Ask`]); the approval binds
 //!   to a fingerprint of the session, turn, call, tool, exact input, environment, folder and
@@ -95,6 +96,7 @@ pub fn decide(
             let Invocation::RunCommand {
                 command,
                 timeout_secs,
+                sandbox,
             } = invocation
             else {
                 unreachable!("only run_command runs commands");
@@ -102,9 +104,10 @@ pub fn decide(
             Verdict::Ask {
                 binding: binding(scope, tool, input, ""),
                 preview: format!(
-                    "$ {command}\nin {} · {} · stops after {timeout_secs}s",
+                    "$ {command}\nin {} · {}{} · stops after {timeout_secs}s",
                     scope.root.path().display(),
-                    scope.environment
+                    scope.environment,
+                    if *sandbox { "" } else { " · outside the sandbox" }
                 ),
                 edit: None,
             }

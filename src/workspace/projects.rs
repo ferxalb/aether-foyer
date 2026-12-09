@@ -72,6 +72,7 @@ impl Workspace {
             save_work_history: self.save_work_history,
             work_sandbox: crate::work::sandbox::enabled(),
             work_network: crate::work::sandbox::network(),
+            work_auto: crate::harness::auto::enabled(),
             update_check: self.updates.auto,
             update_rc: self.updates.rc,
             onboarding: self.welcome.status,

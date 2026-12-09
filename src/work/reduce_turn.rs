@@ -100,6 +100,7 @@ impl WorkSession {
                     (call_state(*call), authority),
                     (Some(CallState::Proposed), Authority::Policy)
                         | (Some(CallState::Approved { .. }), Authority::User)
+                        | (Some(CallState::Proposed), Authority::Auto)
                 );
                 completed && from && !turn.cancel_requested
             }

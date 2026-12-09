@@ -48,6 +48,13 @@ impl WorkSurface {
             | CallState::Running {
                 authority: Authority::Policy,
             } => "Foyer ran it: a read-only tool inside the project.",
+            CallState::Done {
+                authority: Authority::Auto,
+                ..
+            }
+            | CallState::Running {
+                authority: Authority::Auto,
+            } => "Auto mode ran it: its rules found nothing that needs your approval.",
             CallState::Declined => "You declined it. It did not run.",
             CallState::Rejected(_) | CallState::NotRun => "It did not run.",
             CallState::Unknown(_) => {

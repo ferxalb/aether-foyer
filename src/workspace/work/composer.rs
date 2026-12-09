@@ -37,6 +37,7 @@ impl WorkSurface {
             .gap(theme.space(2.))
             .child(self.mode_switch(cx))
             .children(self.model_menu_trigger(theme))
+            .children(self.auto_switch(cx))
             .children(self.attach_button(cx))
             .child(div().flex_1())
             .child(

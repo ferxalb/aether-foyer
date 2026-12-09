@@ -130,7 +130,7 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
             }
         }
         "run_command" => {
-            i.only(&["command", "timeout_secs"])?;
+            i.only(&["command", "timeout_secs", "sandbox"])?;
             let command = i.required("command")?;
             if command.trim().is_empty() || command.contains('\0') {
                 return Err("run_command: `command` must not be empty".into());
@@ -138,6 +138,7 @@ pub fn parse(tool: &str, input: &Value) -> Result<Invocation, String> {
             Invocation::RunCommand {
                 command,
                 timeout_secs: i.int("timeout_secs", 120, (1, 600))?,
+                sandbox: i.map.get("sandbox").is_none() || i.bool("sandbox")?,
             }
         }
         "git_status" => {

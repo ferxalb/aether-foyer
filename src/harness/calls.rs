@@ -3,12 +3,13 @@
 //! (rejected, declined, completed) or stops the turn, which records the rest as not run.
 
 use std::path::Path;
-use std::time::Duration;
 
 use serde_json::json;
 
 use super::agents::{self, Scope as AgentScope};
-use super::execute::{self, CommandCall};
+use super::auto::{self, Judgement};
+use super::authorized;
+use super::execute;
 use super::journal::Recorder;
 use super::policy::{self, Scope, Verdict};
 use super::provider::{Cancel, ProposedCall};
@@ -36,6 +37,8 @@ pub struct CallEnv<'a> {
     pub max_repeats: u32,
     /// The calling agent's place in its tree, if the turn runs agents (cut 005.4.1).
     pub scope: Option<&'a AgentScope>,
+    /// Whether auto mode answers the policy's approval requests ([`super::auto`]).
+    pub auto: bool,
 }
 
 /// Records a complete proposal. Input that could not be parsed is rejected at once.
@@ -225,6 +228,16 @@ fn handle_call(
             preview,
             edit,
         } => {
+            let judged = env
+                .auto
+                .then(|| auto::judge(&invocation, crate::work::sandbox::enabled()));
+            let preview = match judged {
+                Some(Judgement::Run) => {
+                    return authorized::run(rec, env, call, &invocation, edit, Authority::Auto, cancel);
+                }
+                Some(Judgement::Ask(why)) => format!("{preview}\nAuto mode asks: {why}."),
+                None => preview,
+            };
             let step = rec.step();
             rec.turn_event(T::ToolApprovalRequested {
                 step,
@@ -253,7 +266,7 @@ fn handle_call(
                         call,
                         binding,
                     })?;
-                    authorized(rec, env, call, &invocation, edit, cancel)
+                    authorized::run(rec, env, call, &invocation, edit, Authority::User, cancel)
                 }
                 Decision::Allow(_) | Decision::Decline => {
                     rec.turn_event(T::ToolDeclined { step, call })?;
@@ -275,103 +288,11 @@ pub fn complete(rec: &mut Recorder, call: u32, ok: bool, result: &str) -> Result
     })
 }
 
-/// Runs a call the user allowed, after its start is durably recorded.
-fn authorized(
-    rec: &mut Recorder,
-    env: &CallEnv,
-    call: u32,
-    invocation: &Invocation,
-    edit: Option<tools::edit::PreparedEdit>,
-    cancel: &Cancel,
-) -> Result<CallOutcome, String> {
-    let step = rec.step();
-    let command = if matches!(invocation, Invocation::RunCommand { .. }) {
-        match rec.journal().next_step(cancel) {
-            _ if cancel.stop().is_some() => return Ok(CallOutcome::Stop),
-            Ok(id) if id != 0 => Some(id),
-            Ok(_) => {
-                return Ok(CallOutcome::Failed(
-                    "The command step could not be reserved.".into(),
-                ));
-            }
-            Err(reason) => return Ok(CallOutcome::Failed(reason)),
-        }
-    } else {
-        None
-    };
-    if cancel.stop().is_some() {
-        return Ok(CallOutcome::Stop);
-    }
-    rec.turn_event(T::ToolStarted {
-        step,
-        call,
-        authority: Authority::User,
-        command,
-    })?;
-    let durable = if let Some(stop) = cancel.stop() {
-        Err(stop.reason().into())
-    } else {
-        rec.journal().durable(cancel)
-    };
-    if let Some(stop) = cancel.stop() {
-        complete(rec, call, false, &format!("Not run: {}", stop.reason()))?;
-        return Ok(CallOutcome::Stop);
-    }
-    if let Err(e) = durable {
-        let reason =
-            format!("Not run: Foyer could not confirm that the session record was saved ({e}).");
-        complete(rec, call, false, &reason)?;
-        return Ok(CallOutcome::Failed(reason));
-    }
-    let (ok, result) = run_authorized(rec, env, call, invocation, edit, command, cancel)?;
-    complete(rec, call, ok, &result)?;
-    Ok(CallOutcome::Done)
-}
-
 pub fn tool_result(result: Result<String, String>) -> (bool, String) {
     match result {
         Ok(text) => (true, text),
         Err(error) => (false, error),
     }
-}
-
-fn run_authorized(
-    rec: &mut Recorder,
-    env: &CallEnv,
-    call: u32,
-    invocation: &Invocation,
-    edit: Option<tools::edit::PreparedEdit>,
-    command: Option<StepId>,
-    cancel: &Cancel,
-) -> Result<(bool, String), String> {
-    Ok(match (invocation, edit, command) {
-        (Invocation::EditFile { .. }, Some(change), _) => {
-            tool_result(tools::edit::apply(env.root, &change, cancel))
-        }
-        (
-            Invocation::RunCommand {
-                command: line,
-                timeout_secs,
-            },
-            _,
-            Some(cmd_step),
-        ) => {
-            let c = CommandCall {
-                turn: env.turn,
-                call,
-                step: cmd_step,
-                shell: env.shell,
-                root: env.root,
-                line,
-                timeout: Duration::from_secs(u64::from(*timeout_secs)),
-            };
-            execute::command(rec, &c, cancel)?
-        }
-        _ => (
-            false,
-            "Not run: Foyer had nothing prepared for this call.".into(),
-        ),
-    })
 }
 
 /// Whether the last two requests that proposed calls had every call refused as a repeat.
