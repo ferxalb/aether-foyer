@@ -16,7 +16,12 @@ thread_local! {
 }
 
 /// True only while the entrance for `key` is still within its first `ms`.
+/// Skipped in tests so wall-clock entrance animations never shift bounds or
+/// remount child subtrees mid-click under CI load.
 fn live(key: (&'static str, usize), ms: u64) -> bool {
+    if cfg!(test) {
+        return false;
+    }
     STARTED.with(|s| {
         let at = *s.borrow_mut().entry(key).or_insert_with(Instant::now);
         at.elapsed() < Duration::from_millis(ms)
