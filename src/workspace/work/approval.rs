@@ -83,6 +83,7 @@ pub(super) fn render_approval(
         .child(
             div()
                 .flex()
+                .items_center()
                 .gap(theme.space(2.))
                 .child(
                     div()
@@ -93,6 +94,16 @@ pub(super) fn render_approval(
                     div()
                         .debug_selector(move || format!("work-decline-{id}"))
                         .child(decline),
+                )
+                .child(
+                    div()
+                        .text_size(theme.text(11.))
+                        .text_color(theme.colors.muted_foreground)
+                        .child(format!(
+                            "{} allow · {} decline",
+                            super::keys::APPROVE,
+                            super::keys::DECLINE
+                        )),
                 ),
         )
         .into_any_element()

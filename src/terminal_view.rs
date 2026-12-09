@@ -15,10 +15,15 @@ pub use palette::Palette;
 /// Monospace text must show every character it was given: contextual alternates and
 /// ligatures would join `--`, `=>` or `!=` (Geist Mono does) and break cell alignment.
 pub fn literal_mono_features() -> gpui_kit::FontFeatures {
-    gpui_kit::FontFeatures(std::sync::Arc::new(vec![
-        ("calt".into(), 0),
-        ("liga".into(), 0),
-    ]))
+    static FEATURES: std::sync::OnceLock<gpui_kit::FontFeatures> = std::sync::OnceLock::new();
+    FEATURES
+        .get_or_init(|| {
+            gpui_kit::FontFeatures(std::sync::Arc::new(vec![
+                ("calt".into(), 0),
+                ("liga".into(), 0),
+            ]))
+        })
+        .clone()
 }
 
 #[path = "terminal_view/paint.rs"]
@@ -144,62 +149,70 @@ impl TerminalView {
         let reply_layout = layout.clone();
         let reply_palette = palette.clone();
         let task = cx.spawn(async move |this, cx| {
-            let mut batch = 0;
-            while let Ok(msg) = rx.recv().await {
-                let core = reply_core.clone();
-                let alive = this
-                    .update(cx, |this, cx| {
-                        match msg {
-                            Msg::Wakeup => {
-                                // New output can add matches or push old ones out of history.
-                                this.schedule_find(cx);
-                                cx.notify();
-                            }
-                            Msg::Title(t) => {
-                                this.title = t;
-                                cx.emit(TerminalEvent::Changed);
-                            }
-                            Msg::Bell => {}
-                            Msg::ClipboardStore(text) => {
-                                this.receive_clipboard(text, cx);
-                            }
-                            Msg::ColorRequest(i, format) => {
-                                if let Some(p) = reply_palette.take() {
-                                    core.write(format(p.query(i)).as_bytes());
-                                    reply_palette.set(Some(p));
+            while let Ok(first) = rx.recv().await {
+                let mut msg = first;
+                let mut batch = 0usize;
+                loop {
+                    let core = reply_core.clone();
+                    let alive = this
+                        .update(cx, |this, cx| {
+                            match msg {
+                                Msg::Wakeup => {
+                                    // New output can add matches or push old ones out of history.
+                                    this.schedule_find(cx);
+                                    cx.notify();
+                                }
+                                Msg::Title(t) => {
+                                    this.title = t;
+                                    cx.emit(TerminalEvent::Changed);
+                                }
+                                Msg::Bell => {}
+                                Msg::ClipboardStore(text) => {
+                                    this.receive_clipboard(text, cx);
+                                }
+                                Msg::ColorRequest(i, format) => {
+                                    if let Some(p) = reply_palette.take() {
+                                        core.write(format(p.query(i)).as_bytes());
+                                        reply_palette.set(Some(p));
+                                    }
+                                }
+                                Msg::SizeRequest(format) => {
+                                    let l = reply_layout.get();
+                                    let (cols, rows, ..) = core.size();
+                                    core.write(
+                                        format(alacritty_terminal::event::WindowSize {
+                                            num_lines: rows,
+                                            num_cols: cols,
+                                            cell_width: l.cell_w as u16,
+                                            cell_height: l.cell_h as u16,
+                                        })
+                                        .as_bytes(),
+                                    );
+                                }
+                                Msg::Exited(status) => {
+                                    this.exited = Some(status);
+                                    cx.emit(TerminalEvent::Changed);
+                                    cx.notify();
                                 }
                             }
-                            Msg::SizeRequest(format) => {
-                                let l = reply_layout.get();
-                                let (cols, rows, ..) = core.size();
-                                core.write(
-                                    format(alacritty_terminal::event::WindowSize {
-                                        num_lines: rows,
-                                        num_cols: cols,
-                                        cell_width: l.cell_w as u16,
-                                        cell_height: l.cell_h as u16,
-                                    })
-                                    .as_bytes(),
-                                );
-                            }
-                            Msg::Exited(status) => {
-                                this.exited = Some(status);
-                                cx.emit(TerminalEvent::Changed);
-                                cx.notify();
-                            }
-                        }
-                    })
-                    .is_ok();
-                if !alive {
-                    break;
-                }
-                batch += 1;
-                if batch == 32 {
-                    // Yield only during event bursts; no idle polling or session expiry.
-                    cx.background_executor()
-                        .timer(std::time::Duration::from_millis(8))
-                        .await;
-                    batch = 0;
+                        })
+                        .is_ok();
+                    if !alive {
+                        return;
+                    }
+                    batch += 1;
+                    if batch == 32 {
+                        // Yield only during sustained event bursts; interactive single-event
+                        // wakeups drain via `try_recv` and reset `batch` without sleeping.
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(8))
+                            .await;
+                        break;
+                    }
+                    match rx.try_recv() {
+                        Ok(next) => msg = next,
+                        Err(_) => break,
+                    }
                 }
             }
         });

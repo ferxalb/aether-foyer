@@ -53,6 +53,27 @@ fn control_and_option_chords() {
 }
 
 #[test]
+fn modified_enter_uses_csi_u_when_kitty_keyboard_protocol_is_active() {
+    let kitty = TermMode::DISAMBIGUATE_ESC_CODES;
+    assert_eq!(key_bytes(&ks("enter"), kitty), Some(b"\r".to_vec()));
+    assert_eq!(
+        key_bytes(&ks("shift-enter"), kitty),
+        Some(b"\x1b[13;2u".to_vec())
+    );
+    assert_eq!(
+        key_bytes(&ks("ctrl-enter"), kitty),
+        Some(b"\x1b[13;5u".to_vec())
+    );
+    assert_eq!(
+        key_bytes(&ks("alt-enter"), kitty),
+        Some(b"\x1b[13;3u".to_vec())
+    );
+    // Without Kitty mode, plain and alt-enter keep legacy encoding.
+    assert_eq!(bytes("shift-enter"), Some(b"\r".to_vec()));
+    assert_eq!(bytes("alt-enter"), Some(b"\x1b\r".to_vec()));
+}
+
+#[test]
 fn command_chords_are_never_terminal_input() {
     assert_eq!(bytes("cmd-k"), None);
     assert_eq!(bytes("cmd-c"), None);

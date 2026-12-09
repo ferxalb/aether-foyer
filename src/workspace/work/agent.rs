@@ -214,7 +214,16 @@ impl WorkSurface {
                     let _ = ack.try_send(id);
                 }
                 ToOwner::Finished(ended) => {
-                    self.finish_turn(session, ended.err());
+                    let finished_ok = self.finish_turn(session, ended.err());
+                    if finished_ok {
+                        if let Some((context, text)) = self.queued.remove(&session) {
+                            if self.start_turn(session, &context, text, Vec::new(), cx) {
+                                self.timelines.follow(session);
+                            }
+                        }
+                    } else {
+                        self.queued.remove(&session);
+                    }
                     status = true;
                 }
             }
@@ -245,16 +254,27 @@ impl WorkSurface {
     }
 
     /// The loop is gone. If it could not record its own end, the turn is closed here.
-    fn finish_turn(&mut self, session: SessionId, failure: Option<String>) {
+    /// Returns `true` when the turn ended cleanly (`Outcome::Completed`).
+    fn finish_turn(&mut self, session: SessionId, failure: Option<String>) -> bool {
         let Some(turn) = self.agents.active.remove(&session) else {
-            return;
+            return false;
         };
         let Some(s) = self.session_mut(session) else {
-            return;
+            return false;
         };
         let reason = failure.unwrap_or_else(|| "The agent stopped unexpectedly.".into());
         let unobserved = crate::work::Interruption::Unobserved;
         s.close_turn(now_ms(), turn.step, Outcome::Failed, &reason, unobserved);
+        s.steps()
+            .iter()
+            .find(|st| st.id == turn.step)
+            .and_then(|st| st.turn())
+            .is_some_and(|t| {
+                matches!(
+                    t.state(),
+                    crate::work::turn::TurnState::Ended(Outcome::Completed)
+                )
+            })
     }
 
     /// The user's answer to an approval request of the turn running in `session`.
@@ -272,8 +292,90 @@ impl WorkSurface {
         cx.notify();
     }
 
+    /// Finds the active call currently awaiting approval in `session`, if any.
+    /// Returns `(call_id, binding, short_detail)`.
+    pub(super) fn pending_approval_in(&self, session: SessionId) -> Option<(u32, String, String)> {
+        let turn = self.agents.active.get(&session)?;
+        let s = self.session(session)?;
+        let step = s.steps().iter().find(|st| st.id == turn.step)?;
+        let crate::work::step::StepKind::Turn(data) = &step.kind else {
+            return None;
+        };
+        let call = data.calls.iter().find(|c| {
+            matches!(c.state, crate::work::turn::CallState::AwaitingApproval { .. })
+        })?;
+        let crate::work::turn::CallState::AwaitingApproval { binding } = &call.state else {
+            return None;
+        };
+        let detail = match call.name.as_str() {
+            "edit_file" => call
+                .input
+                .get("path")
+                .and_then(|v| v.as_str())
+                .map(|p| format!("Edit {p}"))
+                .unwrap_or_else(|| "Edit file".into()),
+            "run_command" => call
+                .input
+                .get("command")
+                .and_then(|v| v.as_str())
+                .map(|c| {
+                    let first = c.lines().next().unwrap_or(c).trim();
+                    let short: String = first.chars().take(48).collect();
+                    if first.chars().count() > 48 {
+                        format!("$ {short}…")
+                    } else {
+                        format!("$ {short}")
+                    }
+                })
+                .unwrap_or_else(|| "Run command".into()),
+            other => other.to_string(),
+        };
+        Some((call.call, binding.clone(), detail))
+    }
+
+    /// Work sessions whose active agent turn is currently waiting for user approval.
+    /// Returns `(project_id, session_id, session_title, detail)` sorted by `SessionId`.
+    pub fn pending_approvals(&self) -> Vec<(usize, SessionId, String, String)> {
+        let mut ids: Vec<SessionId> = self.agents.active.keys().copied().collect();
+        ids.sort_unstable();
+        let mut out = Vec::new();
+        for sid in ids {
+            let Some((_, _, detail)) = self.pending_approval_in(sid) else {
+                continue;
+            };
+            let Some(session) = self.session(sid) else {
+                continue;
+            };
+            let Some(project) = self.owner(session) else {
+                continue;
+            };
+            out.push((project, sid, session.title(), detail));
+        }
+        out
+    }
+
+    /// Answers the pending approval in the currently visible project's selected session.
+    pub(super) fn decide_pending(&mut self, allow: bool, cx: &mut Context<Self>) {
+        let Some(project) = self.context.as_ref().map(|c| c.id) else {
+            return;
+        };
+        let Some(sid) = self.selected_session(project) else {
+            return;
+        };
+        let Some((call_id, binding, _)) = self.pending_approval_in(sid) else {
+            return;
+        };
+        let decision = if allow {
+            Decision::Allow(binding)
+        } else {
+            Decision::Decline
+        };
+        self.decide(sid, call_id, decision, cx);
+    }
+
     /// Stops the turn running in `session`; it ends once its loop has recorded what happened.
     pub(super) fn stop_turn(&mut self, session: SessionId, cx: &mut Context<Self>) {
+        self.queued.remove(&session);
         if let Some(turn) = self.agents.active.get(&session) {
             turn.cancel.request();
             let _ = turn.decide.send((0, Decision::Stop));

@@ -72,7 +72,9 @@ impl Workspace {
         if self.work_visible(cx) {
             let mut header = header.child(self.work_header.clone());
             if let Some(id) = self.selected {
-                header = header.child(self.project_view_switch(id, cx).flex_none());
+                header = header
+                    .children(self.git_branch_badge(id, theme))
+                    .child(self.project_view_switch(id, cx).flex_none());
             }
             return header.children(self.attention_trigger(theme));
         }
@@ -91,6 +93,7 @@ impl Workspace {
                         .font_weight(FontWeight::MEDIUM)
                         .child(project.name.clone()),
                 )
+                .children(self.git_branch_badge(project.id, theme))
                 .child(self.project_view_switch(project.id, cx).flex_none())
                 .when(self.show_paths && project.path.is_some(), |el| {
                     el.child(
@@ -109,6 +112,25 @@ impl Workspace {
             .child(div().flex_1())
             .children(self.attention_trigger(theme))
             .child(div().flex_none().child(self.palette_hint(cx, theme)))
+    }
+
+    fn git_branch_badge(&self, project: usize, theme: &UiTheme) -> Option<gpui_kit::Div> {
+        let branch = self.git_branches.get(&project)?.as_ref()?;
+        Some(
+            div()
+                .debug_selector(|| "project-git-branch".into())
+                .flex_none()
+                .max_w(px(160.))
+                .truncate()
+                .px(px(6.))
+                .py(px(2.))
+                .rounded(px(5.))
+                .bg(theme.colors.muted.opacity(0.6))
+                .font_family(theme.fonts.mono.clone())
+                .text_size(theme.text(11.))
+                .text_color(theme.colors.muted_foreground)
+                .child(branch.clone()),
+        )
     }
 
     fn attention_trigger(&self, theme: &UiTheme) -> Option<Menu> {

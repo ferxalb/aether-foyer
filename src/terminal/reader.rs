@@ -55,14 +55,25 @@ pub(super) fn read_loop(
         match reader.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => {
-                {
+                let sync_active = {
                     let mut term = lock(&term);
                     if let Some(metrics) = &metrics {
                         lock(metrics).output(n);
                     }
                     parser.advance(&mut *term, &buf[..n]);
-                }
-                if !dirty.swap(true, Ordering::AcqRel) && tx.send(Msg::Wakeup).is_err() {
+                    match parser.sync_timeout().sync_timeout() {
+                        Some(deadline) if std::time::Instant::now() >= deadline => {
+                            parser.stop_sync(&mut *term);
+                            false
+                        }
+                        Some(_) => true,
+                        None => false,
+                    }
+                };
+                if !sync_active
+                    && !dirty.swap(true, Ordering::AcqRel)
+                    && tx.send(Msg::Wakeup).is_err()
+                {
                     break;
                 }
             }

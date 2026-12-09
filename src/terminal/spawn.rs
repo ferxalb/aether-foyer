@@ -29,6 +29,7 @@ fn command(spec: &SpawnSpec) -> CommandBuilder {
 fn new_term(proxy: Proxy, cols: u16, rows: u16) -> Arc<Mutex<Term<Proxy>>> {
     let config = TermConfig {
         scrolling_history: SCROLLBACK,
+        kitty_keyboard: true,
         ..TermConfig::default()
     };
     let size = Size {

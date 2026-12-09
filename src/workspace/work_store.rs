@@ -36,8 +36,18 @@ impl Workspace {
             .update(cx, |work, cx| work.attach_store(paths, save, cx));
     }
 
-    /// Hands the current projects to the work surface (it compares and ignores repeats).
+    /// Hands the current projects to the work surface, skipping allocation when unchanged.
     pub(super) fn sync_work_projects(&mut self, cx: &mut Context<Self>) {
+        let same = {
+            let current = self.work.read(cx).projects();
+            current.len() == self.projects.len()
+                && current.iter().zip(&self.projects).all(|(a, b)| {
+                    a.id == b.id && a.uid == b.uid && a.name == b.name && a.path == b.path
+                })
+        };
+        if same {
+            return;
+        }
         let projects: Vec<KnownProject> = self
             .projects
             .iter()

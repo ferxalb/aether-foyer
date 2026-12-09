@@ -72,10 +72,12 @@ pub(super) fn snapshot(core: &Core, pal: &Palette, focused: bool, hl: &Highlight
             });
         }
         let (columns, rows) = (term.columns(), term.screen_lines() as i32);
-        for (i, m) in hl.matches.iter().enumerate() {
+        // `hl.matches` is sorted by `line` ascending; binary-search to the first visible row.
+        let start = hl.matches.partition_point(|m| m.line + offset < 0);
+        for (i, m) in hl.matches.iter().enumerate().skip(start) {
             let line = m.line + offset;
-            if !(0..rows).contains(&line) {
-                continue;
+            if line >= rows {
+                break;
             }
             let current = hl.current == Some(i);
             for col in m.col..(m.col + m.cells).min(columns) {
@@ -234,23 +236,35 @@ pub(super) fn paint_grid(
                 continue;
             }
         }
+        let mut text = String::with_capacity(if wide { 4 } else { 16 });
+        text.push(ch);
+        if let Some(marks) = &c.marks {
+            text.extend(marks.iter().copied());
+        }
         runs.push(Run {
             line: c.line,
             col: c.col,
             cells: if wide { 2 } else { 1 },
-            text: ch.to_string() + &c.marks.iter().flat_map(|m| m.iter()).collect::<String>(),
+            text,
             fg: c.fg,
             flags,
             width_cells: if wide { 2 } else { 1 },
         });
     }
-    for r in runs {
+    let mono_features = super::literal_mono_features();
+    for mut r in runs {
         let decorated = r.flags.intersects(Flags::ALL_UNDERLINES | Flags::STRIKEOUT);
-        if r.text.chars().all(|c| c == ' ') && !decorated {
-            continue;
+        if !decorated {
+            // Trailing spaces are invisible without underline/strikethrough; trimming them avoids
+            // shaping and caching blank cell tails across wide terminals.
+            let trimmed_len = r.text.trim_end_matches(' ').len();
+            if trimmed_len == 0 {
+                continue;
+            }
+            r.text.truncate(trimmed_len);
         }
         let mut f = font(family.clone());
-        f.features = super::literal_mono_features();
+        f.features = mono_features.clone();
         if r.flags.contains(Flags::BOLD) {
             f.weight = gpui_kit::FontWeight::BOLD;
         }

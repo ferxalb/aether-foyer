@@ -30,13 +30,48 @@ impl Workspace {
         self.sync_attention(cx);
         self.sync_new_menu(cx);
         self.sync_work_projects(cx);
+        self.sync_git_branch(cx);
         if self.selected != self.last_selected {
             self.last_selected = self.selected;
             self.focus_terminal = true;
+            if let Some(id) = self.selected {
+                // Re-read `.git/HEAD` off the UI thread whenever switching projects.
+                self.git_branches.remove(&id);
+                self.sync_git_branch(cx);
+            }
         }
         self.sync_welcome_focus(window, cx);
         self.focus_visible_terminal(window, cx);
         self.release_hidden_composer(window, cx);
+    }
+
+    fn sync_git_branch(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.selected else {
+            return;
+        };
+        if self.git_branches.contains_key(&id) || self.git_branch_in_flight.contains(&id) {
+            return;
+        }
+        let Some(path) = self.project(id).and_then(|p| p.path.clone()) else {
+            self.git_branches.insert(id, None);
+            return;
+        };
+        self.git_branch_in_flight.insert(id);
+        cx.spawn(async move |this, cx| {
+            let branch = cx
+                .background_executor()
+                .spawn(async move { git_branch::read_branch(&path) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.git_branch_in_flight.remove(&id);
+                let changed = this.git_branches.get(&id).cloned().flatten() != branch;
+                this.git_branches.insert(id, branch);
+                if changed {
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     fn focus_visible_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -337,6 +337,10 @@ pub struct Workspace {
     /// The native work surface (work sessions, composer, inspector); owns its own state.
     work: Entity<work::WorkSurface>,
     work_header: Entity<work::WorkHeader>,
+    /// Cached Git branch per project id (read off the UI thread from `.git/HEAD`).
+    git_branches: HashMap<usize, Option<String>>,
+    /// Projects whose `.git/HEAD` read is currently in flight.
+    git_branch_in_flight: std::collections::HashSet<usize>,
     /// First-run onboarding state (see `welcome.rs`).
     welcome: welcome::Welcome,
     _subs: Vec<Subscription>,
@@ -344,6 +348,8 @@ pub struct Workspace {
 
 #[path = "app_menu.rs"]
 mod app_menu;
+#[path = "git_branch.rs"]
+mod git_branch;
 #[path = "chrome.rs"]
 mod chrome;
 #[path = "content.rs"]

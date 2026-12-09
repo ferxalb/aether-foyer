@@ -10,7 +10,8 @@ use gpui_kit::{
 
 use super::frame_stats;
 use super::{
-    CancelRun, CloseInspector, ProjectContext, ToggleComposerMode, WorkEvent, WorkSurface, keys,
+    ApproveCall, CancelRun, CloseInspector, DeclineCall, ProjectContext, ToggleComposerMode,
+    WorkEvent, WorkSurface, keys,
 };
 use crate::icons::{HugeIcon, hugeicon};
 use crate::ui::{
@@ -75,6 +76,8 @@ impl Render for WorkSurface {
                 }),
             )
             .on_action(cx.listener(|this, _: &CancelRun, _, cx| this.cancel_latest(cx)))
+            .on_action(cx.listener(|this, _: &ApproveCall, _, cx| this.decide_pending(true, cx)))
+            .on_action(cx.listener(|this, _: &DeclineCall, _, cx| this.decide_pending(false, cx)))
             // The composer sends on Enter and lets the action bubble; ending it here keeps the
             // key from also being typed as a new line.
             .on_action(cx.listener(|_, action: &Enter, _, cx| {

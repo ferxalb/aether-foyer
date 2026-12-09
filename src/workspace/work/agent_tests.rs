@@ -135,3 +135,92 @@ fn stop_by_click_ends_a_streaming_turn(cx: &mut TestAppContext) {
     assert_eq!(running, 0);
     repo.remove();
 }
+
+#[gpui_kit::test]
+fn pending_approval_surfaces_in_workspace_attention_and_approves_by_shortcut(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, repo) = setup(cx, "ui-shortcut-allow", vec![edit(), answer("Fixed.")]);
+    cx.simulate_input("fix add");
+    cx.simulate_keystrokes("enter");
+    wait_for(cx, "the approval request", |cx| {
+        turn_state(&view, cx) == Some(TurnState::AwaitingApproval)
+    });
+    draw(cx);
+    // The pending approval must appear in Workspace attention and the project badge count.
+    view.read_with(cx, |t, _| {
+        let project = t.projects[0].id;
+        assert_eq!(t.project_attention(project), 1);
+        assert!(t.attention.iter().any(|a| a.work_session.is_some()));
+    });
+    let approve = if cfg!(target_os = "macos") {
+        "cmd-shift-y"
+    } else {
+        "ctrl-shift-y"
+    };
+    cx.simulate_keystrokes(approve);
+    wait_for(cx, "the turn to finish", |cx| {
+        matches!(turn_state(&view, cx), Some(TurnState::Ended(_)))
+    });
+    draw(cx);
+    assert_eq!(repo.read("lib/math.sh"), FIXED);
+    view.read_with(cx, |t, _| {
+        assert_eq!(t.project_attention(t.projects[0].id), 0);
+    });
+    repo.remove();
+}
+
+#[gpui_kit::test]
+fn instruction_submitted_while_streaming_queues_and_runs_after_turn_finishes(
+    cx: &mut TestAppContext,
+) {
+    let slow = Reply::Paced(
+        vec![
+            StreamEvent::Text {
+                index: 0,
+                text: "First ".into(),
+            },
+            StreamEvent::Text {
+                index: 0,
+                text: "answer.".into(),
+            },
+        ],
+        std::time::Duration::from_millis(200),
+    );
+    let (view, cx, repo) = setup(cx, "ui-queue", vec![slow, answer("Second answer.")]);
+    cx.simulate_input("first prompt");
+    cx.simulate_keystrokes("enter");
+    wait_for(cx, "first turn active", |cx| {
+        matches!(
+            turn_state(&view, cx),
+            Some(TurnState::Requesting | TurnState::Streaming)
+        )
+    });
+    // Submit a follow-up while the first turn is still running: it queues and clears the composer.
+    cx.simulate_input("second prompt");
+    cx.simulate_keystrokes("enter");
+    draw(cx);
+    let composer_text = work(&view, cx).read_with(cx, |w, cx| w.composer.read(cx).value().to_string());
+    assert_eq!(composer_text, "", "composer clears once instruction is queued");
+    // Wait until both turns have been recorded and finished.
+    wait_for(cx, "queued turn to finish", |cx| {
+        with_session(&view, cx, |s| {
+            let turns: Vec<_> = s.steps().iter().filter_map(|st| st.turn()).collect();
+            turns.len() == 2
+                && turns.iter().all(|t| {
+                    matches!(
+                        t.state(),
+                        TurnState::Ended(crate::work::turn_event::Outcome::Completed)
+                    )
+                })
+        })
+    });
+    let prompts: Vec<String> = with_session(&view, cx, |s| {
+        s.steps()
+            .iter()
+            .filter_map(|st| st.turn().map(|t| t.text.clone()))
+            .collect()
+    });
+    assert_eq!(prompts, vec!["first prompt", "second prompt"]);
+    repo.remove();
+}

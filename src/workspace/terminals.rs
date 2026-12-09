@@ -63,16 +63,19 @@ pub(super) struct TermSession {
     _sub: Subscription,
 }
 
-/// Why a session wants the user. The first is provider-reported, the second a process fact.
+/// Why a session wants the user: provider-reported input, a failed process exit, or a built-in
+/// agent awaiting approval in a work session.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Reason {
     NeedsInput(Option<String>),
     Failed(u32),
+    NeedsApproval { title: String, detail: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Attention {
     pub(super) session: usize,
+    pub(super) work_session: Option<crate::work::ids::SessionId>,
     pub(super) project: usize,
     pub(super) reason: Reason,
 }

@@ -51,7 +51,12 @@ fn encode_key(ks: &Keystroke, mode: TermMode, caps_lock: bool) -> Option<Vec<u8>
     };
     let key = ks.key.as_str();
     match key {
-        "enter" => return esc(b"\r".to_vec()),
+        "enter" => {
+            if md > 1 && mode.intersects(TermMode::KITTY_KEYBOARD_PROTOCOL) {
+                return Some(format!("\x1b[13;{md}u").into_bytes());
+            }
+            return esc(b"\r".to_vec());
+        }
         "tab" => {
             return if m.shift {
                 Some(b"\x1b[Z".to_vec())

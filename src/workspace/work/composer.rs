@@ -29,6 +29,7 @@ impl WorkSurface {
         let focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let weak = cx.entity().downgrade();
         let tray = self.render_tray(theme, cx);
+        let queued = self.render_queued(context, theme, cx);
         let controls = div()
             .flex()
             .flex_wrap()
@@ -56,6 +57,7 @@ impl WorkSurface {
             .flex()
             .flex_col()
             .gap(theme.space(2.))
+            .children(queued)
             .children(tray)
             .child(
                 Textarea::new(&self.composer)
@@ -85,6 +87,59 @@ impl WorkSurface {
                 .gap(theme.space(2.))
                 .child(field)
                 .child(self.composer_note(context, theme, cx)),
+        )
+    }
+
+    /// Shows the queued follow-up instruction while a turn is running, with a Clear button.
+    fn render_queued(
+        &self,
+        context: &ProjectContext,
+        theme: &UiTheme,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui_kit::Div> {
+        let session = self.current(context.id)?.id;
+        let (_, text) = self.queued.get(&session)?;
+        let preview = text.lines().next().unwrap_or(text).trim().to_string();
+        Some(
+            div()
+                .debug_selector(|| "work-queued".into())
+                .flex()
+                .items_center()
+                .gap(theme.space(2.))
+                .px(theme.space(2.))
+                .py(px(4.))
+                .rounded(px(6.))
+                .bg(theme.colors.muted.opacity(0.6))
+                .text_size(theme.text(12.))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(theme.colors.muted_foreground)
+                        .child("Queued next"),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme.colors.foreground)
+                        .child(preview),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| "work-queue-clear".into())
+                        .flex_none()
+                        .child(
+                            Button::new("work-queue-clear-btn")
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Xs)
+                                .label("Clear")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.queued.remove(&session);
+                                    cx.notify();
+                                })),
+                        ),
+                ),
         )
     }
 

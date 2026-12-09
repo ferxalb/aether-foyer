@@ -83,14 +83,11 @@ impl Workspace {
         }
     }
 
-    pub(super) fn save_now(&mut self) -> bool {
-        let config = self.snapshot();
-        if let Some(path) = &self.config_path {
-            if let Err(err) = config.save(path) {
-                eprintln!("could not save configuration: {err}");
-                self.agent_notice = Some(format!("Could not save workspace: {err}. Check available disk space and folder permissions.").into());
-                return false;
-            }
+    fn apply_save_result(&mut self, config: Config, result: std::io::Result<()>) -> bool {
+        if let Err(err) = result {
+            eprintln!("could not save configuration: {err}");
+            self.agent_notice = Some(format!("Could not save workspace: {err}. Check available disk space and folder permissions.").into());
+            return false;
         }
         self.last_config = config;
         if self
@@ -103,8 +100,17 @@ impl Workspace {
         true
     }
 
-    /// Coalesce changes without allowing continuous rendering to postpone a save.
+    pub(super) fn save_now(&mut self) -> bool {
+        let config = self.snapshot();
+        let result = match &self.config_path {
+            Some(path) => config.save(path),
+            None => Ok(()),
+        };
+        self.apply_save_result(config, result)
+    }
 
+    /// Coalesce changes without allowing continuous rendering to postpone a save,
+    /// performing the disk write off the UI thread.
     pub(super) fn persist_if_changed(&mut self, cx: &mut Context<Self>) {
         if self.save_task.is_some()
             || self.config_path.is_none()
@@ -117,9 +123,24 @@ impl Workspace {
                 .timer(Duration::from_millis(300))
                 .await;
             loop {
+                let job = this
+                    .update(cx, |t, _| {
+                        let path = t.config_path.clone()?;
+                        Some((t.snapshot(), path))
+                    })
+                    .ok()
+                    .flatten();
+                let Some((config, path)) = job else {
+                    break;
+                };
+                let to_write = config.clone();
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { to_write.save(&path) })
+                    .await;
                 let done = this
                     .update(cx, |t, cx| {
-                        let saved = t.save_now();
+                        let saved = t.apply_save_result(config, result);
                         if saved {
                             t.save_task = None;
                         }

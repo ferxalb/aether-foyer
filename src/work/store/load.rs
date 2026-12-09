@@ -20,8 +20,6 @@ pub struct Loaded {
     pub state: State,
     /// Commands that were running when the log ended, now recorded as interrupted.
     pub recovered: usize,
-    /// Readable sessions written before secrets were masked (left unchanged).
-    pub unmasked: usize,
 }
 
 /// Loads every stored session. `now_ms` stamps the recovery records.
@@ -45,10 +43,8 @@ pub fn load(paths: &StorePaths, now_ms: u64) -> Loaded {
             continue;
         };
         let bytes = fs::read(&path).ok();
-        let unmasked = bytes.as_deref().is_some_and(super::scan::holds_unmasked);
         match bytes.and_then(|bytes| restore(id, &bytes)) {
             Some(mut session) => {
-                loaded.unmasked += unmasked as usize;
                 let before = session.running_steps().count();
                 session.mark_saved();
                 session.interrupt_running(now_ms, Interruption::Unobserved);

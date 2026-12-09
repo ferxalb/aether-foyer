@@ -69,7 +69,9 @@ actions!(
         CancelRun,
         CloseInspector,
         ToggleWorkTerminal,
-        NewWorkSession
+        NewWorkSession,
+        ApproveCall,
+        DeclineCall
     ]
 );
 
@@ -88,19 +90,37 @@ pub(super) mod keys {
     pub const NEW_SESSION: &str = mac_or!("⌘⇧N", "Ctrl+Shift+N");
     pub const MODE: &str = mac_or!("⌘/", "Ctrl+/");
     pub const CANCEL: &str = mac_or!("⌘.", "Ctrl+.");
+    pub const APPROVE: &str = mac_or!("⌘⇧Y", "Ctrl+Shift+Y");
+    pub const DECLINE: &str = mac_or!("⌘⇧X", "Ctrl+Shift+X");
 }
 
 pub(super) fn bind_keys(cx: &mut gpui_kit::App) {
-    let (toggle, new, mode, cancel) = if cfg!(target_os = "macos") {
-        ("cmd-j", "cmd-shift-n", "cmd-/", "cmd-.")
+    let (toggle, new, mode, cancel, approve, decline) = if cfg!(target_os = "macos") {
+        (
+            "cmd-j",
+            "cmd-shift-n",
+            "cmd-/",
+            "cmd-.",
+            "cmd-shift-y",
+            "cmd-shift-x",
+        )
     } else {
-        ("ctrl-shift-j", "ctrl-shift-n", "ctrl-/", "ctrl-.")
+        (
+            "ctrl-shift-j",
+            "ctrl-shift-n",
+            "ctrl-/",
+            "ctrl-.",
+            "ctrl-shift-y",
+            "ctrl-shift-x",
+        )
     };
     cx.bind_keys([
         KeyBinding::new(toggle, ToggleWorkTerminal, Some("ProjectPage")),
         KeyBinding::new(new, NewWorkSession, Some("ProjectPage")),
         KeyBinding::new(mode, ToggleComposerMode, Some("WorkSurface")),
         KeyBinding::new(cancel, CancelRun, Some("WorkSurface")),
+        KeyBinding::new(approve, ApproveCall, Some("WorkSurface")),
+        KeyBinding::new(decline, DeclineCall, Some("WorkSurface")),
         KeyBinding::new("escape", CloseInspector, Some("WorkSurface")),
     ]);
 }
@@ -172,6 +192,8 @@ pub(super) struct WorkSurface {
     model_menu: model_menu::ModelMenu,
     /// Running agent turns, per session.
     agents: agent::Agents,
+    /// One follow-up instruction queued while a session's agent turn is running (never saved to disk).
+    queued: HashMap<SessionId, (ProjectContext, String)>,
     /// The model provider and its preferences.
     provider: provider::ProviderPrefs,
     /// The composer's placeholder depends on state that changed outside a render.
@@ -245,6 +267,7 @@ impl WorkSurface {
             key_input: cx.new(|cx| InputState::new(window, cx).masked(true)),
             provider_inputs: provider_kind::ProviderInputs::new(window, cx),
             agents: agent::Agents::default(),
+            queued: HashMap::new(),
             provider,
             update_placeholder_later: false,
             _subs: vec![sub],
@@ -276,6 +299,10 @@ impl WorkSurface {
     }
 
     /// The workspace's projects, whenever they change (added, removed, renamed, reordered).
+    pub fn projects(&self) -> &[KnownProject] {
+        &self.projects
+    }
+
     pub fn set_projects(&mut self, projects: Vec<KnownProject>, cx: &mut Context<Self>) {
         if self.projects != projects {
             self.projects = projects;
@@ -359,8 +386,23 @@ impl WorkSurface {
         };
         match intent {
             Intent::Command(line) => self.run_command(session, &context, line, cx),
-            Intent::Instruction(_) if self.turn_active(session) => {
-                // One turn at a time; the text stays in the composer.
+            Intent::Instruction(text) if self.turn_active(session) => {
+                // Never queue while waiting on an approval: the text stays in the composer.
+                if self.pending_approval_in(session).is_some() || !self.provider.configured() {
+                    return;
+                }
+                self.queued
+                    .entry(session)
+                    .and_modify(|(ctx, existing)| {
+                        *ctx = context.clone();
+                        existing.push_str("\n\n");
+                        existing.push_str(&text);
+                    })
+                    .or_insert_with(|| (context.clone(), text));
+                self.recall = None;
+                self.composer
+                    .update(cx, |input, cx| input.set_value("", window, cx));
+                cx.notify();
                 return;
             }
             Intent::Instruction(text) if self.provider.configured() => {

@@ -140,6 +140,8 @@ impl Workspace {
             focus_palette_field: false,
             work: controls.work,
             work_header: controls.work_header,
+            git_branches: HashMap::new(),
+            git_branch_in_flight: std::collections::HashSet::new(),
             welcome: welcome::Welcome::new(config.onboarding),
             _subs: Vec::new(),
         }
@@ -278,6 +280,7 @@ fn appearance_from_config(config: &Config) -> Appearance {
 fn bind_workspace_keys(cx: &mut Context<Workspace>) {
     cx.bind_keys([
         KeyBinding::new(concat!(m!(), "k"), TogglePalette, None),
+        KeyBinding::new(concat!(m!(), "shift-p"), TogglePalette, None),
         KeyBinding::new(concat!(m!(), "n"), NewProject, None),
         KeyBinding::new(concat!(m!(), "o"), OpenFolder, None),
         KeyBinding::new(concat!(m!(), "b"), ToggleSidebar, None),
