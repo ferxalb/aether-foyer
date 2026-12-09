@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Foyer version
-      placeholder: "0.0.5"
+      placeholder: "0.0.6"
     validations:
       required: true
   - type: dropdown

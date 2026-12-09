@@ -1,6 +1,6 @@
 # Known issues
 
-The limitations below apply to **v0.0.5** and current `[Unreleased]` changes on `main`.
+The limitations below apply to **v0.0.6** and current `[Unreleased]` changes on `main`.
 
 - Linux and Windows builds and unit tests run in CI, but full desktop behavior on Linux and Windows remains unverified.
 - Intel GUI behavior and the macOS 12 deployment target still require manual testing on the corresponding hardware/OS.
@@ -15,9 +15,9 @@ The limitations below apply to **v0.0.5** and current `[Unreleased]` changes on 
 
 ## Work sessions
 
-- Saved work history is not redacted: commands and their output are stored as printed. Use a
-  temporary session for sensitive work. Deleting removes files but cannot remove copies in
-  backups or file-system snapshots.
+- Saved work history masks recognizable secrets on a best-effort basis; it is not a general
+  secret vault. Avoid entering sensitive material in commands or output. Deleting removes local
+  files but cannot remove copies in backups or file-system snapshots.
 - All saved sessions are read into memory at start. A very large history costs memory and
   start-up reading time (in the background). The composer's unsent text is kept per project
   while Foyer runs but is deliberately never written to disk, because unsent text is not masked.
@@ -48,8 +48,8 @@ The limitations below apply to **v0.0.5** and current `[Unreleased]` changes on 
   across two output chunks has its later part masked, but the characters before the split
   (at most the tail of one line) are already saved.
   What is on screen during a session, what is sent to the model and image attachments are not
-  masked. Sessions saved before masking existed are left unchanged; Foyer says so at startup
-  and Delete all removes them.
+  masked. Sessions saved before masking existed are left unchanged; **Settings › General › Delete
+  all** removes the local history, but cannot remove copies in backups or file-system snapshots.
 - If Foyer stops while an approved edit or command is running, its outcome is recorded as
   unknown. Foyer guarantees it is not repeated without a new approval, not that it ran exactly
   once.

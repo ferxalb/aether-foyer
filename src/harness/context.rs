@@ -31,6 +31,9 @@ use super::replay::{Origin, Replay, is_compaction, replay};
 use crate::work::turn::{CallState, Turn};
 use crate::work::turn_event::Outcome;
 
+/// Results this short are kept when a turn's results are elided: the note would not be shorter.
+const ELIDED_MIN: usize = 240;
+
 /// Conservative token estimate for text: one token per three bytes.
 pub fn estimate(bytes: usize) -> u64 {
     bytes.div_ceil(3) as u64
@@ -227,6 +230,35 @@ impl Parts {
             {
                 push_user(out, vec![text(kept)]);
             }
+        }
+    }
+
+    /// The answered requests, in order.
+    pub(super) fn requests(&self) -> impl Iterator<Item = u32> + '_ {
+        self.answered.iter().map(|(r, _, _)| *r)
+    }
+
+    /// A copy whose tool results of requests up to `upto` are replaced by a short note
+    /// (calls and their ids stay, so every call still has a result). See `projector/fit.rs`.
+    pub(super) fn elided(&self, upto: u32) -> Self {
+        let mut answered = self.answered.clone();
+        for (_, _, results) in answered.iter_mut().filter(|(r, _, _)| *r <= upto) {
+            for result in results.iter_mut() {
+                let bytes = result["content"].as_str().map_or(0, str::len);
+                if bytes > ELIDED_MIN {
+                    result["content"] = format!(
+                        "[Foyer: this result ({bytes} bytes) was left out to keep the turn within \
+                         the context budget. Run the tool again if you still need it.]"
+                    )
+                    .into();
+                }
+            }
+        }
+        Self {
+            origin: self.origin.clone(),
+            opening: self.opening.clone(),
+            answered,
+            compactions: self.compactions.clone(),
         }
     }
 

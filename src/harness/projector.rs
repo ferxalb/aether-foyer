@@ -22,6 +22,8 @@
 
 use serde_json::Value;
 
+mod fit;
+
 use super::context::{Parts, notice_after, parts, push_user, text};
 use super::context_window::{Sizes, Window};
 use super::images::{Images, wire_len};
@@ -175,6 +177,13 @@ impl Projector {
         let window = Window::new(&sizes, fixed + digest_room, budget)
             .with_reserve(retention::reserve(&self.facts));
         let Some(skip) = window.skip(n, None) else {
+            // Before stopping: the provider's reported size, then elision (`fit.rs`).
+            if self.native
+                && cut.is_none()
+                && let Some(sent) = self.beyond_estimate(turn, current, fixed, budget)
+            {
+                return Ok(sent);
+            }
             return Err(format!(
                 "This turn needs about {} tokens of context, more than the budget of {budget}. \
                  Start a new session, or ask for a smaller step.",
