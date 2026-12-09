@@ -1,7 +1,7 @@
 //! The ambient dither on a new session's empty page: it renders only while the setting is on,
 //! through the real render path, and is dropped again when the setting goes off.
 
-use super::super::test_support::draw;
+use super::super::test_support::{draw, wait_for};
 use super::tests::{work, work_project};
 use gpui_kit::TestAppContext;
 
@@ -16,9 +16,12 @@ fn the_picture_follows_the_setting(cx: &mut TestAppContext) {
     );
 
     crate::dither::set_enabled(true);
-    draw(cx);
-    cx.run_until_parked();
-    draw(cx);
+    // The picture is rendered on worker threads, which the test scheduler does not wait for, so
+    // poll until it lands (a fixed number of parks was too few on a slow runner).
+    wait_for(cx, "the ambient picture", |cx| {
+        draw(cx);
+        surface.read_with(cx, |w, _| w.ambient.is_ready())
+    });
     let ready = surface.read_with(cx, |w, _| w.ambient.is_ready());
 
     crate::dither::set_enabled(false);
