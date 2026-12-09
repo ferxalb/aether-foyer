@@ -40,7 +40,8 @@ pub fn set_enabled(on: bool) {
 pub enum Judgement {
     /// Runs without asking, recorded with authority `auto`.
     Run,
-    /// The user is asked as usual; the reason is shown with the request.
+    /// The user is asked as usual; the reason, if any, is shown with the request. Empty when
+    /// the call always asks whatever the mode (the preview already says why).
     Ask(String),
 }
 
@@ -49,7 +50,7 @@ pub fn judge(invocation: &Invocation, sandboxed: bool) -> Judgement {
     match invocation {
         Invocation::EditFile { path, .. } => edit::judge(path),
         Invocation::RunCommand { sandbox: false, .. } if sandboxed => {
-            Judgement::Ask("it asks to run outside the sandbox".into())
+            Judgement::Ask(String::new())
         }
         Invocation::RunCommand { command, .. } => command::judge(command, sandboxed),
         _ => Judgement::Ask("auto mode covers only edits and commands".into()),

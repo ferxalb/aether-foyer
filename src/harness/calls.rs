@@ -235,7 +235,10 @@ fn handle_call(
                 Some(Judgement::Run) => {
                     return authorized::run(rec, env, call, &invocation, edit, Authority::Auto, cancel);
                 }
-                Some(Judgement::Ask(why)) => format!("{preview}\nAuto mode asks: {why}."),
+                Some(Judgement::Ask(why)) if !why.is_empty() => {
+                    format!("{preview}\nAuto mode asks: {why}.")
+                }
+                Some(Judgement::Ask(_)) => preview,
                 None => preview,
             };
             let step = rec.step();

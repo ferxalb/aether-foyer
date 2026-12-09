@@ -44,7 +44,7 @@ pub(super) fn render_approval(
     let outside = call.input.get("sandbox") == Some(&serde_json::Value::Bool(false));
     let what = match call.name.as_str() {
         "run_command" if outside && crate::work::sandbox::enabled() => {
-            "Runs once OUTSIDE the sandbox, with your permissions on this machine: the agent asked because the sandbox blocked it."
+            "The agent asked to run this outside the sandbox: it runs once with your permissions on this machine."
         }
         "run_command" if crate::work::sandbox::enabled() => {
             "Runs once in a sandbox: it can write only in the project and temporary folders and cannot read your credentials."

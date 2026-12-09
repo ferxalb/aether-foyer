@@ -174,17 +174,11 @@ fn pending_approval_surfaces_in_workspace_attention_and_approves_by_shortcut(
 fn instruction_submitted_while_streaming_queues_and_runs_after_turn_finishes(
     cx: &mut TestAppContext,
 ) {
-    let slow = Reply::Paced(
-        vec![
-            StreamEvent::Text {
-                index: 0,
-                text: "First ".into(),
-            },
-            StreamEvent::Text {
-                index: 0,
-                text: "answer.".into(),
-            },
-        ],
+    // `paced` ends with the completion event; without it the first turn would fail and,
+    // by design, drop the queued instruction.
+    let slow = crate::harness::scripted::paced(
+        "First answer.",
+        6,
         std::time::Duration::from_millis(200),
     );
     let (view, cx, repo) = setup(cx, "ui-queue", vec![slow, answer("Second answer.")]);

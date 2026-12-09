@@ -104,10 +104,9 @@ pub fn decide(
             Verdict::Ask {
                 binding: binding(scope, tool, input, ""),
                 preview: format!(
-                    "$ {command}\nin {} · {}{} · stops after {timeout_secs}s",
+                    "$ {command}\nin {} · {} · stops after {timeout_secs}s",
                     scope.root.path().display(),
-                    scope.environment,
-                    if *sandbox { "" } else { " · outside the sandbox" }
+                    if *sandbox { scope.environment } else { "outside the sandbox" }
                 ),
                 edit: None,
             }
