@@ -4,13 +4,27 @@
 use super::test_support::*;
 use super::*;
 use crate::onboarding::Status;
-use gpui_kit::{TestAppContext, VisualTestContext};
+use gpui_kit::{
+    Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
+};
 
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx
         .debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector} is not on screen"));
     cx.simulate_click(bounds.center(), Default::default());
+    draw(cx);
+}
+
+/// The last General row sits below the 1080 px test window, and a click outside the window never
+/// reaches it, so the settings page is scrolled to its end first (as a user would with the wheel).
+fn scroll_settings_to_end(cx: &mut VisualTestContext) {
+    cx.simulate_event(ScrollEvent {
+        position: point(px(960.), px(540.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-5000.))),
+        modifiers: Modifiers::default(),
+        ..Default::default()
+    });
     draw(cx);
 }
 
@@ -70,6 +84,7 @@ fn skipping_is_saved_and_settings_brings_the_welcome_back(cx: &mut TestAppContex
         cx.notify();
     });
     draw(cx);
+    scroll_settings_to_end(cx);
     click(cx, "show-welcome");
     assert!(view.read_with(cx, |t, _| t.welcome_active() && t.settings.is_none()));
     click(cx, "welcome-skip");
