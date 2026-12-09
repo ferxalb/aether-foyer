@@ -14,9 +14,10 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
     draw(cx);
 }
 
-/// The last General row sits below the 1080 px test window, and a click outside the window never
-/// reaches it, so the settings page is scrolled to its end first (as a user would with the wheel).
-fn scroll_settings_to_end(cx: &mut VisualTestContext) {
+/// Rows at the end of a page can sit below the 1080 px test window (and font metrics move them
+/// further on some runners); a click outside the window never reaches them. The page is scrolled
+/// to its end first, as a user would with the wheel.
+fn scroll_to_end(cx: &mut VisualTestContext) {
     cx.simulate_event(ScrollEvent {
         position: point(px(960.), px(540.)),
         delta: ScrollDelta::Pixels(point(px(0.), px(-5000.))),
@@ -82,7 +83,7 @@ fn skipping_is_saved_and_settings_brings_the_welcome_back(cx: &mut TestAppContex
         cx.notify();
     });
     draw(cx);
-    scroll_settings_to_end(cx);
+    scroll_to_end(cx);
     click(cx, "show-welcome");
     assert!(view.read_with(cx, |t, _| t.welcome_active() && t.settings.is_none()));
     click(cx, "welcome-skip");
@@ -155,6 +156,8 @@ fn agent_detection_runs_off_the_ui_thread_and_never_replaces_known_paths(cx: &mu
 #[gpui_kit::test]
 fn welcome_appearance_picker_updates_theme_without_leaving_onboarding(cx: &mut TestAppContext) {
     let (view, cx, _) = first_launch(cx, "welcome-appearance");
+    // The picker sits below the entries; on a short window it is scrolled into view first.
+    scroll_to_end(cx);
     click(cx, "welcome-appearance-light");
     view.read_with(cx, |t, _| {
         assert_eq!(t.appearance, Appearance::Light);
