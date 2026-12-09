@@ -4,6 +4,29 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
+### Added
+
+- **Unified attention for Work Surface approvals (`src/workspace/work/agent.rs`, `terminals.rs`, `term_attention.rs`).** Built-in agent turns awaiting approval now surface in the header Attention menu and the sidebar project attention badge alongside terminal needs-input and failed-exit alerts. Clicking a work-session attention entry switches directly to that project, opens the Work view, and selects the session (`focus_work_session`). Verified with GPUI interaction tests (`pending_approval_surfaces_in_workspace_attention_and_approves_by_shortcut`, `switcher_spans_projects_and_attention_navigates_from_settings`).
+- **Keyboard shortcuts for agent approvals and global Command Palette fallback (`src/workspace/work/mod.rs`, `view.rs`, `approval.rs`, `src/workspace/init.rs`).** Added `ApproveCall` (`⌘⇧Y` on macOS, `Ctrl+Shift+Y` elsewhere) and `DeclineCall` (`⌘⇧X` / `Ctrl+Shift+X`) in `WorkSurface`, with a subtle shortcut hint beside the inline `Allow once` and `Decline` buttons (plain `Enter` in the composer still never approves). Added `⌘⇧P` (`Ctrl+Shift+P`) as a global `TogglePalette` binding so the Command Palette remains reachable by keyboard while a terminal has focus (`⌘K` clears the terminal). Verified with GPUI interaction tests (`workspace::root::work::agent_tests`, 4/4 passing).
+- **Turn queueing in the work composer (`src/workspace/work/mod.rs`, `agent.rs`, `composer.rs`, `agent_tests.rs`).** Submitting an instruction while an agent turn is streaming or running tools (and not waiting on an approval) now queues it in memory (never written to disk), clears the composer, and displays a dismissible `Queued next` row with a `Clear` button. When the active turn finishes with `Outcome::Completed`, the queued instruction starts automatically; stopping or failing a turn clears the queue so nothing runs unexpectedly. Unit/GPUI test (`instruction_submitted_while_streaming_queues_and_runs_after_turn_finishes`) was written but not yet executed locally because the disk ran out of free space during compilation.
+- **Git branch badge in the project header (`src/workspace/git_branch.rs`, `root.rs`, `init.rs`, `render.rs`, `content.rs`).** Added a zero-subprocess, pure-Rust `.git/HEAD` reader running on the background executor (supporting regular repositories, nested subdirectories, detached HEAD short SHAs, and Git worktree `.git` files) and rendered a compact monospace branch pill in the project header for both Work and Terminals views. Four unit tests in `git_branch::tests` were written but not yet executed locally due to the full disk.
+- **Kitty keyboard protocol modified-Enter support (`src/terminal/spawn.rs`, `src/terminal_view/keys.rs`, `tests.rs`).** Enabled `TermConfig::kitty_keyboard` and emitted CSI u sequences (`\x1b[13;{md}u`) for `Shift+Enter`, `Ctrl+Enter`, and `Alt+Enter` when the running program enables the Kitty keyboard protocol, keeping legacy `\r` / `\x1b\r` encoding unchanged in standard shells. Verified with `terminal_view::tests` (10/10 passing).
+
+### Changed
+
+- **Terminal rendering and workspace hot-path performance (`src/terminal_view.rs`, `paint.rs`, `input.rs`, `src/workspace/projects.rs`, `work_store.rs`, `work/mod.rs`, `src/work/store/load.rs`).**
+  - Cached `literal_mono_features()` in a `OnceLock` instead of allocating a new `Arc<Vec<_>>` per text run per frame.
+  - Trimmed trailing spaces from non-decorated terminal text runs before shaping, built `Run.text` in a single `String` allocation, and switched find-match highlighting in `snapshot()` to binary search (`partition_point`) over sorted matches.
+  - Reduced `TerminalView::paste()` from three `cx.read_from_clipboard()` IPC calls to one.
+  - Moved debounced `Config::save()` in `Workspace::persist_if_changed()` off the UI thread onto `background_executor()`, and skipped per-frame `Vec<KnownProject>` allocation in `Workspace::sync_work_projects()` when projects are unchanged.
+  - Removed the unused `scan::holds_unmasked` full-history JSON-parse and regex pass during startup in `work::store::load`, cutting startup history parsing overhead roughly in half.
+  - Verified with `terminal_view::tests` (10/10), `terminal_view::paint::marks_tests` (1/1), `work::store::` (15/15), and `restore_` (1/1).
+
+### Fixed
+
+- **Removed periodic +8 ms input latency spike in `TerminalView` (`src/terminal_view.rs`).** The event-loop `batch` counter previously never reset across idle gaps, inserting an 8 ms sleep on every 32nd message even during slow interactive typing. It now drains bursts via `try_recv()` and resets on every `recv().await`.
+- **DEC 2026 synchronized output handling in the PTY reader (`src/terminal/reader.rs`).** `read_loop` now checks `parser.sync_timeout().sync_timeout()`, suppressing `Msg::Wakeup` while a synchronized frame is actively buffering and calling `parser.stop_sync()` when a deadline has elapsed.
+
 ## [0.0.5] - 2026-12-08
 
 ### Added
