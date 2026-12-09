@@ -4,9 +4,7 @@
 use super::test_support::*;
 use super::*;
 use crate::onboarding::Status;
-use gpui_kit::{
-    Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
-};
+use gpui_kit::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px};
 
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx
