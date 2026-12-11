@@ -1,15 +1,12 @@
-//! Saved work history through the user's paths: commands typed in the composer, real clicks,
-//! the palette and keys, then a restart (a new workspace over the same configuration folder,
-//! after the same quit path the app takes). Commands are real `/bin/sh` processes.
+//! Saved work history through the composer, sidebar, palette, and workspace restarts.
 
 use super::super::test_support::*;
 use super::super::*;
 use super::tests::{
-    MODE_KEY, click, click_session_menu, state, submit, wait_state, with_session, work,
+    click, click_session_menu, historical_command, state, submit, with_session, work,
 };
-use crate::work::Interruption;
+use crate::work::SessionStatus;
 use crate::work::session::{SessionId, StepState};
-use crate::work::{SessionStatus, WorkSession};
 use gpui_kit::{TestAppContext, VisualTestContext};
 
 struct Home {
@@ -78,15 +75,11 @@ fn listed(
 fn sessions_results_instructions_and_selection_survive_a_restart(cx: &mut TestAppContext) {
     let home = home("persist-restart");
     let (view, cx) = start(cx, &home, first_config(&home));
-    submit(cx, "echo saved");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
-    submit(cx, "echo bad >&2; exit 4");
-    wait_state(&view, cx, 2, |s| *s == StepState::Failed { code: 4 });
-    cx.simulate_keystrokes(MODE_KEY);
+    historical_command(&view, cx, "echo saved", "saved", 0);
+    historical_command(&view, cx, "echo bad >&2; exit 4", "bad", 4);
     submit(cx, "explain the failure");
     let first = with_session(&view, cx, |s| s.id);
     let started = with_session(&view, cx, |s| s.step(1).unwrap().started_ms);
-    cx.simulate_keystrokes(MODE_KEY);
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-shift-n"
     } else {
@@ -94,7 +87,7 @@ fn sessions_results_instructions_and_selection_survive_a_restart(cx: &mut TestAp
     });
     draw(cx);
     submit(cx, "echo second");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     let second = with_session(&view, cx, |s| s.id);
     click(cx, &format!("work-session-row-{}", first.0));
     assert_eq!(with_session(&view, cx, |s| s.id), first);
@@ -128,48 +121,7 @@ fn sessions_results_instructions_and_selection_survive_a_restart(cx: &mut TestAp
     );
     // New ids after a restart never reuse restored ones.
     submit(cx, "echo after restart");
-    wait_state(&view, cx, 4, |s| *s == StepState::Succeeded);
-}
-
-#[gpui_kit::test]
-fn a_command_running_at_quit_is_restored_as_interrupted_and_not_rerun(cx: &mut TestAppContext) {
-    let home = home("persist-interrupted");
-    let counter = home.project.join("runs");
-    let (view, cx) = start(cx, &home, first_config(&home));
-    submit(
-        cx,
-        &format!("echo run >> {}; echo up; sleep 30", counter.display()),
-    );
-    wait_for(cx, "running", |cx| {
-        with_session(&view, cx, |s| s.step(1).unwrap().output.text() == "up")
-    });
-    let config = quit(&view, cx, &home);
-    let (view, cx) = start(cx, &home, config);
-    assert_eq!(
-        state(&view, cx, 1),
-        Some(StepState::Interrupted {
-            reason: Interruption::Quit
-        })
-    );
-    assert_eq!(
-        with_session(&view, cx, WorkSession::status),
-        SessionStatus::Interrupted
-    );
-    assert_eq!(
-        with_session(&view, cx, |s| s.step(1).unwrap().exit),
-        None,
-        "no invented exit"
-    );
-    std::thread::sleep(std::time::Duration::from_millis(300));
-    assert_eq!(
-        std::fs::read_to_string(&counter).unwrap(),
-        "run\n",
-        "never run again"
-    );
-    assert!(
-        cx.debug_bounds("work-cancel-1").is_none(),
-        "nothing to cancel"
-    );
+    assert_eq!(state(&view, cx, 4), Some(StepState::NotSent));
 }
 
 #[gpui_kit::test]
@@ -181,7 +133,7 @@ fn history_follows_a_project_through_reorder_rename_and_lost_ids(cx: &mut TestAp
     config.projects.push(("q".into(), Some(other.clone())));
     let (view, cx) = start(cx, &home, config);
     submit(cx, "echo mine");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     let session = with_session(&view, cx, |s| s.id);
     let mut config = quit(&view, cx, &home);
     assert!(
@@ -220,7 +172,7 @@ fn removed_projects_keep_their_history_until_the_folder_returns(cx: &mut TestApp
     let home = home("persist-removed");
     let (view, cx) = start(cx, &home, first_config(&home));
     submit(cx, "echo kept");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     let p = view.read_with(cx, |t, _| t.projects[0].id);
     view.update(cx, |t, cx| t.remove_project(p, cx));
     draw(cx);
@@ -250,7 +202,7 @@ fn temporary_sessions_are_never_written(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     draw(cx);
     submit(cx, "echo private");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     assert!(!with_session(&view, cx, |s| s.persistent));
     assert!(
         cx.debug_bounds("work-history-note").is_some(),
@@ -268,7 +220,7 @@ fn turning_history_off_makes_new_sessions_temporary(cx: &mut TestAppContext) {
     let (view, cx) = start(cx, &home, first_config(&home));
     view.update(cx, |t, cx| t.set_save_work_history(false, cx));
     submit(cx, "echo unsaved");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     let config = quit(&view, cx, &home);
     assert!(!config.save_work_history);
     assert_eq!(session_files(&home), 0);
@@ -279,7 +231,7 @@ fn deleting_a_session_asks_once_and_removes_it_from_disk(cx: &mut TestAppContext
     let home = home("persist-delete");
     let (view, cx) = start(cx, &home, first_config(&home));
     submit(cx, "echo doomed");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     work(&view, cx).read_with(cx, |w, _| w.flush_history());
     assert_eq!(session_files(&home), 1);
     click_session_menu(&view, cx, 2);
@@ -293,13 +245,13 @@ fn deleting_a_session_asks_once_and_removes_it_from_disk(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
-fn up_and_down_recall_restored_commands_without_running_them(cx: &mut TestAppContext) {
+fn up_and_down_recall_restored_instructions_without_sending_them(cx: &mut TestAppContext) {
     let home = home("persist-recall");
     let (view, cx) = start(cx, &home, first_config(&home));
     submit(cx, "echo one");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     submit(cx, "echo two");
-    wait_state(&view, cx, 2, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 2), Some(StepState::NotSent));
     let config = quit(&view, cx, &home);
     let (view, cx) = start(cx, &home, config);
     let composer = |view: &Entity<Workspace>, cx: &mut VisualTestContext| {
@@ -335,7 +287,7 @@ fn a_storage_failure_is_stated_and_work_continues(cx: &mut TestAppContext) {
     std::fs::write(work_dir.join("sessions"), "in the way").unwrap();
     let (view, cx) = start(cx, &home, first_config(&home));
     submit(cx, "echo still works");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     let id = with_session(&view, cx, |s| s.id);
     wait_for(cx, "failure reported", |cx| {
         work(&view, cx).read_with(cx, |w, _| w.storage.failed.contains_key(&id))
@@ -346,7 +298,7 @@ fn a_storage_failure_is_stated_and_work_continues(cx: &mut TestAppContext) {
         "the header says it is not saved"
     );
     submit(cx, "echo again");
-    wait_state(&view, cx, 2, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 2), Some(StepState::NotSent));
 }
 
 #[gpui_kit::test]
@@ -354,7 +306,7 @@ fn sidebar_collapses_archives_restores_and_deletes_history(cx: &mut TestAppConte
     let home = home("persist-archive");
     let (view, visual) = start(cx, &home, first_config(&home));
     submit(visual, "echo archived");
-    wait_state(&view, visual, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, visual, 1), Some(StepState::NotSent));
     let session = with_session(&view, visual, |s| s.id);
     let project = view.read_with(visual, |t, _| t.projects[0].id);
     let row = Box::leak(format!("work-session-row-{}", session.0).into_boxed_str());

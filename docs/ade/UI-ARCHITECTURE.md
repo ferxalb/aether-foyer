@@ -31,7 +31,7 @@ kit components (Markdown block, CodeBlock, DiffView) and existing step/turn/call
 | --- | --- |
 | `StepHead(step)` | command or instruction line, state, explanation |
 | `StepOutput(step, chunk)` | 50 output lines of the shown output (collapsed tail or expanded) |
-| `StepActions(step)` | Cancel, Show less, Inspect output, Run in terminal, Run as command |
+| `StepActions(step)` | Show less, Inspect output, Run in terminal |
 | `TurnHead(step)` | the request and the turn's live state |
 | `TurnBlock { step, request, item, block, part }` | one Markdown block; `part` splits a code block every 60 lines |
 | `TurnCall(step, call)` | a tool call line, its approval, its command's output preview |

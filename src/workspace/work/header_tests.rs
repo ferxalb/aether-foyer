@@ -1,6 +1,6 @@
 //! The session header's overflow menu, through real clicks on its trigger and rows.
 
-use super::tests::{click_session_menu, submit, wait_state, work, work_project};
+use super::tests::{click_session_menu, state, submit, work, work_project};
 use crate::work::session::StepState;
 use gpui_kit::TestAppContext;
 
@@ -8,7 +8,7 @@ use gpui_kit::TestAppContext;
 fn the_menu_copies_the_log_and_closes_a_temporary_session(cx: &mut TestAppContext) {
     let (view, cx, _dir) = work_project(cx, "work-header-menu");
     submit(cx, "echo menu");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     click_session_menu(&view, cx, 0);
     let copied = cx
         .update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()))

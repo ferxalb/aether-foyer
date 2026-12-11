@@ -210,17 +210,8 @@ impl WorkSurface {
         cx.notify();
     }
 
-    /// A removed project's commands are cancelled; its history is kept (see the module docs).
-    pub fn release_project(&mut self, project: usize, cx: &mut Context<Self>) {
-        let running: Vec<_> = self
-            .runs
-            .keys()
-            .copied()
-            .filter(|(s, _)| self.session(*s).and_then(|s| self.owner(s)) == Some(project))
-            .collect();
-        for (session, step) in running {
-            self.cancel(session, step, cx);
-        }
+    /// Releases transient UI state for a removed project.
+    pub fn release_project(&mut self, project: usize) {
         self.terminal_view.remove(&project);
         self.forget_draft(project);
     }

@@ -35,37 +35,41 @@ impl WorkSurface {
             KeyState::Missing => "No key is saved.".into(),
             KeyState::Error(e) => format!("Credential store: {e}").into(),
         };
-        let ready = self.provider.key_state == KeyState::Ready;
+        let busy = self.provider.key_state == KeyState::Loading;
+        let saved = self.provider.key_saved();
         let save = Button::new("provider-save-key")
             .variant(ButtonVariant::Outline)
             .size(ButtonSize::Sm)
-            .label("Save key")
+            .disabled(busy)
+            .label(if saved { "Replace key" } else { "Save key" })
             .on_click(cx.listener(|this, _, window, cx| {
                 let key = this.key_input.read(cx).value().to_string();
                 this.key_input
                     .update(cx, |input, cx| input.set_value("", window, cx));
                 this.save_api_key(&key, cx);
             }));
-        let remove = ready.then(|| {
+        let remove = saved.then(|| {
             Button::new("provider-remove-key")
                 .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::Sm)
+                .disabled(busy)
                 .label("Remove")
                 .on_click(cx.listener(|this, _, _, cx| this.remove_api_key(cx)))
         });
         div()
             .flex()
             .flex_col()
-            .items_end()
+            .items_start()
             .gap(theme_gap(cx))
             .child(
                 div()
                     .flex()
                     .items_center()
+                    .flex_wrap()
                     .gap(theme_gap(cx))
                     .child(
                         div()
-                            .w(gpui_kit::px(220.))
+                            .w(gpui_kit::px(190.))
                             .child(Input::new(&self.key_input).aria_label("API key")),
                     )
                     .child(
@@ -75,7 +79,12 @@ impl WorkSurface {
                     )
                     .children(remove),
             )
-            .child(div().text_size(gpui_kit::px(12.)).child(state))
+            .child(
+                div()
+                    .text_size(gpui_kit::px(12.))
+                    .text_color(crate::ui::theme::UiTheme::read(cx).colors.muted_foreground)
+                    .child(state),
+            )
             .into_any_element()
     }
 }

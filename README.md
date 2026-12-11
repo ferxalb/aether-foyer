@@ -64,10 +64,8 @@ Models can answer with **interactive visualizations** right in the session: char
 
 ### Work sessions
 
-- **Shell mode:** type a command and press Enter. It runs in the project folder through your login shell, and the result appears as a step with its exit code, signal or cancellation, its duration and the last lines of its output.
-- **Agent mode** (**⌘/**): write an instruction for the agent. Responses stream in as formatted text with code blocks you can copy. Proposed edits appear as numbered diffs.
-- **Inspect output** shows everything a command printed, along with its process details. **⌘.** cancels a command and everything it started.
-- **Run in terminal** runs a finished command again in a real terminal, for programs that need input.
+- **Work:** write an instruction for the agent. Responses stream in as formatted text with code blocks you can copy. Proposed edits appear as numbered diffs.
+- **Stop** (**⌘.**) ends the active agent turn and its running tools. Command steps in older sessions still offer **Inspect output** and **Run in terminal**.
 - **History** is saved on your computer and readable only by your user account. Very long output keeps its first and last 512 KB. Sessions can be archived, restored or deleted, and **temporary sessions** are never saved.
 
 ### Terminals and the coding agents you already use
@@ -164,8 +162,8 @@ The first time Foyer opens it shows a short welcome: **Open a project**, **Conne
 
 1. **Add a project.** Press **⌘O** and choose a folder.
 2. **Connect a model.** Open **Settings › Agents** (**⌘,**), choose Anthropic, OpenAI or a local server, and add your key if it needs one. Keys are kept in your system's credential store.
-3. **Give it a task.** Press **⌘/** to switch the composer to **Agent** mode, describe what you want, and press Enter. Watch it read and search, then approve or decline each change it proposes.
-4. **Run something yourself.** Press **⌘/** again to switch back to **Shell** mode, then run your tests and see the result as a step.
+3. **Give it a task.** Describe what you want in **Work** and press Enter. Watch it read and search, then approve or decline each change it proposes.
+4. **Run something yourself.** Press **⌘J** to open **Terminals** and run your tests there.
 5. **Open a terminal or another agent.** Press **⌘J** for **Terminals**, then start a shell, Claude Code, Codex or Antigravity. Press **⌘D** to split.
 
 On Windows and Linux, use **Ctrl** where these instructions say **⌘**.
@@ -184,7 +182,6 @@ On Windows and Linux, use **Ctrl** where this table shows **⌘**.
 | Command palette / find a project | ⌘K |
 | Switch between work and terminals | ⌘J |
 | New work session | ⇧⌘N |
-| Composer: switch Shell / Agent mode | ⌘/ |
 | Cancel the running command | ⌘. |
 | Add a project | ⌘N |
 | Open a folder | ⌘O |

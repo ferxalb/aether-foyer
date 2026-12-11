@@ -17,20 +17,19 @@ use gpui_kit::{
 
 use crate::ui::input::{InputEvent, InputState, TextareaState};
 use crate::work::WorkSession;
-use crate::work::composer::{Intent, Mode, classify};
 use crate::work::event::StepId;
 use crate::work::ids::ProjectUid;
-use crate::work::runtime::Run;
 use crate::work::session::SessionId;
 
+mod activity;
 mod agent;
 mod agents_view;
 mod ambient;
 #[cfg(test)]
 mod ambient_tests;
+mod approval;
 mod attach;
 mod attach_view;
-mod approval;
 mod auto_switch;
 mod call_inspector;
 mod composer;
@@ -54,7 +53,6 @@ mod provider_openai_settings;
 mod provider_picker;
 mod provider_settings;
 mod recall;
-mod runs;
 mod sessions;
 mod steps;
 mod suggest;
@@ -66,7 +64,6 @@ mod view;
 actions!(
     work,
     [
-        ToggleComposerMode,
         CancelRun,
         CloseInspector,
         ToggleWorkTerminal,
@@ -87,20 +84,17 @@ pub(super) mod keys {
             }
         };
     }
-    pub const TOGGLE_VIEW: &str = mac_or!("⌘J", "Ctrl+Shift+J");
     pub const NEW_SESSION: &str = mac_or!("⌘⇧N", "Ctrl+Shift+N");
-    pub const MODE: &str = mac_or!("⌘/", "Ctrl+/");
     pub const CANCEL: &str = mac_or!("⌘.", "Ctrl+.");
     pub const APPROVE: &str = mac_or!("⌘⇧Y", "Ctrl+Shift+Y");
     pub const DECLINE: &str = mac_or!("⌘⇧X", "Ctrl+Shift+X");
 }
 
 pub(super) fn bind_keys(cx: &mut gpui_kit::App) {
-    let (toggle, new, mode, cancel, approve, decline) = if cfg!(target_os = "macos") {
+    let (toggle, new, cancel, approve, decline) = if cfg!(target_os = "macos") {
         (
             "cmd-j",
             "cmd-shift-n",
-            "cmd-/",
             "cmd-.",
             "cmd-shift-y",
             "cmd-shift-x",
@@ -109,7 +103,6 @@ pub(super) fn bind_keys(cx: &mut gpui_kit::App) {
         (
             "ctrl-shift-j",
             "ctrl-shift-n",
-            "ctrl-/",
             "ctrl-.",
             "ctrl-shift-y",
             "ctrl-shift-x",
@@ -118,7 +111,6 @@ pub(super) fn bind_keys(cx: &mut gpui_kit::App) {
     cx.bind_keys([
         KeyBinding::new(toggle, ToggleWorkTerminal, Some("ProjectPage")),
         KeyBinding::new(new, NewWorkSession, Some("ProjectPage")),
-        KeyBinding::new(mode, ToggleComposerMode, Some("WorkSurface")),
         KeyBinding::new(cancel, CancelRun, Some("WorkSurface")),
         KeyBinding::new(approve, ApproveCall, Some("WorkSurface")),
         KeyBinding::new(decline, DeclineCall, Some("WorkSurface")),
@@ -141,18 +133,9 @@ pub(super) struct KnownProject {
 pub(super) struct ProjectContext {
     pub id: usize,
     pub name: SharedString,
-    /// The project folder; `None` runs in the home folder.
+    /// The project folder required to start an agent turn.
     pub folder: Option<PathBuf>,
     pub shell: PathBuf,
-}
-
-impl ProjectContext {
-    pub fn cwd(&self) -> PathBuf {
-        self.folder
-            .clone()
-            .or_else(|| crate::home::home_dir())
-            .unwrap_or_else(|| "/".into())
-    }
 }
 
 /// What the contextual inspector shows. Future diffs, artifacts and previews are new variants.
@@ -168,8 +151,8 @@ pub(super) enum WorkEvent {
     StatusChanged,
     /// Run this line in a real terminal session of the project.
     OpenInTerminal { project: usize, line: String },
-    /// Show the project's terminals instead of the work surface.
-    ShowTerminals(usize),
+    /// Open Settings › Agents.
+    OpenAgentSettings,
 }
 
 pub(super) struct WorkSurface {
@@ -181,7 +164,6 @@ pub(super) struct WorkSurface {
     /// Projects whose page shows the terminals rather than the work surface.
     terminal_view: HashSet<usize>,
     context: Option<ProjectContext>,
-    runs: HashMap<(SessionId, StepId), Run>,
     composer: Entity<TextareaState>,
     /// Images waiting to go with the next instruction (Agent mode).
     tray: attach::Tray,
@@ -199,7 +181,6 @@ pub(super) struct WorkSurface {
     provider: provider::ProviderPrefs,
     /// The composer's placeholder depends on state that changed outside a render.
     update_placeholder_later: bool,
-    mode: Mode,
     inspecting: Option<Inspect>,
     expanded: HashSet<(SessionId, StepId)>,
     /// Derived, virtualized presentation of the sessions recently on screen.
@@ -249,10 +230,8 @@ impl WorkSurface {
             archived: HashSet::new(),
             terminal_view: HashSet::new(),
             context: None,
-            runs: HashMap::new(),
             composer,
             tray: attach::Tray::default(),
-            mode: Mode::Shell,
             inspecting: None,
             expanded: HashSet::new(),
             timelines: timeline::Timelines::default(),
@@ -265,7 +244,11 @@ impl WorkSurface {
             drafts: drafts::Drafts::default(),
             ambient: ambient::Ambient::default(),
             model_menu: model_menu::ModelMenu::new(cx),
-            key_input: cx.new(|cx| InputState::new(window, cx).masked(true)),
+            key_input: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .masked(true)
+                    .placeholder("Paste API key")
+            }),
             provider_inputs: provider_kind::ProviderInputs::new(window, cx),
             agents: agent::Agents::default(),
             queued: HashMap::new(),
@@ -337,34 +320,26 @@ impl WorkSurface {
     }
 
     pub fn running_count(&self) -> usize {
-        self.runs.len() + self.agents.active.len()
+        self.agents.active.len()
     }
 
     pub fn has_running(&self, id: SessionId) -> bool {
-        self.runs.keys().any(|(s, _)| *s == id) || self.turn_active(id)
+        self.turn_active(id)
     }
 
     pub fn export(&self, id: SessionId) -> Option<String> {
         self.session(id).map(WorkSession::export_jsonl)
     }
 
-    fn toggle_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.mode = self.mode.toggled();
-        self.recall = None;
-        self.update_placeholder(window, cx);
-        cx.notify();
-    }
-
     fn update_placeholder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let text = match self.mode {
-            Mode::Shell => "Run a command  ·  ↑ for earlier ones",
-            Mode::Instruct if self.provider.configured() => {
-                "Ask the agent  ·  Shift+Enter for a new line  ·  $ command runs it"
-            }
-            Mode::Instruct => "Write an instruction  ·  $ command runs it",
+        let placeholder = if self.provider.configured() {
+            "Ask about this project…"
+        } else {
+            "Write an instruction…"
         };
-        self.composer
-            .update(cx, |input, cx| input.set_placeholder(text, window, cx));
+        self.composer.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx)
+        });
     }
 
     /// Puts `text` in the composer and sends it, as Enter would (demo mode).
@@ -379,58 +354,56 @@ impl WorkSurface {
             return;
         };
         let text = self.composer.read(cx).value().to_string();
-        let Some(intent) = classify(self.mode, &text) else {
+        let text = text.trim().to_owned();
+        if text.is_empty() {
             return;
-        };
+        }
         let Some(session) = self.ensure_session(context.id) else {
             return;
         };
-        match intent {
-            Intent::Command(line) => self.run_command(session, &context, line, cx),
-            Intent::Instruction(text) if self.turn_active(session) => {
-                // Never queue while waiting on an approval: the text stays in the composer.
-                if self.pending_approval_in(session).is_some() || !self.provider.configured() {
-                    return;
-                }
-                self.queued
-                    .entry(session)
-                    .and_modify(|(ctx, existing)| {
-                        *ctx = context.clone();
-                        existing.push_str("\n\n");
-                        existing.push_str(&text);
-                    })
-                    .or_insert_with(|| (context.clone(), text));
-                self.recall = None;
-                self.composer
-                    .update(cx, |input, cx| input.set_value("", window, cx));
-                cx.notify();
+        if self.turn_active(session) {
+            // Never queue while waiting on an approval: the text stays in the composer.
+            if self.pending_approval_in(session).is_some() || !self.provider.configured() {
                 return;
             }
-            Intent::Instruction(text) if self.provider.configured() => {
-                let Some(images) = self.images_to_send(&context) else {
-                    // Say why and keep the text and the images where they are.
-                    cx.notify();
-                    return;
-                };
-                let with_images = !images.is_empty();
-                if self.start_turn(session, &context, text.clone(), images, cx) {
-                    self.tray.clear();
-                } else if with_images {
-                    self.tray.say("The agent could not start; nothing was sent.");
-                    cx.notify();
-                    return;
-                } else {
-                    self.record_instruction(session, text);
-                }
-            }
-            Intent::Instruction(_) if !self.tray.is_empty() => {
-                // Recording would silently drop the images.
+            self.queued
+                .entry(session)
+                .and_modify(|(ctx, existing)| {
+                    *ctx = context.clone();
+                    existing.push_str("\n\n");
+                    existing.push_str(&text);
+                })
+                .or_insert_with(|| (context.clone(), text));
+            self.recall = None;
+            self.composer
+                .update(cx, |input, cx| input.set_value("", window, cx));
+            cx.notify();
+            return;
+        } else if self.provider.configured() {
+            let Some(images) = self.images_to_send(&context) else {
+                // Say why and keep the text and the images where they are.
+                cx.notify();
+                return;
+            };
+            let with_images = !images.is_empty();
+            if self.start_turn(session, &context, text.clone(), images, cx) {
+                self.tray.clear();
+            } else if with_images {
                 self.tray
-                    .say("Set up an agent in Settings › Agents to send images, or remove them.");
+                    .say("The agent could not start; nothing was sent.");
                 cx.notify();
                 return;
+            } else {
+                self.record_instruction(session, text);
             }
-            Intent::Instruction(text) => self.record_instruction(session, text),
+        } else if !self.tray.is_empty() {
+            // Recording would silently drop the images.
+            self.tray
+                .say("Set up an agent in Settings › Agents to send images, or remove them.");
+            cx.notify();
+            return;
+        } else {
+            self.record_instruction(session, text);
         }
         self.recall = None;
         self.composer
@@ -457,18 +430,6 @@ impl WorkSurface {
         self.provider
             .configured()
             .then(|| self.provider.endpoint_label())
-    }
-
-    /// Re-runs an instruction's text as a shell command, by explicit user action.
-    fn run_as_command(&mut self, session: SessionId, text: String, cx: &mut Context<Self>) {
-        let Some(context) = self.context.clone() else {
-            return;
-        };
-        self.run_command(session, &context, text, cx);
-        self.focus_composer = true;
-        self.timelines.follow(session);
-        cx.emit(WorkEvent::StatusChanged);
-        cx.notify();
     }
 }
 

@@ -9,6 +9,10 @@ impl Workspace {
         let theme = UiTheme::read(cx).clone();
         let body = self.render_main_body(window, cx);
         let header = self.render_main_header(window, cx, &theme);
+        let has_terminal_tabs = self.settings.is_none()
+            && self.selected.is_some_and(|id| {
+                self.work.read(cx).shows_terminals(id) && self.project_sessions(id).next().is_some()
+            });
         div()
             .size_full()
             .flex()
@@ -16,8 +20,9 @@ impl Workspace {
             .bg(theme.colors.background)
             .text_color(theme.colors.foreground)
             .child(header)
-            // Breathing room between the title bar band and the content.
-            .child(div().flex_none().h(theme.space(6.)))
+            .when(!has_terminal_tabs, |main| {
+                main.child(div().flex_none().h(theme.space(6.)))
+            })
             .child(body)
             .into_any_element()
     }
@@ -48,7 +53,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
-        let mut header = self.header("main-header", !self.sidebar_open, window, cx);
+        let mut header = self
+            .header("main-header", !self.sidebar_open, window, cx)
+            .debug_selector(|| "main-header".into());
         if !self.sidebar_open {
             let toggle = self.icon_button(
                 "sidebar-open",

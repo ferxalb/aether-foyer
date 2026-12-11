@@ -66,7 +66,7 @@ impl Workspace {
     /// A removed project's running commands are cancelled; its saved history stays on disk.
     pub(super) fn release_work_of(&mut self, project: usize, cx: &mut Context<Self>) {
         self.work
-            .update(cx, |work, cx| work.release_project(project, cx));
+            .update(cx, |work, _| work.release_project(project));
     }
 
     pub(super) fn set_save_work_history(&mut self, save: bool, cx: &mut Context<Self>) {

@@ -15,7 +15,6 @@
 //! * [`environment`]: where a command runs and with what authority (only the local machine);
 //! * [`runtime`]: starts a command in an environment, streams its output, reports its real
 //!   exit and cancels its whole process group ([`process_group`]);
-//! * [`composer`]: tells shell commands apart from natural-language instructions.
 //!
 //! Model providers are deliberately absent: an instruction is recorded as an
 //! `instruction.recorded` event with no provider, and is never executed.
@@ -24,7 +23,6 @@ pub mod blobs;
 pub mod budget;
 pub mod codec;
 mod codec_turn;
-pub mod composer;
 pub mod environment;
 pub mod event;
 pub mod highlight;

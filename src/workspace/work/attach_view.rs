@@ -1,6 +1,5 @@
 //! The attachment tray on the composer: chips for the images waiting to go, the Attach button,
 //! and the three ways in (paste, drop, file picker), all ending in `attach::Tray::add`.
-//! Attachments belong to Agent mode: they are neither accepted nor shown in Shell mode.
 
 use gpui_kit::{
     ClipboardItem, Context, ExternalPaths, InteractiveElement as _, ParentElement as _,
@@ -13,7 +12,6 @@ use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     theme::UiTheme,
 };
-use crate::work::composer::Mode;
 
 fn size_label(bytes: usize) -> String {
     if bytes >= 1024 * 1024 {
@@ -25,11 +23,12 @@ fn size_label(bytes: usize) -> String {
 
 impl WorkSurface {
     /// Handles a paste into the composer. True when it carried an image (the text paste is
-    /// then skipped); only in Agent mode.
-    pub(super) fn paste_attachments(&mut self, item: &ClipboardItem, cx: &mut Context<Self>) -> bool {
-        if self.mode != Mode::Instruct {
-            return false;
-        }
+    /// then skipped).
+    pub(super) fn paste_attachments(
+        &mut self,
+        item: &ClipboardItem,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let ours = self.tray.paste(item);
         if ours {
             cx.notify();
@@ -38,10 +37,9 @@ impl WorkSurface {
     }
 
     pub(super) fn drop_attachments(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
-        if self.mode == Mode::Instruct {
-            self.tray.add_paths(paths.paths().iter().map(|p| p.as_path()));
-            cx.notify();
-        }
+        self.tray
+            .add_paths(paths.paths().iter().map(|p| p.as_path()));
+        cx.notify();
     }
 
     pub(super) fn choose_images(&mut self, cx: &mut Context<Self>) {
@@ -70,10 +68,7 @@ impl WorkSurface {
         if self.tray.is_empty() {
             return Some(Vec::new());
         }
-        let accepts = self
-            .provider
-            .current()
-            .is_some_and(|p| p.accepts_images());
+        let accepts = self.provider.current().is_some_and(|p| p.accepts_images());
         let why = if context.folder.is_none() {
             Some("The agent needs a project folder before it can take images.")
         } else if !self.provider.configured() {
@@ -92,15 +87,13 @@ impl WorkSurface {
         }
     }
 
-    pub(super) fn attach_button(&self, cx: &mut Context<Self>) -> Option<Button> {
-        (self.mode == Mode::Instruct).then(|| {
-            Button::new("work-attach")
-                .variant(ButtonVariant::Ghost)
-                .size(ButtonSize::Sm)
-                .aria_label("Attach images")
-                .label("Attach")
-                .on_click(cx.listener(|this, _, _, cx| this.choose_images(cx)))
-        })
+    pub(super) fn attach_button(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("work-attach")
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .aria_label("Attach images")
+            .label("Attach")
+            .on_click(cx.listener(|this, _, _, cx| this.choose_images(cx)))
     }
 
     /// The chips and the tray's notice; `None` when there is nothing to show.
@@ -109,7 +102,7 @@ impl WorkSurface {
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> Option<gpui_kit::Div> {
-        if self.mode != Mode::Instruct || (self.tray.is_empty() && self.tray.notice().is_none()) {
+        if self.tray.is_empty() && self.tray.notice().is_none() {
             return None;
         }
         let chips = self.tray.items().iter().enumerate().map(|(i, s)| {

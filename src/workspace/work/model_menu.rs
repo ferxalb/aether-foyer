@@ -10,7 +10,6 @@ use crate::ui::{
     menu::{Menu, MenuItem, MenuState},
     theme::UiTheme,
 };
-use crate::work::composer::Mode;
 
 #[derive(PartialEq)]
 struct ModelOptions {
@@ -35,9 +34,7 @@ impl ModelMenu {
 
 impl WorkSurface {
     fn shows_model_menu(&self) -> bool {
-        self.mode == Mode::Instruct
-            && !self.provider.model.is_empty()
-            && !self.provider.is_fixture()
+        !self.provider.model.is_empty() && !self.provider.is_fixture()
     }
 
     pub(super) fn sync_model_menu(&mut self, cx: &mut Context<Self>) {

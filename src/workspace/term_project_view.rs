@@ -95,6 +95,7 @@ impl Workspace {
             cx,
         );
         div()
+            .debug_selector(|| "terminal-toolbar".into())
             .flex()
             .items_center()
             .gap(px(4.))

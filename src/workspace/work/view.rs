@@ -5,18 +5,16 @@ use std::rc::Rc;
 
 use gpui_kit::{
     Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    Styled as _, Window, div, px,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 use super::frame_stats;
 use super::{
-    ApproveCall, CancelRun, CloseInspector, DeclineCall, ProjectContext, ToggleComposerMode,
-    WorkEvent, WorkSurface, keys,
+    ApproveCall, CancelRun, CloseInspector, DeclineCall, ProjectContext, WorkEvent, WorkSurface,
 };
 use crate::icons::{HugeIcon, hugeicon};
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
-    kbd::Kbd,
     theme::UiTheme,
 };
 
@@ -70,11 +68,6 @@ impl Render for WorkSurface {
             .min_w_0()
             .flex()
             .bg(theme.colors.background)
-            .on_action(
-                cx.listener(|this, _: &ToggleComposerMode, window, cx| {
-                    this.toggle_mode(window, cx)
-                }),
-            )
             .on_action(cx.listener(|this, _: &CancelRun, _, cx| this.cancel_latest(cx)))
             .on_action(cx.listener(|this, _: &ApproveCall, _, cx| this.decide_pending(true, cx)))
             .on_action(cx.listener(|this, _: &DeclineCall, _, cx| this.decide_pending(false, cx)))
@@ -136,7 +129,6 @@ impl WorkSurface {
             .map(|s| s.id);
         let log = match session {
             Some(id) => self.render_timeline(id, theme, cx),
-            // Empty sessions share the reading origin of short histories.
             None => div()
                 .id("work-log")
                 .debug_selector(|| "work-log".into())
@@ -144,11 +136,14 @@ impl WorkSurface {
                 .min_h_0()
                 .flex()
                 .flex_col()
+                .overflow_y_scroll()
                 .child(
                     div()
                         .w_full()
                         .max_w(px(LOG_MAX_WIDTH))
                         .mx_auto()
+                        .my_auto()
+                        .flex_none()
                         .px(theme.space(4.))
                         .py(theme.space(5.))
                         .child(self.render_empty(context, theme, cx)),
@@ -164,75 +159,45 @@ impl WorkSurface {
             .child(log)
     }
 
-    /// A new session: where commands run and how to reach a terminal. No headline.
     fn render_empty(
         &self,
         context: &ProjectContext,
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
-        let project = context.id;
-        let place = display_path(&context.cwd());
-        let no_folder = context
-            .folder
-            .is_none()
-            .then_some("(this project has no folder)");
-        div()
+        let mut content = div()
             .flex()
             .flex_col()
             .gap(theme.space(3.))
             .child(
                 div()
-                    .text_size(theme.text(20.))
+                    .text_size(theme.text(26.))
                     .text_color(theme.colors.foreground)
-                    .child("Start a session"),
+                    .child("What would you like to work on?"),
             )
             .text_size(theme.text(13.))
-            .text_color(theme.colors.muted_foreground)
-            .child(
+            .text_color(theme.colors.muted_foreground);
+        if let Some(folder) = &context.folder {
+            content = content.child(mono(div(), theme).truncate().child(display_path(folder)));
+        }
+        if !self.provider.configured() && !self.provider.is_fixture() {
+            content = content.child(
                 div()
                     .flex()
-                    .flex_wrap()
-                    .gap(theme.space(1.))
-                    .child("Commands run on this machine in")
+                    .debug_selector(|| "work-configure-agent".into())
                     .child(
-                        mono(div(), theme)
-                            .text_color(theme.colors.foreground)
-                            .child(place),
-                    )
-                    .children(no_folder),
-            )
-            .child(div().child(
-                "They have no terminal: they cannot prompt for input. \
-                 Use a terminal for interactive programs and coding agents.",
-            ))
-            .child(self.render_suggestions(theme, cx))
-            .child(
-                div().flex().child(
-                    Button::new("work-open-terminal")
-                        .variant(ButtonVariant::Outline)
-                        .size(ButtonSize::Sm)
-                        .aria_label("Show terminals")
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(WorkEvent::ShowTerminals(project))
-                        }))
-                        .child(header_action("Terminals", keys::TOGGLE_VIEW, theme)),
-                ),
-            )
+                        Button::new("work-configure-agent")
+                            .variant(ButtonVariant::Outline)
+                            .size(ButtonSize::Sm)
+                            .label("Agent settings")
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                cx.emit(WorkEvent::OpenAgentSettings);
+                            })),
+                    ),
+            );
+        }
+        content.child(self.render_suggestions(theme, cx))
     }
-}
-
-pub(super) fn header_action(
-    label: &'static str,
-    keys: &'static str,
-    theme: &UiTheme,
-) -> gpui_kit::Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(theme.space(2.))
-        .child(label)
-        .child(Kbd::new(keys))
 }
 
 pub(super) fn display_path(path: &std::path::Path) -> String {

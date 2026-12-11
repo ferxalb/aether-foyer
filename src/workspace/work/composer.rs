@@ -1,22 +1,17 @@
-//! The composer: an explicit Shell / Agent mode, a compact multi-line input (Enter sends,
-//! Shift+Enter starts a new line), the model in Agent mode, Send or Stop, and a footer
-//! with execution context, setup messages, and keyboard shortcuts.
+//! Agent input, submission controls, and provider status.
 
 use gpui_kit::{
-    Context, ExternalPaths, Focusable as _, InteractiveElement as _, ParentElement as _, SharedString,
-    Styled as _, Window, div, px,
+    Context, ExternalPaths, Focusable as _, InteractiveElement as _, ParentElement as _,
+    SharedString, Styled as _, Window, div, px,
 };
 
-use super::view::display_path;
 use super::{ProjectContext, WorkSurface};
 use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     input::Textarea,
     kbd::Kbd,
-    tabs::{Tab, Tabs, TabsSize},
     theme::UiTheme,
 };
-use crate::work::composer::Mode;
 
 impl WorkSurface {
     pub(super) fn render_composer(
@@ -35,17 +30,16 @@ impl WorkSurface {
             .flex_wrap()
             .items_center()
             .gap(theme.space(2.))
-            .child(self.mode_switch(cx))
             .children(self.model_menu_trigger(theme))
-            .children(self.auto_switch(cx))
-            .children(self.attach_button(cx))
+            .child(self.auto_switch(cx))
+            .child(self.attach_button(cx))
             .child(div().flex_1())
             .child(
                 div()
                     .debug_selector(|| "work-submit".into())
                     .child(self.submit_button(context, cx)),
             );
-        let mut field = div()
+        let field = div()
             .rounded(px(12.))
             .border_1()
             .border_color(if focused {
@@ -69,12 +63,10 @@ impl WorkSurface {
                             .unwrap_or(false)
                     }),
             )
-            .child(controls);
-        if self.mode == Mode::Instruct {
-            field = field.on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+            .child(controls)
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 this.drop_attachments(paths, cx);
             }));
-        }
         div().flex_none().child(
             div()
                 .w_full()
@@ -144,7 +136,7 @@ impl WorkSurface {
         )
     }
 
-    /// Send (or Run / Record), or Stop while the session's agent turn runs.
+    /// Send or Record, or Stop while the session's agent turn runs.
     fn submit_button(&self, context: &ProjectContext, cx: &mut Context<Self>) -> Button {
         let running = self
             .current(context.id)
@@ -158,10 +150,10 @@ impl WorkSurface {
                 .label("Stop")
                 .on_click(cx.listener(move |this, _, _, cx| this.stop_turn(session, cx)));
         }
-        let (label, aria) = match self.mode {
-            Mode::Shell => ("Run", "Run command"),
-            Mode::Instruct if self.provider.configured() => ("Send", "Send to the agent"),
-            Mode::Instruct => ("Record", "Record instruction"),
+        let (label, aria) = if self.provider.configured() && context.folder.is_some() {
+            ("Send", "Send to the agent")
+        } else {
+            ("Record", "Record instruction")
         };
         Button::new("work-submit")
             .variant(ButtonVariant::Default)
@@ -171,70 +163,33 @@ impl WorkSurface {
             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))
     }
 
-    fn mode_switch(&self, cx: &mut Context<Self>) -> Tabs {
-        let weak = cx.entity().downgrade();
-        Tabs::new("work-mode")
-            .size(TabsSize::Sm)
-            .aria_label("Composer mode")
-            .selected(self.mode.label())
-            .item(Tab::new(
-                "work-mode-shell",
-                Mode::Shell.label(),
-                Mode::Shell.label(),
-            ))
-            .item(Tab::new(
-                "work-mode-instruct",
-                Mode::Instruct.label(),
-                Mode::Instruct.label(),
-            ))
-            .on_change(move |value, window, cx| {
-                let value = value.clone();
-                weak.update(cx, |this, cx| {
-                    if value.as_ref() != this.mode.label() {
-                        this.toggle_mode(window, cx);
-                    }
-                })
-                .ok();
-            })
-    }
-
     fn composer_note(
         &self,
         context: &ProjectContext,
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
-        let text: SharedString = match self.mode {
-            Mode::Shell => {
-                let place = display_path(&context.cwd());
-                format!("Local · {place} · no terminal input").into()
-            }
-            Mode::Instruct if self.provider.configured() && context.folder.is_none() => {
-                "The agent needs a project folder. Instructions are recorded, not sent.".into()
-            }
-            Mode::Instruct if self.provider.configured() => {
+        let text: SharedString = match &self.provider.key_state {
+            _ if context.folder.is_none() => "Add a project folder to send instructions.".into(),
+            _ if self.provider.configured() => {
                 if self.provider.is_fixture() {
                     self.provider.endpoint_label().into()
                 } else {
                     "".into()
                 }
             }
-            Mode::Instruct if self.provider.model.is_empty() => {
+            _ if self.provider.model.is_empty() => {
                 "Add a model for this endpoint in Settings › Agents.".into()
             }
-            Mode::Instruct => match &self.provider.key_state {
-                super::provider::KeyState::Error(e) => {
-                    format!("The API key could not be read: {e}").into()
-                }
-                super::provider::KeyState::Loading => "Reading the API key…".into(),
-                _ if self.provider.uses_compatible_endpoint() => {
-                    "Add an API key in Settings › Agents.".into()
-                }
-                _ => "Add an API key in Provider.".into(),
-            },
+            super::provider::KeyState::Error(e) => format!("API key: {e}").into(),
+            super::provider::KeyState::Loading => "".into(),
+            _ if self.provider.uses_compatible_endpoint() => {
+                "Add an API key in Settings › Agents.".into()
+            }
+            _ => "Add an API key from the provider menu.".into(),
         };
         let mut note = div().flex_1().min_w_0().child(text);
-        if self.mode == Mode::Shell || (self.provider.configured() && context.folder.is_some()) {
+        if self.provider.configured() && context.folder.is_some() {
             note = note.truncate();
         }
         div()
@@ -243,10 +198,7 @@ impl WorkSurface {
             .gap(theme.space(2.))
             .text_size(theme.text(12.))
             .text_color(theme.colors.muted_foreground)
-            .children(
-                (self.mode == Mode::Instruct && !self.provider.is_fixture())
-                    .then(|| self.provider_picker(cx)),
-            )
+            .children((!self.provider.is_fixture()).then(|| self.provider_picker(cx)))
             .child(note)
             .child(
                 div()
@@ -255,8 +207,6 @@ impl WorkSurface {
                     .items_center()
                     .whitespace_nowrap()
                     .gap(theme.space(2.))
-                    .child(Kbd::new(super::keys::MODE))
-                    .child("mode")
                     .child(Kbd::new("⇧↵"))
                     .child("new line"),
             )

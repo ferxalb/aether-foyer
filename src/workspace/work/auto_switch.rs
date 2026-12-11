@@ -6,16 +6,12 @@ use gpui_kit::{Context, InteractiveElement as _, ParentElement as _, div};
 
 use super::WorkSurface;
 use crate::ui::tabs::{Tab, Tabs, TabsSize};
-use crate::work::composer::Mode;
 
 const ASK: &str = "Ask";
 const AUTO: &str = "Auto";
 
 impl WorkSurface {
-    pub(super) fn auto_switch(&self, cx: &mut Context<Self>) -> Option<gpui_kit::Div> {
-        if self.mode != Mode::Instruct {
-            return None;
-        }
+    pub(super) fn auto_switch(&self, cx: &mut Context<Self>) -> gpui_kit::Div {
         let weak = cx.entity().downgrade();
         let selected = if crate::harness::auto::enabled() {
             AUTO
@@ -32,7 +28,7 @@ impl WorkSurface {
                 crate::harness::auto::set_enabled(value.as_ref() == AUTO);
                 weak.update(cx, |_, cx| cx.notify()).ok();
             });
-        Some(div().debug_selector(|| "work-approvals".into()).child(tabs))
+        div().debug_selector(|| "work-approvals".into()).child(tabs)
     }
 }
 
@@ -41,7 +37,7 @@ mod tests {
     use gpui_kit::{TestAppContext, point};
 
     use super::super::super::test_support::draw;
-    use super::super::tests::{MODE_KEY, work, work_project};
+    use super::super::tests::work_project;
 
     /// Through real clicks on the rendered switch: Auto turns auto mode on, the saved
     /// configuration records it, and Ask turns it off again.
@@ -49,10 +45,6 @@ mod tests {
     fn clicking_the_switch_turns_auto_mode_on_and_off(cx: &mut TestAppContext) {
         let (view, cx, _dir) = work_project(cx, "auto-switch");
         crate::harness::auto::set_enabled(false);
-        if work(&view, cx).read_with(cx, |w, _| w.mode) != crate::work::composer::Mode::Instruct {
-            cx.simulate_keystrokes(MODE_KEY);
-            draw(cx);
-        }
         let bounds = cx.debug_bounds("work-approvals").expect("switch on screen");
         let auto = point(bounds.right() - bounds.size.width / 4., bounds.center().y);
         cx.simulate_click(auto, Default::default());

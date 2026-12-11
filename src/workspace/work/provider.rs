@@ -282,7 +282,13 @@ impl ProviderPrefs {
 
     /// A key was saved for the endpoint in use.
     pub fn key_saved(&self) -> bool {
-        self.key_urls.contains(&self.credential_url())
+        self.key_saved_for(&self.credential_url())
+    }
+
+    pub(super) fn key_saved_for(&self, url: &str) -> bool {
+        self.key_urls
+            .iter()
+            .any(|saved| saved == url.trim_end_matches('/'))
     }
 
     fn set_key_saved(&mut self, url: &str, saved: bool) {
@@ -396,12 +402,15 @@ impl WorkSurface {
                             Ok(Some((String::new(), key.expose_for_storage().to_vec()))),
                             cx,
                         );
+                    } else {
+                        cx.notify();
                     }
                 }
-                Err(e) => {
+                Err(e) if this.provider.credential_url() == url => {
                     this.provider.key_state = KeyState::Error(e.to_string());
                     cx.notify();
                 }
+                Err(_) => {}
             })
         })
         .detach();
@@ -428,7 +437,6 @@ impl WorkSurface {
         self.provider.fixture = Some((provider, name));
         // Turns record this as their model, so nothing reads as real model activity.
         self.provider.model = name.to_string();
-        self.mode = crate::work::composer::Mode::Instruct;
         self.update_placeholder_later = true;
     }
 }

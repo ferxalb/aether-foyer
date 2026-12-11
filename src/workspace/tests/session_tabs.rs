@@ -18,6 +18,10 @@ fn tabs_rename_reorder_and_custom_commands(cx: &mut TestAppContext) {
     for _ in 0..3 {
         launch(&view, cx, AgentKind::Shell, p);
     }
+    let header = cx.debug_bounds("main-header").unwrap();
+    let toolbar = cx.debug_bounds("terminal-toolbar").unwrap();
+    assert_eq!(toolbar.origin.y, header.bottom());
+
     let ids = |cx: &mut VisualTestContext| {
         view.read_with(cx, |t, _| {
             t.project_sessions(p).map(|s| s.id).collect::<Vec<_>>()

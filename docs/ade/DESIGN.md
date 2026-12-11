@@ -20,9 +20,8 @@ it never shows invented model activity: a fixture is labeled as one wherever it 
 1. **Facts, not impressions.** Every state on screen comes from a real event: an exit code, a
    signal, a spawn error. Nothing is inferred or animated into existence. "Cancelled" appears only
    after the operating system reports the process ended.
-2. **Explicit authority.** Shell commands run only when the user submits them in Shell mode or
-   chooses an explicit action. Natural-language text is never handed to a shell. The composer
-   always states where a command will run (`Local · <folder> · no terminal input`).
+2. **Explicit authority.** Work sends instructions to the agent. Agent tools follow the
+   configured approval policy. Users run their own commands in Terminals.
 3. **Progressive disclosure.** A step shows its command, its result and the last lines of output,
    where errors usually are. Longer output expands inline. The inspector shows everything kept,
    with process facts, and opens only on request.
@@ -47,8 +46,8 @@ it never shows invented model activity: a fixture is labeled as one wherever it 
 | History | Every session of the selected project, with its state, under **Work history** in the command palette; **New temporary work session** is there too. | Palette |
 | View switch | `Work` / `Terminals n` segmented control beside the project name. Shortcut: ⌘J on macOS, Ctrl+Shift+J elsewhere. | Main header |
 | Work surface | Session header (title, an exception note when there is one, New session, and a **More** menu with Copy log and Delete or Close), the step log and the composer. | Main pane (default) |
-| Step | `$` command or `›` instruction, the real state on the right, an output tail, then actions: Cancel, Inspect output, Run in terminal, Run as command. Interrupted steps and truncated output each get one explanatory line. | Step log |
-| Composer | Shell / Agent mode, a multi-line input (Enter sends, Shift+Enter starts a line, up to six lines), the model in Agent mode, Run / Send / Record or Stop, and a line stating the authority or what is missing. ↑ and ↓ recall earlier commands (or instructions) of the project. | Bottom of the work surface |
+| Step | `$` command or `›` instruction, the real state on the right, an output tail, then actions for historical commands: Inspect output and Run in terminal. Interrupted steps and truncated output each get one explanatory line. | Step log |
+| Composer | Multi-line agent input (Enter sends, Shift+Enter starts a line), model and approval controls, Send or Record, and provider status. ↑ and ↓ recall earlier instructions from the project. | Bottom of the work surface |
 | Agent turn | The request, then the model's text as native Markdown (headings, paragraphs, lists, quotes, inline code, code blocks with Copy) and one line per tool call (what, where, state) in the order produced; two or more successive read-only calls that Foyer ran by policy and that succeeded fold into one activity line ("4 reads", their names, Show/Hide); an approval opens inline under its call, an edit as a numbered diff; failures and the end reason in place; a quiet usage footer when the provider reports usage. | Step log |
 | Inspector | For a tool call: what it is, who authorized it (or why it did not run), its input, what was shown for approval, and the result sent to the model. For a command: process facts (command, folder, environment, origin, PID, exit, forced kill, interruption, duration, line counts, kept versus omitted history) and the complete kept output, virtualized. Esc closes it. | Right of the work surface, on request |
 | Settings | **Save work sessions** switch with its privacy statement, and **Delete all…** (two clicks). **Model provider**: the API key (saved only in the system credential store), what is sent and who pays, and the reasoning effort. | Settings › General, Settings › Agents |
@@ -89,17 +88,12 @@ happens tens of times a day, and its state is shown by text and a static mark.
 
 ## The composer and the agent
 
-The composer has two explicit modes: **Shell** (the default) and **Agent** (⌘/ on macOS,
-Ctrl+/ elsewhere).
+The composer accepts agent instructions. A configured provider and a project folder are
+required to start a turn. While a turn runs, **Stop** ends the turn and its tools. A submitted
+follow-up can queue while the agent is working and no approval is pending.
 
-- Shell: the text is a command line for the user's login shell, run in the project folder.
-- Agent, with a provider set up and a project folder: the text starts an agent turn. The note
-  under the input says who it goes to and the rule (`Anthropic API · <model> · reads run, edits
-  and commands ask first · Local · <folder>`). While the turn runs, the button is **Stop** and
-  the text typed next stays in the composer.
-- Agent without a provider, or without a folder: the text is recorded as **Not sent**, and the
-  note says which is missing. `Run as command` runs it on purpose. A leading `$ ` is the visible
-  escape that runs the rest as a command in either mode.
+Without a configured provider or a project folder, text is recorded as **Not sent**. The
+composer shows the missing setup and the start screen links to Agent settings.
 
 ## Agent turns (milestone 003)
 

@@ -37,6 +37,7 @@ pub enum HugeIcon {
     Minus,
     Monitor,
     Moon,
+    OpenAi,
     Option,
     Palette,
     PanelLeft,
@@ -61,7 +62,8 @@ pub fn hugeicon(icon: HugeIcon) -> Svg {
         | HugeIcon::Antigravity
         | HugeIcon::Claude
         | HugeIcon::ClaudeCode
-        | HugeIcon::Codex => {
+        | HugeIcon::Codex
+        | HugeIcon::OpenAi => {
             format!("icons/brands/{icon:?}.svg")
         }
         _ => format!("icons/hugeicons/{icon:?}.svg"),
@@ -119,6 +121,9 @@ impl AssetSource for HugeiconsAssets {
             }
             "icons/brands/ClaudeCode.svg" => {
                 Some(include_bytes!("../assets/icons/brands/ClaudeCode.svg") as &'static [u8])
+            }
+            "icons/brands/OpenAi.svg" => {
+                Some(include_bytes!("../assets/icons/brands/OpenAi.svg") as &'static [u8])
             }
             "icons/brands/Claude.svg" => {
                 Some(include_bytes!("../assets/icons/brands/Claude.svg") as &'static [u8])

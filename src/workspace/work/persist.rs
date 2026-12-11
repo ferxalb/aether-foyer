@@ -243,15 +243,15 @@ impl WorkSurface {
         }
     }
 
-    /// Deletes every saved session (Settings). Running commands and temporary sessions stay.
+    /// Deletes every saved session (Settings). Running agent turns and temporary sessions stay.
     pub fn delete_all_history(&mut self, cx: &mut Context<Self>) {
         let Some(writer) = &self.storage.writer else {
             return;
         };
         writer.send(Op::DeleteAll);
-        let keep: HashSet<SessionId> = self.runs.keys().map(|(s, _)| *s).collect();
+        let keep = &self.agents.active;
         self.sessions
-            .retain(|s| !s.persistent || keep.contains(&s.id));
+            .retain(|s| !s.persistent || keep.contains_key(&s.id));
         for session in self.sessions.iter_mut().filter(|s| s.persistent) {
             // Still running: it continues, now unsaved, since its file is gone.
             session.persistent = false;
@@ -294,14 +294,10 @@ impl WorkSurface {
         cx.notify();
     }
 
-    /// Quitting: running commands are killed with their process group (dropping a run does
-    /// that) and recorded as interrupted, then queued writes are flushed (bounded wait).
     /// Agent turns are stopped and their running commands killed with their process group
     /// (pids observed in this run, never read back from history).
     pub fn shutdown(&mut self) {
-        let mut interrupted: HashSet<SessionId> =
-            self.runs.drain().map(|((s, _), _run)| s).collect();
-        interrupted.extend(self.stop_all_turns());
+        let interrupted = self.stop_all_turns();
         let now = now_ms();
         for id in interrupted {
             if let Some(session) = self.session_mut(id) {

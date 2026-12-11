@@ -1,13 +1,8 @@
-//! Recalling earlier input with Up and Down, as in a shell. Shell mode recalls commands and
-//! Instruct mode recalls instructions, from all of the project's sessions (restored ones
-//! included), newest first, without repeats. Up starts browsing only from an empty composer,
-//! so it never replaces text being written; Down past the newest entry restores what was there.
-//! A recalled line is only placed in the composer: nothing runs until Enter.
+//! Recalls earlier agent instructions from this project with Up and Down.
 
 use gpui_kit::{Context, Window};
 
 use super::WorkSurface;
-use crate::work::composer::Mode;
 use crate::work::session::StepKind;
 
 pub(super) struct Recall {
@@ -20,7 +15,7 @@ pub(super) struct Recall {
 }
 
 impl WorkSurface {
-    /// Earlier inputs of the current project for the current mode, newest first.
+    /// Earlier inputs of the current project, newest first.
     pub(super) fn recall_entries(&self) -> Vec<String> {
         let Some(project) = self.context.as_ref().map(|c| c.id) else {
             return Vec::new();
@@ -31,16 +26,7 @@ impl WorkSurface {
             .filter(|s| self.owner(s) == Some(project))
             .flat_map(|s| s.steps())
             .filter(|step| step.agent_origin().is_none())
-            .filter(|step| {
-                matches!(
-                    (&step.kind, self.mode),
-                    (StepKind::Command { .. }, Mode::Shell)
-                        | (
-                            StepKind::Instruction { .. } | StepKind::Turn(_),
-                            Mode::Instruct
-                        )
-                )
-            })
+            .filter(|step| matches!(step.kind, StepKind::Instruction { .. } | StepKind::Turn(_)))
             .map(|step| (step.started_ms, step.text()))
             .collect();
         steps.sort_by_key(|(at, _)| std::cmp::Reverse(*at));

@@ -9,16 +9,14 @@ use crate::ui::{
     button::{Button, ButtonSize, ButtonVariant},
     theme::UiTheme,
 };
-use crate::work::composer::Mode;
 
 impl WorkSurface {
-    /// Instructions appear only when a provider is set up; commands always do.
     pub(super) fn render_suggestions(
         &self,
         theme: &UiTheme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
-        let chips = onboarding::suggestions(self.provider.configured())
+        let chips = onboarding::suggestions()
             .enumerate()
             .map(|(index, suggestion)| {
                 let text = suggestion.text;
@@ -43,7 +41,7 @@ impl WorkSurface {
                 div()
                     .text_size(theme.text(12.))
                     .text_color(theme.colors.muted_foreground)
-                    .child("Try one of these"),
+                    .child("Suggested prompts"),
             )
             .child(
                 div()
@@ -61,11 +59,6 @@ impl WorkSurface {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // In shell mode every line already is a command, so the `$` marker would be literal.
-        let text = match (self.mode, text.strip_prefix("$ ")) {
-            (Mode::Shell, Some(command)) => command,
-            _ => text,
-        };
         self.composer
             .update(cx, |input, cx| input.set_value(text, window, cx));
         self.focus_composer = true;

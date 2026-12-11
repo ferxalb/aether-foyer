@@ -2,8 +2,8 @@
 //! actions that apply to it. Output is collapsed to its last lines, where errors usually are.
 
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, Styled as _, div, prelude::FluentBuilder as _, px,
+    Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    Styled as _, div, prelude::FluentBuilder as _, px,
 };
 
 use super::output_view::{format_duration, interruption_text, output_block, truncation_note};
@@ -23,7 +23,11 @@ pub(super) const EXPANDED_LINES: usize = 400;
 
 impl WorkSurface {
     /// A command or recorded instruction: its line, real state and any explanation.
-    pub(super) fn render_step_head(&self, step: &Step, theme: &UiTheme) -> gpui_kit::Stateful<gpui_kit::Div> {
+    pub(super) fn render_step_head(
+        &self,
+        step: &Step,
+        theme: &UiTheme,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
         let command = matches!(step.kind, StepKind::Command { .. });
         let glyph = if command { "$" } else { "›" };
         let text = div()
@@ -93,7 +97,12 @@ impl WorkSurface {
             .ml(px(24.))
             .flex()
             .flex_col()
-            .children(more.map(|more| div().flex().ml(px(-8.)).child(tagged("work-more", id as usize, more))))
+            .children(more.map(|more| {
+                div()
+                    .flex()
+                    .ml(px(-8.))
+                    .child(tagged("work-more", id as usize, more))
+            }))
             .child(output_block(&lines, theme))
     }
 
@@ -108,14 +117,6 @@ impl WorkSurface {
         let key = id as usize;
         // Ghost buttons carry their own padding; pull them back so labels align with the text.
         let mut row = div().ml(px(16.)).flex().items_center().gap(theme.space(1.));
-        if step.state.is_running() && !step.cancel_requested {
-            let cancel = Button::new(("work-cancel", key))
-                .variant(ButtonVariant::Outline)
-                .size(ButtonSize::Xs)
-                .label("Cancel")
-                .on_click(cx.listener(move |this, _, _, cx| this.cancel(session, id, cx)));
-            row = row.child(tagged("work-cancel", key, cancel));
-        }
         if self.expanded.contains(&(session, id)) {
             row = row.child(
                 quiet_button(("work-less", key), "Show less".into(), theme).on_click(cx.listener(
@@ -144,15 +145,13 @@ impl WorkSurface {
             );
             row = row.child(tagged("work-inspect", key, inspect));
         }
-        self.text_actions(row, session, step, theme, cx)
+        self.text_actions(row, step, theme, cx)
     }
 
-    /// Actions that reuse the submitted text: run it in a terminal, or run an instruction as a
-    /// command. Both are explicit user decisions, never automatic.
+    /// Historical commands can be reopened in a terminal.
     fn text_actions(
         &self,
         row: gpui_kit::Div,
-        session: SessionId,
         step: &Step,
         theme: &UiTheme,
         cx: &mut Context<Self>,
@@ -160,24 +159,20 @@ impl WorkSurface {
         let key = step.id as usize;
         let text = step.text().to_string();
         let project = self.context.as_ref().map(|c| c.id);
-        match &step.state {
-            StepState::NotSent => {
-                let run = quiet_button(("work-as-command", key), "Run as command".into(), theme)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.run_as_command(session, text.clone(), cx)
-                    }));
-                row.child(tagged("work-as-command", key, run))
+        match &step.kind {
+            StepKind::Command { .. } if !step.state.is_running() => {
+                row.when_some(project, |row, project| {
+                    let open =
+                        quiet_button(("work-in-terminal", key), "Run in terminal".into(), theme)
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(WorkEvent::OpenInTerminal {
+                                    project,
+                                    line: text.clone(),
+                                })
+                            }));
+                    row.child(tagged("work-in-terminal", key, open))
+                })
             }
-            state if !state.is_running() => row.when_some(project, |row, project| {
-                let open = quiet_button(("work-in-terminal", key), "Run in terminal".into(), theme)
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(WorkEvent::OpenInTerminal {
-                            project,
-                            line: text.clone(),
-                        })
-                    }));
-                row.child(tagged("work-in-terminal", key, open))
-            }),
             _ => row,
         }
     }

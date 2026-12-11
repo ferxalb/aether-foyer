@@ -125,38 +125,29 @@ pub fn validate_folder(path: &Path) -> Result<(), String> {
 pub struct Suggestion {
     pub label: &'static str,
     pub text: &'static str,
-    /// Needs a configured agent (an instruction rather than a `$ command`).
-    pub needs_agent: bool,
 }
 
 const SUGGESTIONS: [Suggestion; 4] = [
     Suggestion {
         label: "Explore the architecture",
         text: "Give me an overview of this project's architecture: the main modules, how they fit together and where to start reading.",
-        needs_agent: true,
     },
     Suggestion {
-        label: "Inspect the repository",
-        text: "Summarize what this repository contains and point out anything that looks unfinished.",
-        needs_agent: true,
+        label: "Find how to run tests",
+        text: "Find the project’s test instructions and tell me how to run the main test suite.",
     },
     Suggestion {
-        label: "Check repository status",
-        text: "$ git status --short --branch",
-        needs_agent: false,
+        label: "Summarize local changes",
+        text: "Review the working tree and summarize the changes by area.",
     },
     Suggestion {
-        label: "Show recent history",
-        text: "$ git log --oneline -n 10",
-        needs_agent: false,
+        label: "Summarize recent commits",
+        text: "Summarize the most recent commits and explain what changed.",
     },
 ];
 
-/// The suggestions that can work right now: commands always, instructions only with an agent.
-pub fn suggestions(agent_ready: bool) -> impl Iterator<Item = &'static Suggestion> {
-    SUGGESTIONS
-        .iter()
-        .filter(move |s| agent_ready || !s.needs_agent)
+pub fn suggestions() -> impl Iterator<Item = &'static Suggestion> {
+    SUGGESTIONS.iter()
 }
 
 const SAMPLE_NAME: &str = "foyer-sample";
@@ -281,17 +272,9 @@ mod tests {
     }
 
     #[test]
-    fn instructions_need_an_agent_and_commands_do_not() {
-        assert!(suggestions(false).all(|s| !s.needs_agent));
-        assert!(suggestions(false).count() >= 1);
-        assert!(suggestions(true).any(|s| s.needs_agent));
-        assert!(suggestions(true).all(|s| !s.text.is_empty() && !s.label.is_empty()));
-        for s in SUGGESTIONS.iter().filter(|s| !s.needs_agent) {
-            assert!(
-                s.text.starts_with("$ "),
-                "commands use the composer's `$` prefix"
-            );
-        }
+    fn suggested_prompts_have_labels_and_text() {
+        assert_eq!(suggestions().count(), 4);
+        assert!(suggestions().all(|s| !s.text.is_empty() && !s.label.is_empty()));
     }
 
     #[test]

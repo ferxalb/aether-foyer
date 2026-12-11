@@ -1,19 +1,13 @@
 //! The work surface through the user's paths: typing in the composer and pressing Enter, the
-//! real key bindings, and mouse clicks on the rendered buttons. Commands are real processes
-//! run by `/bin/sh`; nothing is mocked.
+//! real key bindings, and mouse clicks on the rendered buttons.
 
 use super::super::test_support::*;
 use super::super::*;
 use super::{Inspect, WorkSurface};
+use crate::work::WorkSession;
 use crate::work::session::StepState;
-use crate::work::{SessionStatus, WorkSession};
 use gpui_kit::{TestAppContext, VisualTestContext};
 
-pub(super) const MODE_KEY: &str = if cfg!(target_os = "macos") {
-    "cmd-/"
-} else {
-    "ctrl-/"
-};
 pub(super) const VIEW_KEY: &str = if cfg!(target_os = "macos") {
     "cmd-j"
 } else {
@@ -67,14 +61,62 @@ pub(super) fn submit(cx: &mut VisualTestContext, text: &str) {
     draw(cx);
 }
 
-pub(super) fn wait_state(
+/// Seeds a command from an older Work session without starting a process.
+pub(super) fn historical_command(
     view: &Entity<Workspace>,
     cx: &mut VisualTestContext,
-    step: u32,
-    done: fn(&StepState) -> bool,
+    line: &str,
+    output: &str,
+    code: i32,
 ) {
-    wait_for(cx, "step state", |cx| {
-        state(view, cx, step).is_some_and(|s| done(&s))
+    use crate::work::event::{Event, ExitFacts, Origin, Stream};
+    work(view, cx).update(cx, |w, cx| {
+        let context = w.context.as_ref().unwrap();
+        let cwd = context.folder.as_deref().unwrap().display().to_string();
+        let id = w.ensure_session(context.id).unwrap();
+        let session = w.session_mut(id).unwrap();
+        let step = session.next_step_id();
+        let now = crate::work::now_ms();
+        session
+            .apply(
+                now,
+                Event::CommandStarted {
+                    step,
+                    line: line.into(),
+                    cwd,
+                    environment: "local".into(),
+                    origin: Origin::User,
+                    pid: 1,
+                },
+            )
+            .unwrap();
+        if !output.is_empty() {
+            session
+                .apply(
+                    now,
+                    Event::Output {
+                        step,
+                        stream: Stream::Stdout,
+                        text: output.into(),
+                    },
+                )
+                .unwrap();
+        }
+        session
+            .apply(
+                now,
+                Event::CommandExited {
+                    step,
+                    exit: ExitFacts {
+                        code: Some(code),
+                        ..ExitFacts::default()
+                    },
+                },
+            )
+            .unwrap();
+        w.persist(id, true);
+        w.save_selection();
+        cx.notify();
     });
     draw(cx);
 }
@@ -112,78 +154,30 @@ pub(super) fn composer_focused(view: &Entity<Workspace>, cx: &mut VisualTestCont
 }
 
 #[gpui_kit::test]
-fn typed_commands_report_real_output_success_and_failure(cx: &mut TestAppContext) {
-    let (view, cx, dir) = work_project(cx, "work-run");
-    assert!(
-        view.read_with(cx, |t, cx| t.work_visible(cx)),
-        "work is the default view"
-    );
-    assert!(composer_focused(&view, cx), "the composer has the keyboard");
-    submit(cx, "pwd; echo oops >&2");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
-    let text = with_session(&view, cx, |s| s.step(1).unwrap().output.text());
-    let real = std::fs::canonicalize(&dir).unwrap();
-    assert!(
-        text.contains(&real.display().to_string()) || text.contains(&dir.display().to_string()),
-        "{text}"
-    );
-    assert!(text.lines().any(|l| l == "oops"), "stderr kept: {text}");
-    submit(cx, "exit 3");
-    wait_state(&view, cx, 2, |s| *s == StepState::Failed { code: 3 });
-    assert_eq!(
-        with_session(&view, cx, WorkSession::status),
-        SessionStatus::Failed
-    );
-    let id = with_session(&view, cx, |s| s.id.0);
-    assert!(
-        cx.debug_bounds(Box::leak(format!("work-session-row-{id}").into_boxed_str()))
-            .is_some(),
-        "listed in the sidebar"
-    );
-}
-
-#[gpui_kit::test]
-fn cancel_button_ends_the_process_and_only_then_reports_cancelled(cx: &mut TestAppContext) {
-    let (view, cx, _) = work_project(cx, "work-cancel");
-    submit(cx, "echo up; sleep 30");
-    wait_for(cx, "output", |cx| {
-        with_session(&view, cx, |s| s.step(1).unwrap().output.text() == "up")
-    });
-    draw(cx);
-    let pid = with_session(&view, cx, |s| s.step(1).unwrap().pid.unwrap());
-    click(cx, "work-cancel-1");
-    let requested = with_session(&view, cx, |s| s.step(1).unwrap().cancel_requested);
-    assert!(requested, "the click requested cancellation");
-    wait_state(&view, cx, 1, |s| *s == StepState::Cancelled);
-    let alive = std::process::Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .status()
-        .unwrap();
-    assert!(
-        !alive.success(),
-        "the process group is gone once Cancelled is shown"
-    );
-    assert!(
-        cx.debug_bounds("work-cancel-1").is_none(),
-        "no cancel button on a finished step"
-    );
-}
-
-#[gpui_kit::test]
-fn instructions_are_recorded_never_executed_unless_the_user_runs_them(cx: &mut TestAppContext) {
+fn composer_records_shell_like_text_as_an_instruction(cx: &mut TestAppContext) {
     let (view, cx, dir) = work_project(cx, "work-instruct");
     let marker = dir.join("ran");
-    cx.simulate_keystrokes(MODE_KEY);
-    submit(cx, &format!("touch {}", marker.display()));
+    let prompt = format!("$ touch {}", marker.display());
+    submit(cx, &prompt);
     assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    assert!(!marker.exists(), "an instruction never reaches a shell");
-    click(cx, "work-as-command-1");
-    wait_state(&view, cx, 2, |s| *s == StepState::Succeeded);
-    assert!(marker.exists(), "the explicit action ran it");
-    // `$ ` in Instruct mode is the visible escape to a command.
-    submit(cx, "$ echo escaped");
-    wait_state(&view, cx, 3, |s| *s == StepState::Succeeded);
+    assert_eq!(
+        with_session(&view, cx, |s| s.step(1).unwrap().text().to_owned()),
+        prompt
+    );
+    assert!(!marker.exists());
+    assert!(cx.debug_bounds("work-as-command-1").is_none());
+}
+
+#[gpui_kit::test]
+fn setup_opens_agent_settings(cx: &mut TestAppContext) {
+    let (view, cx, _) = work_project(cx, "work-empty");
+    let row = cx.debug_bounds("work-configure-agent").expect("setup row");
+    cx.simulate_click(
+        gpui_kit::point(row.left() + gpui_kit::px(24.), row.center().y),
+        Default::default(),
+    );
+    draw(cx);
+    assert!(view.read_with(cx, |w, _| matches!(w.settings, Some(Section::Agents))));
 }
 
 #[gpui_kit::test]
@@ -229,8 +223,7 @@ fn terminals_stay_one_shortcut_away_with_focus_following(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn a_finished_command_reruns_in_a_real_terminal_on_request(cx: &mut TestAppContext) {
     let (view, cx, _) = work_project(cx, "work-in-terminal");
-    submit(cx, "echo again");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    historical_command(&view, cx, "echo again", "again", 0);
     click(cx, "work-in-terminal-1");
     draw(cx);
     let command = view.read_with(cx, |t, _| {
@@ -246,8 +239,8 @@ fn a_finished_command_reruns_in_a_real_terminal_on_request(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn inspector_opens_from_a_step_and_escape_closes_it(cx: &mut TestAppContext) {
     let (view, cx, _) = work_project(cx, "work-inspect");
-    submit(cx, "seq 1 50");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    let output = (1..=50).map(|n| format!("{n}\n")).collect::<String>();
+    historical_command(&view, cx, "seq 1 50", &output, 0);
     click(cx, "work-inspect-1");
     let work = work(&view, cx);
     assert!(matches!(
@@ -265,25 +258,12 @@ fn inspector_opens_from_a_step_and_escape_closes_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_missing_folder_is_a_failed_start_not_a_silent_no_op(cx: &mut TestAppContext) {
-    let (view, cx, dir) = work_project(cx, "work-missing");
-    std::fs::remove_dir_all(&dir).unwrap();
-    submit(cx, "echo hi");
-    match state(&view, cx, 1) {
-        Some(StepState::NotStarted { error }) => {
-            assert!(error.contains("Folder not found"), "{error}")
-        }
-        other => panic!("expected NotStarted, got {other:?}"),
-    }
-}
-
-#[gpui_kit::test]
 fn new_session_shortcut_starts_a_fresh_session_and_the_sidebar_returns_to_the_old_one(
     cx: &mut TestAppContext,
 ) {
     let (view, cx, _) = work_project(cx, "work-sessions");
     submit(cx, "echo first");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     let first = with_session(&view, cx, |s| s.id);
     let new_key = if cfg!(target_os = "macos") {
         "cmd-shift-n"
@@ -302,7 +282,7 @@ fn new_session_shortcut_starts_a_fresh_session_and_the_sidebar_returns_to_the_ol
 fn the_keyboard_stays_with_the_composer_after_clicks_and_settings(cx: &mut TestAppContext) {
     let (view, cx, _) = work_project(cx, "work-focus");
     submit(cx, "echo one");
-    wait_state(&view, cx, 1, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 1), Some(StepState::NotSent));
     // A click on the log itself (not a control) must not hand focus to the window root.
     let log = cx.debug_bounds("work-log").expect("log on screen");
     cx.simulate_click(
@@ -330,7 +310,7 @@ fn the_keyboard_stays_with_the_composer_after_clicks_and_settings(cx: &mut TestA
         "leaving settings returns to the composer"
     );
     submit(cx, "echo two");
-    wait_state(&view, cx, 2, |s| *s == StepState::Succeeded);
+    assert_eq!(state(&view, cx, 2), Some(StepState::NotSent));
 }
 
 #[gpui_kit::test]
@@ -339,14 +319,14 @@ fn the_composer_model_menu_changes_reasoning_effort(cx: &mut TestAppContext) {
     let work = work(&view, cx);
     cx.update(|_, cx| {
         work.update(cx, |work, cx| {
-            work.provider.switch_kind(super::provider_kind::ProviderKind::OpenAi);
+            work.provider
+                .switch_kind(super::provider_kind::ProviderKind::OpenAi);
             work.provider.base_url = "http://localhost:11434/v1".into();
             work.provider.model = "gpt-6-luna".into();
             work.provider.effort = Some("medium".into());
             cx.notify();
         });
     });
-    cx.simulate_keystrokes(MODE_KEY);
     draw(cx);
     click(cx, "work-model-menu");
     cx.simulate_keystrokes("right down enter");
@@ -386,7 +366,10 @@ fn agents_settings_add_models_to_the_selected_compatible_endpoint(cx: &mut TestA
         assert_eq!(work.provider.models(), vec!["qwen3:8b", "llama3.2"]);
         assert_eq!(work.provider.model, "llama3.2");
         assert!(work.provider_inputs.model.read(cx).value().is_empty());
-        assert_eq!(work.provider.effective_api(), crate::harness::openai::Api::Responses);
+        assert_eq!(
+            work.provider.effective_api(),
+            crate::harness::openai::Api::Responses
+        );
     });
 }
 
@@ -400,7 +383,6 @@ fn agent_provider_picker_selects_built_in_openai_after_a_custom_endpoint(cx: &mu
             work.apply_model("llama3.2", window, cx);
         });
     });
-    cx.simulate_keystrokes(MODE_KEY);
     draw(cx);
     click(cx, "agent-provider-picker");
     click(cx, "agent-provider-OpenAI");

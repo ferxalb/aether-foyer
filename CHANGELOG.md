@@ -4,7 +4,15 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Terminal tabs.** Removed the extra gap between the window header and the terminal tab bar.
+
 ### Changed
+
+- **Agent provider picker.** OpenAI and Anthropic use their brand marks. The composer shows the current credential status, and the picker lists which providers have saved keys.
+
+- **Work opens directly to the agent composer.** The start screen offers agent prompts and a shortcut to agent settings. Run shell commands in Terminals. Existing work-session command history remains available.
 
 - **v0.0.6 release preparation.** Updated the package and lockfile versions, the issue-report version prompt and known-issues scope, and drafted the v0.0.6 release notes. The release has not been published.
 

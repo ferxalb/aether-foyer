@@ -32,7 +32,11 @@ impl Workspace {
                     let line = line.clone();
                     this.launch_command(&line, *project, window, cx);
                 }
-                WorkEvent::ShowTerminals(project) => this.set_project_view(*project, true, cx),
+                WorkEvent::OpenAgentSettings => {
+                    this.settings = Some(Section::Agents);
+                    this.usage.open = false;
+                    cx.notify();
+                }
             },
         )
     }
