@@ -4,19 +4,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
-### Fixed
-
-- **Terminal tabs.** Removed the extra gap between the window header and the terminal tab bar.
-
-### Changed
-
-- **Agent provider picker.** OpenAI and Anthropic use their brand marks. The composer shows the current credential status, and the picker lists which providers have saved keys.
-
-- **Work opens directly to the agent composer.** The start screen offers agent prompts and a shortcut to agent settings. Run shell commands in Terminals. Existing work-session command history remains available.
-
-- **v0.0.6 release preparation.** Updated the package and lockfile versions, the issue-report version prompt and known-issues scope, and drafted the v0.0.6 release notes. The release has not been published.
-
-## [0.0.6] - 2026-12-09
+## [0.0.6] - 2026-12-11
 
 ### Added
 
@@ -30,6 +18,8 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Changed
 
+- **Agent provider picker.** OpenAI and Anthropic use their brand marks. The composer shows the current credential status, and the picker lists which providers have saved keys.
+- **Work opens directly to the agent composer.** The start screen offers agent prompts and a shortcut to agent settings. Run shell commands in Terminals. Existing work-session command history remains available.
 - **Terminal rendering and workspace hot-path performance (`src/terminal_view.rs`, `paint.rs`, `input.rs`, `src/workspace/projects.rs`, `work_store.rs`, `work/mod.rs`, `src/work/store/load.rs`).**
   - Cached `literal_mono_features()` in a `OnceLock` instead of allocating a new `Arc<Vec<_>>` per text run per frame.
   - Trimmed trailing spaces from non-decorated terminal text runs before shaping, built `Run.text` in a single `String` allocation, and switched find-match highlighting in `snapshot()` to binary search (`partition_point`) over sorted matches.
@@ -40,6 +30,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Fixed
 
+- **Terminal tabs.** Removed the extra gap between the window header and the terminal tab bar.
 - **Long agent turns no longer stop at Foyer's estimate (`src/harness/projector/fit.rs`, `context.rs`).** Foyer estimates context as bytes ÷ 3, which on code and JSON is often about twice what the provider counts. A single long turn was stopped at an estimated 150k tokens ("This turn needs about … tokens of context"), although its real prompt was well below that and below OpenAI's 100k compaction threshold, so the provider's own compaction never ran. Before stopping a turn, Foyer now runs two steps. First, it leaves out every earlier turn (with the usual note and digest) and scales the estimate by the ratio the provider reported for the turn's last request; if that fits, the request is sent. Otherwise, it replaces the tool results of the turn's oldest requests with a short note, eight requests at a time, and always keeps the last two whole. Calls and text are never removed, and the projection stays a pure function of the log. The window logic and the evaluator's `window_only` baseline are unchanged. Three tests in `projector::fit::tests` passed, and the full debug suite passed (839 passed, 0 failed, 8 ignored).
 - **Turn-queue test fixed (`agent_tests.rs`).** `instruction_submitted_while_streaming_queues_and_runs_after_turn_finishes` built its slow reply with no completion event. So the first turn failed, and by design that dropped the queued instruction; the test then timed out waiting for the second turn. The test now uses `scripted::paced`, which ends with the completion. The code under test did not change. A full `cargo test --locked` run outside the sandbox reported 835 passed, 1 failed (this test) and 8 ignored before the fix. After it the run reported 836 passed, 0 failed and 8 ignored; that run includes the new auto mode tests.
 - **Sandboxed commands can open pseudo-terminals.** The macOS sandbox profile now allows `/dev/ptmx`, so test suites that spawn PTYs no longer fail with `PermissionDenied` when an agent runs them. Nested sandboxes remain impossible under Seatbelt; those commands now get the `sandbox: false` hint above.

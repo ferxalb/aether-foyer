@@ -70,7 +70,7 @@ impl Brain {
         self.seen.lock().unwrap().clone()
     }
 
-    /// The most requests in the provider at the same moment.
+    /// The most sub-agent requests in the provider at the same moment.
     pub fn peak(&self) -> usize {
         self.peak.load(Ordering::SeqCst)
     }
@@ -87,13 +87,15 @@ impl Provider for Brain {
 
     fn stream(&self, request: &ModelRequest, cancel: &Cancel, out: &mut dyn FnMut(StreamEvent)) {
         self.seen.lock().unwrap().push(request.clone());
+        if !is_child(request) {
+            Scripted::new(vec![(self.decide)(request)]).stream(request, cancel, out);
+            return;
+        }
         let now = self.active.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
-        if self.gate > 0 && is_child(request) && round(request) == 0 {
+        if self.gate > 0 && round(request) == 0 {
             let start = Instant::now();
-            while self.active.load(Ordering::SeqCst) < self.gate
-                && start.elapsed() < Duration::from_secs(5)
-            {
+            while self.peak() < self.gate && start.elapsed() < Duration::from_secs(5) {
                 std::thread::sleep(Duration::from_millis(5));
             }
         }
