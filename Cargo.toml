@@ -1,0 +1,61 @@
+[package]
+name = "aether-foyer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Project-first desktop shell with integrated terminals and coding agents"
+license = "Apache-2.0"
+repository = "https://github.com/ferxalb/aether-foyer"
+readme = "README.md"
+
+[dependencies]
+web-time = "1.1"
+alacritty_terminal = { version = "=0.26.0", default-features = false }
+portable-pty = "=0.9.0"
+async-channel = "2"
+serde_json = "1"
+# Model provider transport: blocking HTTP over rustls with the platform trust store, run on its own thread.
+ureq = { version = "2.12", default-features = false, features = ["tls", "native-certs"] }
+# Line diffs for proposed file changes.
+similar = "2.7"
+# Content fingerprints that approvals bind to.
+sha2 = "0.10"
+# Update manifest signatures (minisign, same scheme and keys as Tauri's updater).
+minisign-verify = "0.2"
+base64 = "0.22"
+# Unpack the verified update archive (gzip + tar); nothing else is read from it.
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+# Unpack the verified Windows update archive (zip, deflate via flate2 only); nothing else is read from it.
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
+# Repository retrieval: ripgrep's walker (.gitignore, .ignore and exclude rules, globs) and matcher.
+ignore = "0.4.35"
+regex = "1.13"
+# Pixel buffer for the ambient dither (the same `image` GPUI links; features stay GPUI's).
+image = { version = "0.25", default-features = false }
+memchr = "2.8"
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit"] }
+gpui-kit = { version = "=0.10.0", default-features = false, features = ["component"] }
+# Native macOS title bar geometry (the one crate allowed `unsafe`, to read the window's NSView).
+native-titlebar = { path = "crates/native-titlebar" }
+
+[dev-dependencies]
+gpui-kit = { version = "=0.10.0", default-features = false, features = ["component", "test-support"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "abort"
+
+# Metal shader fix for frames with more than ~512 sprites; see vendor/gpui-pre-apple/PATCHED.md
+[patch.crates-io]
+gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
+# Bound unterminated OSC payloads without replacing the VT engine.
+vte = { path = "vendor/vte" }
+
+# `cargo bench`: GPUI-free core benchmarks (PTY latency, VT throughput, grid walk, search).
+[[bench]]
+name = "core"
+harness = false

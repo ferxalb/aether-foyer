@@ -1,0 +1,42 @@
+name: Published installers
+
+# Manual re-check of a published release (the release workflow already runs this once).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published stable or RC release (empty selects latest stable)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh scripts/tests/published_dmg.sh "$TAG"
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh scripts/tests/published_setup.sh "$TAG"

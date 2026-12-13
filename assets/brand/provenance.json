@@ -1,0 +1,9 @@
+{
+  "use_case": "logo-brand",
+  "source": "foyer-icon.svg",
+  "description": "Two nested ivory architectural thresholds on a graphite rounded square, with light spilling from the inner opening.",
+  "transparent_background": true,
+  "master": "foyer.png",
+  "macos": "Foyer.icns",
+  "packaging": "PNG rasterized from foyer-icon.svg with qlmanage; ICNS sizes generated with ~80.5% macOS tile margin using sips and iconutil"
+}

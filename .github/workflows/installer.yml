@@ -1,0 +1,23 @@
+name: Release tooling
+on:
+  push:
+    paths: ["scripts/**", ".github/workflows/installer.yml", ".github/workflows/release.yml"]
+  pull_request:
+    paths: ["scripts/**", ".github/workflows/installer.yml", ".github/workflows/release.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    strategy:
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Shell syntax
+        run: for f in scripts/release/*.sh scripts/tests/*.sh; do sh -n "$f"; done
+      - name: Release tooling tests (packaging and disk image)
+        run: sh scripts/tests/run.sh

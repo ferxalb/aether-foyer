@@ -1,0 +1,106 @@
+name: macOS universal CI
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  MACOSX_DEPLOYMENT_TARGET: "12.0"
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+            arch: arm64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read package version for build checks
+        run: |
+          version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
+          if [ -n "$RELEASE_TAG" ]; then test "$RELEASE_TAG" = "v$version"; fi
+          echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Test bounded VT parser
+        run: cargo test --locked --manifest-path vendor/vte/Cargo.toml --features ansi --lib
+      - name: Test application natively
+        run: cargo test --locked --target '${{ matrix.target }}'
+      - name: Build native release
+        run: cargo build --release --locked --target '${{ matrix.target }}'
+      - name: Check native executable version and architecture
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          binary="target/$TARGET/release/aether-foyer"
+          test "$("$binary" --version)" = "aether-foyer ${RELEASE_TAG#v}"
+          test "$(lipo -archs "$binary")" = "$ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slice-${{ matrix.arch }}
+          path: target/${{ matrix.target }}/release/aether-foyer
+          if-no-files-found: error
+
+  package:
+    needs: native
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read package version for build checks
+        run: |
+          version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
+          if [ -n "$RELEASE_TAG" ]; then test "$RELEASE_TAG" = "v$version"; fi
+          echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test release tooling
+        run: sh scripts/tests/run.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: slice-arm64
+          path: target/aarch64-apple-darwin/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: slice-x86_64
+          path: target/x86_64-apple-darwin/release
+      - name: Package universal app
+        run: |
+          chmod +x target/*-apple-darwin/release/aether-foyer
+          sh scripts/release/package.sh "$RELEASE_TAG"
+      - name: Package the disk image
+        run: sh scripts/release/package_dmg.sh "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: dist/*
+          if-no-files-found: error

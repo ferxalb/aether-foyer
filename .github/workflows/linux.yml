@@ -1,0 +1,105 @@
+name: Linux CI
+
+# Build and test the portable archive. Only the release workflow signs and publishes it.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: No generated build artifacts are tracked
+        run: sh scripts/check_tracked_artifacts.sh
+      - name: Install GPUI and sandbox dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libxcb1-dev libxcb-xkb-dev libx11-xcb-dev \
+            libfontconfig1-dev libvulkan-dev xvfb xauth mesa-vulkan-drivers bubblewrap apparmor
+      - name: Allow user namespaces for Bubblewrap on the Ubuntu runner
+        run: |
+          sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+      - name: Verify Linux command sandbox
+        run: bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net --die-with-parent -- /bin/true
+      - name: Check remote and packaging scripts parse
+        run: |
+          for f in scripts/remote/headless.sh scripts/release/package_linux.sh; do sh -n "$f"; done
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test bounded VT parser
+        run: cargo test --locked --manifest-path vendor/vte/Cargo.toml --features ansi --lib
+      - name: Test application
+        run: cargo test --locked
+      - name: Windows update path with temporary minisign keys
+        run: |
+          sudo apt-get install -y --no-install-recommends minisign zip
+          sh scripts/tests/sign_update_test.sh
+          sh scripts/tests/update_zip_fixture.sh "$RUNNER_TEMP/update-fixture"
+          FOYER_UPDATE_FIXTURE="$RUNNER_TEMP/update-fixture" cargo test --locked update::fixture_tests -- --nocapture
+      - name: Build release
+        id: release
+        if: ${{ success() || (!cancelled() && github.event_name == 'workflow_dispatch') }}
+        run: cargo build --release --locked
+      - name: Check executable version
+        run: |
+          version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
+          test "$(target/release/aether-foyer --version)" = "aether-foyer $version"
+      - name: Package and test the extracted Linux executable
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          version=$(. scripts/release/lib.sh; cargo_version Cargo.toml)
+          tag=v$version
+          if [ -n "$RELEASE_TAG" ]; then test "$tag" = "$RELEASE_TAG"; fi
+          file target/release/aether-foyer | grep -q 'ELF 64-bit.*x86-64'
+          sh scripts/release/package_linux.sh target/release/aether-foyer linuxdist
+          sh scripts/tests/linux_archive.sh "$tag" linuxdist
+      - uses: actions/upload-artifact@v4
+        if: inputs.tag != ''
+        with:
+          name: linux-release
+          path: linuxdist/*.tar.gz
+          if-no-files-found: error
+      - name: Measure release performance
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
+        run: sh scripts/perf/baseline.sh "$RUNNER_TEMP/release-performance"
+      - name: Compare deadline overshoot with the previous commit
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
+        run: |
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git rev-parse --verify HEAD^ >/dev/null 2>&1 || { echo "No previous commit yet"; exit 0; }
+          sh scripts/perf/deadline.sh "$RUNNER_TEMP/release-performance/deadline"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+        with:
+          name: release-performance
+          path: ${{ runner.temp }}/release-performance

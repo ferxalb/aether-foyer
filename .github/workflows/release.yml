@@ -1,0 +1,192 @@
+name: Release
+
+# Push a tag such as v0.0.1 and everything else happens here: checks, native builds on both
+# architectures, packaging, signing, publication and a real install test of the published
+# release. The update archives and their signatures are published together with the disk image
+# and the Windows installer new users download.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  MACOSX_DEPLOYMENT_TARGET: "12.0"
+  RELEASE_TAG: ${{ github.ref_name }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag matches Cargo.toml and is on main
+        run: sh scripts/release/verify.sh "$RELEASE_TAG"
+      - id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.verify.outputs.commit }}
+      tag: ${{ github.ref_name }}
+
+  linux:
+    needs: verify
+    uses: ./.github/workflows/linux.yml
+    with:
+      ref: ${{ needs.verify.outputs.commit }}
+      tag: ${{ github.ref_name }}
+
+  windows:
+    needs: verify
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - name: Package the portable zip (the updater archive)
+        run: sh scripts/release/package_windows.sh target/release/aether-foyer.exe windist
+      - name: Build and test the per-user installer
+        run: |
+          choco install nsis --no-progress -y
+          sh scripts/release/package_windows_installer.sh target/release/aether-foyer.exe windist
+          sh scripts/tests/windows_installer_test.sh windist/foyer-"$RELEASE_TAG"-windows-*-setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            windist/*.zip
+            windist/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    # Keep the renamed internal repository from publishing public updates.
+    if: github.repository == 'ferxalb/aether-foyer'
+    needs: [verify, build, windows, linux]
+    runs-on: macos-15
+    # Only tag runs matching v* may read the signing key (environment deployment policy).
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release
+          path: dist
+      - name: Install Minisign
+        run: brew install minisign
+      - name: Test release signing with fixture keys
+        run: sh scripts/tests/sign_update_test.sh
+      - name: Sign installers, updates and SHA256SUMS
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.FOYER_UPDATE_SIGNING_KEY }}
+        run: |
+          set -eu
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "Missing release environment secret FOYER_UPDATE_SIGNING_KEY." >&2
+            exit 1
+          fi
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/foyer-update-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key"
+          unset UPDATE_SIGNING_KEY
+          sh scripts/release/sign_release.sh "$RELEASE_TAG" "$key" dist
+      - name: Write the release notes
+        run: sh scripts/release/notes.sh "$RELEASE_TAG" > "$RUNNER_TEMP/notes.md"
+      - name: Publish release with signed artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$RELEASE_TAG" in
+            *-rc.*) set -- --prerelease --latest=false ;;
+            *) set -- --latest ;;
+          esac
+          gh release create "$RELEASE_TAG" dist/* --verify-tag "$@" \
+            --title "Foyer $RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes.md"
+
+  install-macos:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Mount the published disk image and run the app
+        run: sh scripts/tests/published_dmg.sh "$RELEASE_TAG"
+
+  install-windows:
+    needs: publish
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the published installer, reinstall and uninstall
+        run: sh scripts/tests/published_setup.sh "$RELEASE_TAG"
+
+  install-linux:
+    needs: publish
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and run the published Linux archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign libxkbcommon-x11-0 libx11-xcb1 libwayland-client0 libfontconfig1 libvulkan1
+          archive="foyer-$RELEASE_TAG-linux-x86_64.tar.gz"
+          gh release download "$RELEASE_TAG" --pattern "$archive" --pattern "$archive.minisig" --dir linuxdist
+          minisign -V -H -p foyer.pub -m "linuxdist/$archive"
+          sh scripts/tests/linux_archive.sh "$RELEASE_TAG" linuxdist

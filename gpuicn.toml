@@ -1,0 +1,8 @@
+version = 2
+registry = "https://raw.githubusercontent.com/karyalabs/gpuicn/v0.13.8/site/pages/r"
+output = "src/ui"
+
+[theme]
+base_color = "neutral"
+radius = "0.5rem"
+appearance = "dark"
