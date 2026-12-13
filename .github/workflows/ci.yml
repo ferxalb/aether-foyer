@@ -62,7 +62,7 @@ jobs:
           binary="target/$TARGET/release/aether-foyer"
           test "$("$binary" --version)" = "aether-foyer ${RELEASE_TAG#v}"
           test "$(lipo -archs "$binary")" = "$ARCH"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: slice-${{ matrix.arch }}
           path: target/${{ matrix.target }}/release/aether-foyer
@@ -99,7 +99,7 @@ jobs:
           sh scripts/release/package.sh "$RELEASE_TAG"
       - name: Package the disk image
         run: sh scripts/release/package_dmg.sh "$RELEASE_TAG"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: verified-release
           path: dist/*

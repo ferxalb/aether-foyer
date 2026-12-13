@@ -83,7 +83,7 @@ jobs:
           file target/release/aether-foyer | grep -q 'ELF 64-bit.*x86-64'
           sh scripts/release/package_linux.sh target/release/aether-foyer linuxdist
           sh scripts/tests/linux_archive.sh "$tag" linuxdist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: inputs.tag != ''
         with:
           name: linux-release
@@ -98,7 +98,7 @@ jobs:
           git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
           git rev-parse --verify HEAD^ >/dev/null 2>&1 || { echo "No previous commit yet"; exit 0; }
           sh scripts/perf/deadline.sh "$RUNNER_TEMP/release-performance/deadline"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         with:
           name: release-performance
