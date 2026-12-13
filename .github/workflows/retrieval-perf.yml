@@ -60,7 +60,7 @@ jobs:
       - name: Compare pre-Phase II and current tool use over 120-turn sessions
         shell: bash
         run: sh scripts/perf/efficiency.sh "$RUNNER_TEMP/retrieval"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: retrieval-${{ matrix.os }}
@@ -94,7 +94,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/evaluator"
           cargo run --release --locked -- --agent-eval --perf-samples 1 --json "$RUNNER_TEMP/evaluator/eval.json" | tee "$RUNNER_TEMP/evaluator/eval.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: evaluator-${{ matrix.os }}
