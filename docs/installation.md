@@ -22,17 +22,17 @@ Starting with `v0.1.0`, download your package and its matching `.minisig` file t
 For example, run the command for your platform in the download directory, substituting the exact version you selected.
 
 ```sh
-minisign -V -H -p foyer.pub -m foyer-v0.1.0-macos-universal.dmg
+minisign -V -H -p foyer.pub -m foyer-v0.1.0-macos-universal.dmg -x foyer-v0.1.0-macos-universal.dmg.minisig
 ```
 
 ```powershell
-minisign -V -H -p foyer.pub -m foyer-v0.1.0-windows-x86_64-setup.exe
+minisign -V -H -p foyer.pub -m foyer-v0.1.0-windows-x86_64-setup.exe -x foyer-v0.1.0-windows-x86_64-setup.exe.minisig
 ```
 
 Check the signed comment against the expected tag and file name. Stop if verification fails or the release differs. When verifying a complete release, download all five packages, `latest.json`, `SHA256SUMS` and `SHA256SUMS.minisig`. On macOS run both checks.
 
 ```sh
-minisign -V -H -p foyer.pub -m SHA256SUMS && shasum -a 256 -c SHA256SUMS
+minisign -V -H -p foyer.pub -m SHA256SUMS -x SHA256SUMS.minisig && shasum -a 256 -c SHA256SUMS
 ```
 
 The signature authenticates the checksum list. Checksums alone only detect differences. Minisign does not remove Gatekeeper or SmartScreen warnings.
@@ -66,7 +66,7 @@ Place a trusted copy of [foyer.pub](../foyer.pub) alongside the archive and sign
 ```sh
 tag=v0.1.0
 name="foyer-$tag-linux-x86_64"
-minisign -V -H -p foyer.pub -m "$name.tar.gz"
+minisign -V -H -p foyer.pub -m "$name.tar.gz" -x "$name.tar.gz.minisig"
 ```
 
 After successful verification, extract into a fresh directory and launch as your normal user.

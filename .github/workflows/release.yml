@@ -188,5 +188,5 @@ jobs:
           sudo apt-get install -y --no-install-recommends minisign libxkbcommon-x11-0 libx11-xcb1 libwayland-client0 libfontconfig1 libvulkan1
           archive="foyer-$RELEASE_TAG-linux-x86_64.tar.gz"
           gh release download "$RELEASE_TAG" --pattern "$archive" --pattern "$archive.minisig" --dir linuxdist
-          minisign -V -H -p foyer.pub -m "linuxdist/$archive"
+          minisign -V -H -p foyer.pub -m "linuxdist/$archive" -x "linuxdist/$archive.minisig"
           sh scripts/tests/linux_archive.sh "$RELEASE_TAG" linuxdist

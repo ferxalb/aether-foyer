@@ -23,5 +23,7 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ### Fixed
 
+- Verify the exact `.minisig` file even when Minisign defaults to `.minisig2`.
+
 - Linux CI now installs Bubblewrap, grants it user namespaces on the runner and checks it before command tests.
 - Corrected the approval and sandbox documentation, settings descriptions and action inspector to explain Auto, network access and platform limits. Execution rules are unchanged.

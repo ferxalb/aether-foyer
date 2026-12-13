@@ -83,10 +83,10 @@ for file in "$mac.dmg" "$mac.tar.gz" "$win.zip" "$win-setup.exe" "$linux_archive
     shasum -a 256 "$file" | grep -Fxf - SHA256SUMS >/dev/null
 done
 for file in "$mac.dmg" "$win-setup.exe" "$linux_archive" SHA256SUMS; do
-    minisign -V -H -p "$fixture/test.pub" -m "$file"
+    minisign -V -H -p "$fixture/test.pub" -m "$file" -x "$file.minisig"
     cp "$file" original
     printf 'tampered\n' >> "$file"
-    if minisign -V -H -p "$fixture/test.pub" -m "$file"; then
+    if minisign -V -H -p "$fixture/test.pub" -m "$file" -x "$file.minisig"; then
         echo "Accepted modified $file" >&2
         exit 1
     fi
