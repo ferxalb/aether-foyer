@@ -64,7 +64,7 @@ impl Carry {
     }
 
     fn remember(&mut self, chunk: &str) {
-        match chunk.rfind(|c| c == '\n' || c == '\r') {
+        match chunk.rfind(['\n', '\r']) {
             Some(i) => self.tail = chunk[i + 1..].to_string(),
             None => self.tail.push_str(chunk),
         }
@@ -105,9 +105,13 @@ fn key_open(text: &str, mut open: bool) -> bool {
             let Some(h) = after[BEGIN.len()..].find("-----") else {
                 return false;
             };
-            let header_end = BEGIN.len() + h;
-            open = after[..header_end].contains("PRIVATE KEY");
-            rest = &after[header_end + 5..];
+            let label = &after[BEGIN.len()..BEGIN.len() + h];
+            if label.contains(['\n', '\r']) {
+                rest = &after[BEGIN.len() + h + 5..];
+                continue;
+            }
+            open = label.ends_with("PRIVATE KEY");
+            rest = &after[BEGIN.len() + h + 5..];
         }
     }
 }
@@ -151,5 +155,12 @@ mod tests {
         assert!(!last.contains("MIIjkl"), "{last}");
         assert!(last.ends_with("\nafter\n"), "{last}");
         assert_eq!(c.next("tail\n"), "tail\n");
+    }
+
+    #[test]
+    fn malformed_multiline_begin_header_does_not_open_private_key() {
+        let mut c = Carry::default();
+        c.next("-----BEGIN NOT A KEY\nSTILL PRIVATE KEY-----");
+        assert_eq!(c.next("normal output\n"), "normal output\n");
     }
 }

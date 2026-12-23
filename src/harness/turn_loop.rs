@@ -95,8 +95,8 @@ pub struct TurnSetup {
     pub effort: Option<String>,
     pub root: PathBuf,
     pub shell: PathBuf,
-    /// Earlier turns of the session, oldest first (their projections).
-    pub earlier: Vec<Turn>,
+    /// Earlier turns of the session, oldest first (their projections), shared cheaply via `Arc`.
+    pub earlier: Vec<Arc<Turn>>,
     pub instructions: Vec<Instructions>,
     pub attachments: Attached,
     pub limits: Limits,
@@ -222,7 +222,7 @@ fn run_in_root(
     }
     match root {
         Ok(root) => {
-            let earlier: Vec<&Turn> = setup.earlier.iter().collect();
+            let earlier: Vec<&Turn> = setup.earlier.iter().map(Arc::as_ref).collect();
             Loop {
                 setup,
                 root,
@@ -232,7 +232,7 @@ fn run_in_root(
                     &earlier,
                     Images::select(
                         setup.attachments.blobs.as_ref(),
-                        &setup.earlier,
+                        &earlier,
                         &setup.attachments.images,
                     ),
                 ),

@@ -80,6 +80,53 @@ fn rev(parts: impl Hash) -> u64 {
     h.finish()
 }
 
+fn step_state_key(state: &crate::work::step::StepState) -> (u8, i32, &str) {
+    use crate::work::step::StepState;
+    match state {
+        StepState::Running => (0, 0, ""),
+        StepState::Succeeded => (1, 0, ""),
+        StepState::Failed { code } => (2, *code, ""),
+        StepState::Killed { signal } => (3, *signal, ""),
+        StepState::Cancelled => (4, 0, ""),
+        StepState::NotStarted { error } => (5, 0, error.as_str()),
+        StepState::Interrupted { reason } => (6, 0, reason.name()),
+        StepState::NotSent => (7, 0, ""),
+        StepState::TurnEnded(outcome) => (8, 0, outcome.name()),
+    }
+}
+
+fn turn_state_key(state: crate::work::turn::TurnState) -> (u8, &'static str) {
+    use crate::work::turn::TurnState;
+    match state {
+        TurnState::Submitted => (0, ""),
+        TurnState::Requesting => (1, ""),
+        TurnState::Streaming => (2, ""),
+        TurnState::AwaitingApproval => (3, ""),
+        TurnState::Executing => (4, ""),
+        TurnState::Continuing => (5, ""),
+        TurnState::Ended(outcome) => (6, outcome.name()),
+    }
+}
+
+fn call_state_key(state: &CallState) -> (u8, u8, bool, &str) {
+    let auth = |a: Authority| match a {
+        Authority::Policy => 0,
+        Authority::User => 1,
+        Authority::Auto => 2,
+    };
+    match state {
+        CallState::Proposed => (0, 0, false, ""),
+        CallState::Rejected(reason) => (1, 0, false, reason.as_str()),
+        CallState::AwaitingApproval { binding } => (2, 0, false, binding.as_str()),
+        CallState::Approved { binding } => (3, 0, false, binding.as_str()),
+        CallState::Declined => (4, 0, false, ""),
+        CallState::Running { authority } => (5, auth(*authority), false, ""),
+        CallState::Done { authority, ok } => (6, auth(*authority), *ok, ""),
+        CallState::Unknown(reason) => (7, 0, false, reason.as_str()),
+        CallState::NotRun => (8, 0, false, ""),
+    }
+}
+
 /// Lines a step shows in the log (a collapsed tail, or the expanded bound).
 pub fn shown_lines(step: &Step, expanded: bool) -> usize {
     let limit = if expanded { super::super::steps::EXPANDED_LINES } else { super::super::steps::PREVIEW_LINES };
@@ -89,15 +136,15 @@ pub fn shown_lines(step: &Step, expanded: bool) -> usize {
 /// The rows of a command or instruction step.
 pub fn command_rows(step: &Step, expanded: bool) -> Vec<Row> {
     let id = step.id;
-    let state = format!("{:?}", step.state);
-    let head = rev((&state, step.cancel_requested, step.elided_bytes, step.exit.map(|e| (e.forced, e.lingering))));
+    let state = step_state_key(&step.state);
+    let head = rev((state, step.cancel_requested, step.elided_bytes, step.exit.map(|e| (e.forced, e.lingering))));
     let mut rows = vec![Row { key: RowKey::StepHead(id), rev: head }];
     let shown = shown_lines(step, expanded);
     let total = step.output.len() + step.output.dropped();
     for chunk in 0..shown.div_ceil(OUTPUT_CHUNK) {
         rows.push(Row { key: RowKey::StepOutput(id, chunk as u32), rev: rev((total, shown, chunk)) });
     }
-    let actions = rev((&state, expanded, shown > 0, total > shown));
+    let actions = rev((state, expanded, shown > 0, total > shown));
     rows.push(Row { key: RowKey::StepActions(id), rev: actions });
     rows
 }
@@ -113,7 +160,7 @@ pub fn routine(call: &ToolCall) -> bool {
 }
 
 /// The run of routine calls that starts with `first` (as folded by [`turn_rows`]).
-pub fn group<'a>(turn: &'a Turn, first: u32) -> Vec<&'a ToolCall> {
+pub fn group(turn: &Turn, first: u32) -> Vec<&ToolCall> {
     let mut out = Vec::new();
     for request in &turn.requests {
         for item in &request.items {
@@ -144,7 +191,7 @@ pub fn turn_rows(
     open: &HashSet<u32>,
     output_of: impl Fn(StepId) -> u64,
 ) -> Vec<Row> {
-    let mut rows = vec![Row { key: RowKey::TurnHead(step), rev: rev(format!("{:?}", turn.state())) }];
+    let mut rows = vec![Row { key: RowKey::TurnHead(step), rev: rev(turn_state_key(turn.state())) }];
     let mut run: Vec<Row> = Vec::new();
     let flush = |run: &mut Vec<Row>, rows: &mut Vec<Row>| {
         if run.len() >= GROUP_MIN
@@ -184,7 +231,7 @@ pub fn turn_rows(
                         continue;
                     }
                     let output = call.command.map(&output_of).unwrap_or(0);
-                    let r = rev((format!("{:?}", call.state), call.result.as_ref().map(|r| r.len()), output));
+                    let r = rev((call_state_key(&call.state), call.result.as_ref().map(|r| r.len()), output));
                     let row = Row { key: RowKey::TurnCall(step, *id), rev: r };
                     if routine(call) {
                         run.push(row);
@@ -211,7 +258,7 @@ pub fn turn_rows(
             .collect();
         rows.push(Row { key: RowKey::TurnAgents(step), rev: rev((state, turn.outcome.is_some())) });
     }
-    let ending = turn.outcome.as_ref().map(|(o, r)| (format!("{o:?}"), r.len()));
+    let ending = turn.outcome.as_ref().map(|(o, r)| (o.name(), r.len()));
     let usage = turn.tree_usage();
     if ending.is_some() || usage.input.is_some() {
         rows.push(Row { key: RowKey::TurnEnd(step), rev: rev((ending, usage.input, usage.output, turn.agents.len())) });

@@ -31,20 +31,31 @@ const NAMES: [&str; 7] = [
 /// `text` with secrets masked; borrowed when there was nothing to mask.
 pub fn text(text: &str) -> Cow<'_, str> {
     let blocks = private_keys(text);
-    let mut changed = matches!(blocks, Cow::Owned(_));
-    let mut out = String::with_capacity(blocks.len());
-    for (n, line) in blocks.split('\n').enumerate() {
-        if n > 0 {
-            out.push('\n');
-        }
+    let mut out: Option<String> = None;
+    let mut line_start = 0;
+    for line in blocks.split('\n') {
         let masked = line_text(line);
-        changed |= matches!(masked, Cow::Owned(_));
-        out.push_str(&masked);
+        if let Cow::Owned(m) = masked {
+            let buf = out.get_or_insert_with(|| {
+                let mut s = String::with_capacity(blocks.len());
+                s.push_str(&blocks[..line_start]);
+                s
+            });
+            buf.push_str(&m);
+        } else if let Some(buf) = out.as_mut() {
+            buf.push_str(line);
+        }
+        line_start += line.len();
+        if line_start < blocks.len() {
+            if let Some(buf) = out.as_mut() {
+                buf.push('\n');
+            }
+            line_start += 1;
+        }
     }
-    if changed {
-        Cow::Owned(out)
-    } else {
-        Cow::Borrowed(text)
+    match out {
+        Some(s) => Cow::Owned(s),
+        None => blocks,
     }
 }
 
@@ -70,6 +81,7 @@ pub fn value(value: &mut serde_json::Value) {
 }
 
 /// Whether [`value`] would change anything: true for a record saved before masking existed.
+#[cfg(test)]
 pub fn changes(value: &serde_json::Value) -> bool {
     use serde_json::Value;
     match value {
@@ -84,6 +96,9 @@ pub fn changes(value: &serde_json::Value) -> bool {
 
 fn private_keys(text: &str) -> Cow<'_, str> {
     const BEGIN: &str = "-----BEGIN ";
+    if !text.contains(BEGIN) {
+        return Cow::Borrowed(text);
+    }
     let mut out = String::new();
     let mut remaining = text;
     let mut scan = 0;
@@ -125,45 +140,78 @@ fn is_token(c: char) -> bool {
 
 /// Well-known token shapes: a known prefix, then at least 16 token characters in total.
 fn prefixed(line: &str) -> Option<String> {
-    let mut out = String::new();
-    let (mut last, mut i, mut hit) = (0, 0, false);
+    if !line.contains('-') && !line.contains('_') && !line.contains("AIza") && !line.contains("AKIA")
+    {
+        return None;
+    }
+    let mut out: Option<String> = None;
+    let (mut last, mut i) = (0, 0);
     while i < line.len() {
         let before_ok = line[..i].chars().next_back().is_none_or(|c| !is_token(c));
         let rest = &line[i..];
         if before_ok && let Some(p) = PREFIXES.iter().find(|p| rest.starts_with(**p)) {
             let run = rest.find(|c: char| !is_token(c)).unwrap_or(rest.len());
             if run >= 16 && run > p.len() {
-                out.push_str(&line[last..i]);
-                out.push_str(MASK);
-                (last, i, hit) = (i + run, i + run, true);
+                let buf = out.get_or_insert_with(|| String::with_capacity(line.len()));
+                buf.push_str(&line[last..i]);
+                buf.push_str(MASK);
+                (last, i) = (i + run, i + run);
                 continue;
             }
         }
         i += rest.chars().next().map_or(1, char::len_utf8);
     }
-    out.push_str(&line[last..]);
-    hit.then_some(out)
+    out.map(|mut buf| {
+        buf.push_str(&line[last..]);
+        buf
+    })
 }
 
 /// `scheme://user:password@host` keeps the user and drops the password.
 fn url_users(line: &str) -> Option<String> {
-    let at = line.find("://")? + 3;
-    let rest = &line[at..];
-    let end = rest.find(|c: char| c == '/' || c.is_whitespace()).unwrap_or(rest.len());
-    let auth = &rest[..end];
-    let (info, _) = auth.rsplit_once('@')?;
-    let (_, pass) = info.split_once(':')?;
-    if pass.is_empty() || pass == MASK {
-        return None;
+    let mut out: Option<String> = None;
+    let (mut last, mut scan) = (0, 0);
+    while let Some(offset) = line[scan..].find("://") {
+        let at = scan + offset + 3;
+        let rest = &line[at..];
+        let end = rest
+            .find(|c: char| c == '/' || c.is_whitespace())
+            .unwrap_or(rest.len());
+        let auth = &rest[..end];
+        if let Some((info, _)) = auth.rsplit_once('@')
+            && let Some((_, pass)) = info.split_once(':')
+            && !pass.is_empty()
+            && pass != MASK
+        {
+            let from = at + info.len() - pass.len();
+            let buf = out.get_or_insert_with(|| String::with_capacity(line.len()));
+            buf.push_str(&line[last..from]);
+            buf.push_str(MASK);
+            last = at + info.len();
+            scan = last;
+            continue;
+        }
+        scan = at + end;
     }
-    let from = at + info.len() - pass.len();
-    let tail = url_users(&line[at + info.len()..]).unwrap_or_else(|| line[at + info.len()..].into());
-    Some(format!("{}{MASK}{tail}", &line[..from]))
+    out.map(|mut buf| {
+        buf.push_str(&line[last..]);
+        buf
+    })
+}
+
+fn contains_ascii_ci(haystack: &str, needle_lower: &str) -> bool {
+    let (hb, nb) = (haystack.as_bytes(), needle_lower.as_bytes());
+    if nb.len() > hb.len() {
+        return false;
+    }
+    hb.windows(nb.len())
+        .any(|w| w.eq_ignore_ascii_case(nb))
 }
 
 fn sensitive(name: &str) -> bool {
-    let n = name.to_ascii_lowercase();
-    n.ends_with("key") || NAMES.iter().any(|w| n.contains(w))
+    let b = name.as_bytes();
+    (b.len() >= 3 && b[b.len() - 3..].eq_ignore_ascii_case(b"key"))
+        || NAMES.iter().any(|w| contains_ascii_ci(name, w))
 }
 
 fn is_name(c: char) -> bool {
@@ -172,9 +220,12 @@ fn is_name(c: char) -> bool {
 
 /// `NAME=value`, `NAME: value`, `"NAME": "value"` with a secret-looking NAME.
 fn assignments(line: &str) -> Option<String> {
+    if !line.as_bytes().iter().any(|b| matches!(b, b'=' | b':')) {
+        return None;
+    }
     let bytes = line.as_bytes();
-    let mut out = String::new();
-    let (mut last, mut i, mut hit) = (0, 0, false);
+    let mut out: Option<String> = None;
+    let (mut last, mut i) = (0, 0);
     while i < bytes.len() {
         if !is_name(bytes[i] as char) || (i > 0 && is_name(bytes[i - 1] as char)) {
             i += 1;
@@ -206,7 +257,11 @@ fn assignments(line: &str) -> Option<String> {
             };
             // `Authorization: Bearer <token>`: the secret is the word after the scheme.
             let scheme = &line[v..end];
-            if quote.is_none() && matches!(scheme.to_ascii_lowercase().as_str(), "bearer" | "basic" | "token") {
+            if quote.is_none()
+                && (scheme.eq_ignore_ascii_case("bearer")
+                    || scheme.eq_ignore_ascii_case("basic")
+                    || scheme.eq_ignore_ascii_case("token"))
+            {
                 let w = line.len() - line[end..].trim_start().len();
                 if w > end && w < line.len() {
                     v = w;
@@ -217,38 +272,63 @@ fn assignments(line: &str) -> Option<String> {
             }
             let value = &line[v..end];
             if !value.is_empty() && !value.starts_with('$') && value != MASK {
-                out.push_str(&line[last..v]);
-                out.push_str(MASK);
-                (last, hit) = (end, true);
+                let buf = out.get_or_insert_with(|| String::with_capacity(line.len()));
+                buf.push_str(&line[last..v]);
+                buf.push_str(MASK);
+                last = end;
             }
             i = end.max(i + 1);
             continue;
         }
         i = name_end;
     }
-    out.push_str(&line[last..]);
-    hit.then_some(out)
+    out.map(|mut buf| {
+        buf.push_str(&line[last..]);
+        buf
+    })
 }
 
 /// `--password value`, `--api-key value` (the `=` form is an assignment).
 fn flags(line: &str) -> Option<String> {
-    let words: Vec<&str> = line.split(' ').collect();
-    let mut hit = false;
-    let mut masked: Vec<&str> = Vec::with_capacity(words.len());
+    if !line.contains("--") {
+        return None;
+    }
+    let mut out: Option<String> = None;
+    let mut pos = 0;
     let mut hide = false;
-    for w in words {
+    for w in line.split(' ') {
+        let end = pos + w.len();
         if hide && !w.is_empty() {
             hide = false;
             if !w.starts_with(['-', '$']) && w != MASK {
-                masked.push(MASK);
-                hit = true;
+                match out.as_mut() {
+                    Some(buf) => {
+                        if pos > 0 {
+                            buf.push(' ');
+                        }
+                        buf.push_str(MASK);
+                    }
+                    None => {
+                        let mut s = String::with_capacity(line.len());
+                        s.push_str(&line[..pos]);
+                        s.push_str(MASK);
+                        out = Some(s);
+                    }
+                }
+                pos = end + 1;
                 continue;
             }
         }
+        if let Some(buf) = out.as_mut() {
+            if pos > 0 {
+                buf.push(' ');
+            }
+            buf.push_str(w);
+        }
         hide = w.starts_with("--") && !w.contains('=') && sensitive(w.trim_start_matches('-'));
-        masked.push(w);
+        pos = end + 1;
     }
-    hit.then(|| masked.join(" "))
+    out
 }
 
 #[cfg(test)]
@@ -290,7 +370,19 @@ mod tests {
     #[test]
     fn flags_and_urls_are_masked() {
         assert_eq!(r("tool --password hunter2 --verbose"), "tool --password [redacted] --verbose");
+        assert_eq!(
+            r("tool --password one   --token two"),
+            "tool --password [redacted]   --token [redacted]"
+        );
         assert_eq!(r("git clone https://bob:s3cr3t@host/x.git"), "git clone https://bob:[redacted]@host/x.git");
+        assert_eq!(
+            r("see https://example.com and https://bob:s3cr3t@host/x.git"),
+            "see https://example.com and https://bob:[redacted]@host/x.git"
+        );
+        assert_eq!(
+            r("https://user@host/a https://bob:s3cr3t@other/b"),
+            "https://user@host/a https://bob:[redacted]@other/b"
+        );
         assert_eq!(r("https://host/x"), "https://host/x");
     }
 

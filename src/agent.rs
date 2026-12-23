@@ -229,14 +229,27 @@ fn log_path(base: &Path, id: &str) -> Option<PathBuf> {
     valid_id(id).then(|| sessions_dir(base).join(format!("{id}.log")))
 }
 
-fn esc(s: &str) -> String {
-    s.replace('\\', "\\\\")
-        .replace('\t', "\\t")
-        .replace('\n', "\\n")
-        .replace('\r', "")
+fn esc(s: &str) -> std::borrow::Cow<'_, str> {
+    if !s.bytes().any(|b| matches!(b, b'\\' | b'\t' | b'\n' | b'\r')) {
+        return std::borrow::Cow::Borrowed(s);
+    }
+    let mut out = String::with_capacity(s.len() + 4);
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => {}
+            _ => out.push(c),
+        }
+    }
+    std::borrow::Cow::Owned(out)
 }
 
-fn unesc(s: &str) -> String {
+fn unesc(s: &str) -> std::borrow::Cow<'_, str> {
+    if !s.contains('\\') {
+        return std::borrow::Cow::Borrowed(s);
+    }
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars();
     while let Some(c) = chars.next() {
@@ -251,7 +264,7 @@ fn unesc(s: &str) -> String {
             None => {}
         }
     }
-    out
+    std::borrow::Cow::Owned(out)
 }
 
 pub fn write_launch(base: &Path, launch: &Launch) -> std::io::Result<()> {
@@ -378,22 +391,28 @@ pub fn parse_session(id: &str, text: &str) -> Option<Session> {
     let mut observed = Observed::default();
     let mut events: Vec<(u64, Vec<String>)> = Vec::new();
     for line in text.lines() {
-        let f: Vec<&str> = line.split('\t').collect();
-        match f.first().copied() {
-            Some("launch") if f.len() >= 5 => {
+        let mut f = line.split('\t');
+        match f.next() {
+            Some("launch") => {
+                let (Some(kind), Some(tracked), Some(started), Some(project)) =
+                    (f.next(), f.next(), f.next(), f.next())
+                else {
+                    continue;
+                };
                 launch = Some(Launch {
                     id: id.to_string(),
-                    kind: AgentKind::from_key(f[1])?,
-                    tracked: f[2] == "1",
-                    started_ms: f[3].parse().ok()?,
-                    project: PathBuf::from(unesc(f[4])),
+                    kind: AgentKind::from_key(kind)?,
+                    tracked: tracked == "1",
+                    started_ms: started.parse().ok()?,
+                    project: PathBuf::from(unesc(project).into_owned()),
                 });
             }
-            Some("ev") if f.len() >= 9 => {
-                events.push((
-                    f[1].parse().unwrap_or(0),
-                    f[2..].iter().map(|s| unesc(s)).collect(),
-                ));
+            Some("ev") => {
+                let ts = f.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+                let fields: Vec<String> = f.take(7).map(|s| unesc(s).into_owned()).collect();
+                if fields.len() == 7 {
+                    events.push((ts, fields));
+                }
             }
             _ => {}
         }

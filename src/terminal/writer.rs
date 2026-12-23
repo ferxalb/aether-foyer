@@ -134,13 +134,17 @@ fn drain(shared: &Shared, mut sink: Box<dyn Write + Send>) {
             if shared.lock().closed {
                 return;
             }
-            if sink.write_all(slice).and_then(|_| sink.flush()).is_err() {
+            if sink.write_all(slice).is_err() {
                 // The child side is gone; nothing queued can be delivered.
                 close(shared);
                 return;
             }
             let mut st = shared.lock();
             st.bytes = st.bytes.saturating_sub(slice.len());
+        }
+        if sink.flush().is_err() {
+            close(shared);
+            return;
         }
     }
 }

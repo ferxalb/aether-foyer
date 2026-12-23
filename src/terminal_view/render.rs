@@ -8,7 +8,6 @@ impl Render for TerminalView {
         let focused = self.focus.is_focused(window);
         let family = theme.fonts.mono.clone();
         let (core, layout) = (self.core.clone(), self.layout.clone());
-        let (core2, pal2, family2) = (self.core.clone(), pal.clone(), family.clone());
         let hl = self
             .find
             .as_ref()
@@ -17,6 +16,14 @@ impl Render for TerminalView {
                 current: f.current,
             })
             .unwrap_or_default();
+        let target = PaintTarget {
+            core: self.core.clone(),
+            pal: pal.clone(),
+            focused,
+            hl,
+            family: family.clone(),
+            scratch: self.paint_scratch.clone(),
+        };
 
         let grid = canvas(
             move |bounds, window, cx| {
@@ -50,10 +57,10 @@ impl Render for TerminalView {
             },
             move |_, l, window, cx| {
                 // Re-arm the wakeup before reading, so output that lands mid-paint schedules a frame.
-                let sample = core2.begin_paint();
-                core2.take_dirty();
-                paint_grid(&core2, &pal2, focused, &hl, l, family2, window, cx);
-                core2.finish_paint(sample);
+                let sample = target.core.begin_paint();
+                target.core.take_dirty();
+                paint_grid(&target, l, window, cx);
+                target.core.finish_paint(sample);
             },
         )
         .size_full();

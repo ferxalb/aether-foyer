@@ -19,8 +19,9 @@ pub enum StepKind {
     Instruction {
         text: String,
     },
-    /// An agent turn (milestone 003): an instruction sent to a model provider.
-    Turn(Box<Turn>),
+    /// An agent turn (milestone 003): an instruction sent to a model provider, shared by `Arc`
+    /// so starting a new turn does not deep-clone every earlier turn.
+    Turn(std::sync::Arc<Turn>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -120,9 +121,16 @@ impl Step {
         }
     }
 
+    pub fn turn_arc(&self) -> Option<std::sync::Arc<Turn>> {
+        match &self.kind {
+            StepKind::Turn(turn) => Some(std::sync::Arc::clone(turn)),
+            _ => None,
+        }
+    }
+
     pub(super) fn turn_mut(&mut self) -> Option<&mut Turn> {
         match &mut self.kind {
-            StepKind::Turn(turn) => Some(turn),
+            StepKind::Turn(turn) => Some(std::sync::Arc::make_mut(turn)),
             _ => None,
         }
     }

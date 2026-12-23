@@ -1,9 +1,11 @@
 //! Finds saved sessions written before secrets were masked. Reading only: a session file is
 //! never rewritten, so the user is told and can delete the history instead.
 
+#[cfg(test)]
 use serde_json::Value;
 
 /// Whether any record of a session file holds text that masking would change.
+#[cfg(test)]
 pub fn holds_unmasked(bytes: &[u8]) -> bool {
     String::from_utf8_lossy(bytes)
         .split('\n')

@@ -82,7 +82,7 @@ impl Doc {
         // A long paragraph is several blocks with one start: drop them all.
         let keep = match from {
             0 => 0,
-            at => self.starts.iter().position(|&s| s == at).unwrap_or(0),
+            at => self.starts.partition_point(|&s| s < at),
         };
         self.blocks.truncate(keep);
         self.starts.truncate(keep);
@@ -115,7 +115,7 @@ fn parse_into(src: &str, base: usize, blocks: &mut Vec<Block>, starts: &mut Vec<
             let lang = trimmed[fence.len()..].trim().to_string();
             let mut code = Vec::new();
             let mut closed = false;
-            while let Some((_, inner)) = lines.next() {
+            for (_, inner) in lines.by_ref() {
                 if inner.trim_start().starts_with(fence) && inner.trim().len() >= fence.len() {
                     closed = true;
                     break;
@@ -343,8 +343,22 @@ fn heading_level(line: &str) -> Option<u8> {
 }
 
 fn is_rule(line: &str) -> bool {
-    let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
-    t.len() >= 3 && ["-", "*", "_"].iter().any(|m| t.chars().all(|c| c.to_string() == *m))
+    let mut marker: Option<char> = None;
+    let mut count = 0usize;
+    for c in line.chars() {
+        if c.is_whitespace() {
+            continue;
+        }
+        match (marker, c) {
+            (None, '-' | '*' | '_') => {
+                marker = Some(c);
+                count = 1;
+            }
+            (Some(m), ch) if ch == m => count += 1,
+            _ => return false,
+        }
+    }
+    count >= 3
 }
 
 fn list_item(line: &str) -> Option<(Marker, &str)> {

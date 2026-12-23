@@ -350,10 +350,11 @@ fn tokenize_toml(src: &str, out: &mut Vec<Token>) {
         push(out, 0..lead, TokenKind::Plain);
         push(out, lead..key_end, TokenKind::Property);
         push(out, key_end..key_end + 1, TokenKind::Operator);
-        tokenize_code(&src[key_end + 1..], Language::Python, out);
-        // Fix offset for the recursive slice.
+        // Shift only the tokens emitted for the value slice; searching by `range.end` can
+        // hit a value token whose unshifted end equals `key_end + 1`.
         let shift = key_end + 1;
-        let tail_start = out.iter().rposition(|t| t.range.end == key_end + 1).map_or(0, |p| p + 1);
+        let tail_start = out.len();
+        tokenize_code(&src[shift..], Language::Python, out);
         for tok in &mut out[tail_start..] {
             tok.range.start += shift;
             tok.range.end += shift;
@@ -388,12 +389,11 @@ fn tokenize_yaml(src: &str, out: &mut Vec<Token>) {
             }
             push(out, key_end..key_end + 1, TokenKind::Operator);
             let value_start = key_end + 1;
-            let mut sub = Vec::new();
-            tokenize_json(&src[value_start..], &mut sub);
-            for mut tok in sub {
+            let tail_start = out.len();
+            tokenize_json(&src[value_start..], out);
+            for tok in &mut out[tail_start..] {
                 tok.range.start += value_start;
                 tok.range.end += value_start;
-                push(out, tok.range, tok.kind);
             }
             return;
         }
@@ -473,10 +473,7 @@ fn is_rust_lifetime(src: &str, i: usize, lang: Language) -> bool {
         return false;
     }
     let after_one = i + 2;
-    if after_one < bytes.len() && bytes[after_one] == b'\'' {
-        return false;
-    }
-    true
+    !(after_one < bytes.len() && bytes[after_one] == b'\'')
 }
 
 fn scan_quoted(src: &str, start: usize, quote: u8) -> usize {
@@ -542,6 +539,17 @@ fn floor_char_boundary(s: &str, mut index: usize) -> usize {
     index
 }
 
+fn matches_sql_keyword(word: &str) -> bool {
+    const KEYWORDS: &[&str] = &[
+        "SELECT", "FROM", "WHERE", "JOIN", "LEFT", "RIGHT", "INNER", "OUTER", "ON", "AS", "AND",
+        "OR", "NOT", "IN", "IS", "NULL", "ORDER", "BY", "GROUP", "HAVING", "LIMIT", "OFFSET",
+        "INSERT", "INTO", "VALUES", "UPDATE", "SET", "DELETE", "CREATE", "TABLE", "INDEX", "DROP",
+        "ALTER", "PRIMARY", "KEY", "FOREIGN", "REFERENCES", "DISTINCT", "UNION", "ALL", "CASE",
+        "WHEN", "THEN", "ELSE", "END", "WITH", "RETURNING", "TRUE", "FALSE", "DESC", "ASC",
+    ];
+    KEYWORDS.iter().any(|kw| word.eq_ignore_ascii_case(kw))
+}
+
 fn is_keyword(word: &str, lang: Language) -> bool {
     match lang {
         Language::Rust => matches!(
@@ -583,19 +591,7 @@ fn is_keyword(word: &str, lang: Language) -> bool {
                 | "interface" | "map" | "nil" | "package" | "range" | "return" | "select"
                 | "struct" | "switch" | "true" | "type" | "var"
         ),
-        Language::Sql => {
-            let up = word.to_ascii_uppercase();
-            matches!(
-                up.as_str(),
-                "SELECT" | "FROM" | "WHERE" | "JOIN" | "LEFT" | "RIGHT" | "INNER" | "OUTER"
-                    | "ON" | "AS" | "AND" | "OR" | "NOT" | "IN" | "IS" | "NULL" | "ORDER" | "BY"
-                    | "GROUP" | "HAVING" | "LIMIT" | "OFFSET" | "INSERT" | "INTO" | "VALUES"
-                    | "UPDATE" | "SET" | "DELETE" | "CREATE" | "TABLE" | "INDEX" | "DROP"
-                    | "ALTER" | "PRIMARY" | "KEY" | "FOREIGN" | "REFERENCES" | "DISTINCT"
-                    | "UNION" | "ALL" | "CASE" | "WHEN" | "THEN" | "ELSE" | "END" | "WITH"
-                    | "RETURNING" | "TRUE" | "FALSE" | "DESC" | "ASC"
-            )
-        }
+        Language::Sql => matches_sql_keyword(word),
         Language::CStyle => matches!(
             word,
             "auto" | "break" | "case" | "catch" | "class" | "const" | "continue" | "default"
@@ -704,5 +700,23 @@ mod tests {
         let huge = "let x = 1; ".repeat(1000);
         let tokens = assert_full_coverage(&huge, Language::Rust);
         assert!(!tokens.is_empty());
+    }
+
+    #[test]
+    fn toml_and_yaml_and_sql_tokens_stay_contiguous() {
+        // Previously TOML searched for `range.end == key_end + 1` and broke when a value token
+        // happened to end at the same unshifted offset (`foo = "ba"` -> key_end+1 = 5).
+        let toml = "foo = \"ba\"";
+        let tokens = assert_full_coverage(toml, Language::Toml);
+        assert!(tokens.iter().any(|t| &toml[t.range.clone()] == "\"ba\"" && t.kind == TokenKind::String));
+
+        let yaml = "name: \"value\"";
+        let tokens = assert_full_coverage(yaml, Language::Yaml);
+        assert!(tokens.iter().any(|t| &yaml[t.range.clone()] == "\"value\"" && t.kind == TokenKind::String));
+
+        let sql = "select id from users where name = 'ana'";
+        let tokens = assert_full_coverage(sql, Language::Sql);
+        assert!(tokens.iter().any(|t| &sql[t.range.clone()] == "select" && t.kind == TokenKind::Keyword));
+        assert!(tokens.iter().any(|t| &sql[t.range.clone()] == "from" && t.kind == TokenKind::Keyword));
     }
 }

@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use gpui_kit::{FollowMode, ListAlignment, ListState, px};
+use gpui_kit::{FollowMode, ListAlignment, ListState, SharedString, px};
 
 use super::frame_stats::{self, Counter};
 use crate::work::WorkSession;
@@ -49,7 +49,7 @@ pub(super) struct Timeline {
     /// Activity groups the reader opened: (turn step, first call).
     open_groups: HashSet<(StepId, u32)>,
     /// Text scale and font families the rows were measured with.
-    measured_with: Option<(u32, String)>,
+    measured_with: Option<(u32, SharedString, SharedString)>,
     used: u64,
 }
 
@@ -82,7 +82,7 @@ impl Timeline {
 
     /// Rows changed height for a reason outside the rows (text scale, fonts): measure again,
     /// keeping the reader's place.
-    pub fn measured_with(&mut self, key: (u32, String)) {
+    pub fn measured_with(&mut self, key: (u32, SharedString, SharedString)) {
         if self.measured_with.as_ref().is_some_and(|k| *k != key) {
             self.list.remeasure();
         }

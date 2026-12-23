@@ -106,10 +106,10 @@ impl WorkSurface {
         let earlier = s
             .steps()
             .iter()
-            .filter_map(|st| st.turn().cloned())
+            .filter_map(|st| st.turn_arc())
             .map(|mut turn| {
-                if !trusted {
-                    turn.attachments.clear();
+                if !trusted && !turn.attachments.is_empty() {
+                    std::sync::Arc::make_mut(&mut turn).attachments.clear();
                 }
                 turn
             })
@@ -210,7 +210,7 @@ impl WorkSurface {
         let mut status = false;
         for msg in batch {
             match msg {
-                ToOwner::Record(event) => status |= self.apply_agent(session, event),
+                ToOwner::Record(event) => status |= self.apply_agent(session, *event),
                 ToOwner::Durable(ack) => {
                     self.persist(session, false);
                     match self

@@ -27,7 +27,10 @@ impl Metrics {
         self.painted_bytes = bytes;
         self.paint_time += duration;
         self.frames += 1;
-        let elapsed = self.started.unwrap().elapsed().as_secs_f64();
+        let Some(started) = self.started else {
+            return;
+        };
+        let elapsed = started.elapsed().as_secs_f64();
         eprintln!(
             "terminal PTY→GPUI paint: {:.2} MB/s, {} bytes, {} frames, {:.2} ms paint CPU, {:.2} s elapsed",
             bytes as f64 / elapsed / 1e6,

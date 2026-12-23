@@ -1,5 +1,16 @@
 use super::*;
 
+#[inline]
+fn fold_char(c: char, exact: bool) -> char {
+    if exact {
+        c
+    } else if c.is_ascii() {
+        c.to_ascii_lowercase()
+    } else {
+        c.to_lowercase().next().unwrap_or(c)
+    }
+}
+
 impl Core {
     /// Finds `query` in scrollback and on screen, oldest first. Lower-case queries ignore case;
     /// a query with a capital letter is exact. Matches never span a wrapped line.
@@ -12,29 +23,37 @@ impl Core {
             return Vec::new();
         }
         let exact = query.chars().any(char::is_uppercase);
-        let fold = |c: char| {
-            if exact {
-                c
-            } else {
-                c.to_lowercase().next().unwrap_or(c)
-            }
-        };
-        let needle: Vec<char> = query.chars().map(fold).collect();
+        let needle: Vec<char> = query.chars().map(|c| fold_char(c, exact)).collect();
+        let needle_len = needle.len();
+        let first = needle[0];
+        let query_has_space = needle.contains(&' ');
         self.with_term(|t| {
             let mut out = Vec::new();
             let columns = t.columns();
-            let (mut chars, mut at): (Vec<char>, Vec<(usize, usize)>) = (Vec::new(), Vec::new());
+            if columns < needle_len {
+                return out;
+            }
+            let mut chars: Vec<char> = Vec::with_capacity(columns);
+            let mut at: Vec<(usize, u8)> = Vec::with_capacity(columns);
             for line in t.topmost_line().0..=t.bottommost_line().0 {
-                chars.clear();
-                at.clear();
                 let row = &t.grid()[Line(line)];
-                // Blank tails cannot start a match; keep `needle.len()` of them for queries
+                // Blank tails cannot start a match; keep `needle_len` of them for queries
                 // that end in spaces. Most history rows are mostly blank.
                 let used = (0..columns)
                     .rev()
                     .find(|&c| !matches!(row[Column(c)].c, ' ' | '\0'))
                     .map_or(0, |c| c + 1);
-                for col in 0..(used + needle.len()).min(columns) {
+                if used == 0 && !query_has_space {
+                    continue;
+                }
+                let end_col = (used + needle_len).min(columns);
+                if end_col < needle_len {
+                    continue;
+                }
+                chars.clear();
+                at.clear();
+                let mut saw_first = false;
+                for col in 0..end_col {
                     let cell = &row[Column(col)];
                     if cell
                         .flags
@@ -43,7 +62,11 @@ impl Core {
                         continue;
                     }
                     let c = if cell.c == '\0' { ' ' } else { cell.c };
-                    chars.push(fold(c));
+                    let fc = fold_char(c, exact);
+                    if fc == first {
+                        saw_first = true;
+                    }
+                    chars.push(fc);
                     at.push((
                         col,
                         if cell.flags.contains(Flags::WIDE_CHAR) {
@@ -53,23 +76,24 @@ impl Core {
                         },
                     ));
                 }
-                if chars.len() < needle.len() {
+                if !saw_first || chars.len() < needle_len {
                     continue;
                 }
                 let mut i = 0;
-                while i + needle.len() <= chars.len() {
-                    if chars[i..i + needle.len()] == needle[..] {
+                let last_start = chars.len() - needle_len;
+                while i <= last_start {
+                    if chars[i] == first && chars[i + 1..i + needle_len] == needle[1..] {
                         let (start, _) = at[i];
-                        let (last, width) = at[i + needle.len() - 1];
+                        let (last, width) = at[i + needle_len - 1];
                         out.push(Match {
                             line,
                             col: start,
-                            cells: last + width - start,
+                            cells: last + usize::from(width) - start,
                         });
                         if out.len() >= MAX_MATCHES {
                             return out;
                         }
-                        i += needle.len();
+                        i += needle_len;
                     } else {
                         i += 1;
                     }

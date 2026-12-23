@@ -30,7 +30,7 @@ pub(super) struct SelectableRichText {
     id: ElementId,
     text: SharedString,
     styled_text: StyledText,
-    links: Vec<LinkRange>,
+    links: Rc<[LinkRange]>,
     document_order: u64,
     selection_color: Option<Hsla>,
 }
@@ -47,14 +47,14 @@ impl SelectableRichText {
             id: id.into(),
             text,
             styled_text,
-            links: Vec::new(),
+            links: Rc::from([]),
             document_order: 0,
             selection_color: None,
         }
     }
 
     pub fn links(mut self, links: Vec<LinkRange>) -> Self {
-        self.links = links;
+        self.links = Rc::from(links);
         self
     }
 
@@ -264,7 +264,7 @@ impl Element for SelectableRichText {
         );
 
         if !self.links.is_empty() {
-            let links_down = self.links.clone();
+            let links_down = Rc::clone(&self.links);
             let layout_down = layout.clone();
             let hitbox_down = hitbox.clone();
             let pressed_down = state.pressed_link.clone();
@@ -280,7 +280,7 @@ impl Element for SelectableRichText {
                 *pressed_down.borrow_mut() = hit;
             });
 
-            let links_up = self.links.clone();
+            let links_up = Rc::clone(&self.links);
             let layout_up = layout;
             let pressed_up = state.pressed_link.clone();
             window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {

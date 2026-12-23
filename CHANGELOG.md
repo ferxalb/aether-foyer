@@ -4,6 +4,25 @@ Notable changes to AETHER Foyer are recorded here, grouped by release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-22
+
+### Security
+
+- Fixed URL redaction stopping after the first passwordless URL on a line, fixed multi-flag separator spacing in redacted output, and rejected multiline private-key `BEGIN` headers in streaming redaction (`src/work/redact.rs`, `src/work/redact/carry.rs`).
+
+### Changed
+
+- Shared stored turns via `Arc<Turn>` (`StepKind::Turn(Arc<Turn>)` and `TurnSetup.earlier: Vec<Arc<Turn>>`) so starting a new agent turn avoids deep-cloning every earlier turn (copy-on-write on mutation).
+- Reduced hot-path CPU and memory allocations across terminal rendering and search, PTY flushing, redaction, output buffering, Markdown parsing, syntax highlighting, process UTF-8 decoding, harness context sizing and file editing, agent log parsing, and the work timeline UI.
+
+### Fixed
+
+- Fixed TOML syntax highlighting corrupting token ranges when an unshifted value token ended at `key_end + 1` (e.g., `foo = "ba"`).
+- Guarded `Metrics::painted` against calling `unwrap()` before `output()` records a start time.
+- Scoped test-only redaction-scan helpers (`redact::changes`, `store::scan::holds_unmasked`) to `#[cfg(test)]` to remove compiler warnings.
+
+## [0.1.0] - 2026-12-13
+
 ### Added
 
 - Added a README banner and a short walkthrough of reviewing and approving an edit in Foyer’s scripted demo.

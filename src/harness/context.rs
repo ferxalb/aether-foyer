@@ -25,7 +25,7 @@
 use serde_json::{Value, json};
 
 use super::context_window::Sizes;
-use super::images::{Images, wire_len};
+use super::images::{Images, wire_len, wire_len_blocks};
 pub use super::projector::Projector;
 use super::replay::{Origin, Replay, is_compaction, replay};
 use crate::work::turn::{CallState, Turn};
@@ -165,12 +165,12 @@ fn tool_result(turn: &Turn, block: &Value) -> Value {
     json!({"type": "tool_result", "tool_use_id": id, "content": content, "is_error": is_error})
 }
 
-fn user(blocks: &[Value]) -> Value {
-    json!({ "role": "user", "content": blocks })
-}
-
 fn tokens(value: &Value) -> u64 {
     estimate(wire_len(value) + 1)
+}
+
+fn user_tokens(blocks: &[Value]) -> u64 {
+    estimate(wire_len_blocks(blocks) + 1)
 }
 
 impl Parts {
@@ -179,12 +179,12 @@ impl Parts {
             let results = if results.is_empty() {
                 0
             } else {
-                tokens(&user(results))
+                user_tokens(results)
             };
             (*n, tokens(message) + results)
         };
         Sizes {
-            opening: tokens(&user(&self.opening)),
+            opening: user_tokens(&self.opening),
             requests: self.answered.iter().map(request).collect(),
         }
     }

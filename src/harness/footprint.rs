@@ -33,10 +33,28 @@ impl Footprint {
     }
 }
 
+struct ByteCounter(usize);
+
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 += buf.len();
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// Measures `messages` without changing them.
 pub fn footprint(messages: &[Value]) -> Footprint {
+    let mut counter = ByteCounter(0);
+    let projection_bytes = if serde_json::to_writer(&mut counter, messages).is_ok() {
+        counter.0
+    } else {
+        0
+    };
     let mut f = Footprint {
-        projection_bytes: serde_json::to_string(messages).map_or(0, |s| s.len()),
+        projection_bytes,
         ..Footprint::default()
     };
     let blocks = messages

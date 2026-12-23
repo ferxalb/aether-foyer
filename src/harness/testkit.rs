@@ -137,11 +137,11 @@ pub fn run_as<D: Decider>(
 ) -> (Result<Ended, String>, MemoryJournal, D) {
     let mut journal = journal
         .unwrap_or_else(|| MemoryJournal::new(WorkSession::new(SessionId(1), project(&root), 0)));
-    let earlier: Vec<Turn> = journal
+    let earlier = journal
         .session
         .steps()
         .iter()
-        .filter_map(|s| s.turn().cloned())
+        .filter_map(|s| s.turn_arc())
         .collect();
     let instructions = std::fs::read_to_string(root.join("AGENTS.md"))
         .map(|text| {

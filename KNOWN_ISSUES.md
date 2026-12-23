@@ -1,6 +1,6 @@
 # Known issues
 
-The limitations below apply to the **v0.1.0 Public Preview**.
+The limitations below apply to the **v0.1.1 Public Preview**.
 
 - Linux and Windows builds and unit tests run in CI, but full desktop behavior on Linux and Windows remains unverified.
 - Intel GUI behavior and the macOS 12 deployment target still require manual testing on the corresponding hardware/OS.

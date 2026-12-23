@@ -57,8 +57,31 @@ fn slot(stream: Stream) -> usize {
 
 impl OutputBuffer {
     pub fn push(&mut self, stream: Stream, text: &str) {
-        for ch in text.chars() {
+        let bytes = text.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            let partial = &mut self.partial[slot(stream)];
+            if partial.escape == Escape::None && !partial.pending_cr {
+                // Fast-path contiguous printable ASCII (0x20..0x7f): no escapes, CR/LF, or UTF-8.
+                let run = bytes[i..]
+                    .iter()
+                    .take_while(|&&b| (0x20..0x7f).contains(&b))
+                    .count();
+                if run > 0 {
+                    let take = run.min(MAX_LINE_CHARS.saturating_sub(partial.chars));
+                    if take > 0 {
+                        partial.text.push_str(&text[i..i + take]);
+                        partial.chars += take;
+                    }
+                    i += run;
+                    continue;
+                }
+            }
+            let Some(ch) = text[i..].chars().next() else {
+                break;
+            };
             self.push_char(stream, ch);
+            i += ch.len_utf8();
         }
     }
 

@@ -36,7 +36,8 @@ impl WorkSurface {
         let timeline = self.timelines.get(session);
         timeline.measured_with((
             theme.text_scale.to_bits(),
-            format!("{}|{}", theme.fonts.body, theme.fonts.mono),
+            theme.fonts.body.clone(),
+            theme.fonts.mono.clone(),
         ));
         timeline.sync(s, &self.expanded);
         let state = timeline.list.clone();

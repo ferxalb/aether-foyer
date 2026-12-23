@@ -67,10 +67,14 @@ impl Images {
     /// What a turn sends: the newest images across `earlier` turns and the `staged` ones of
     /// the turn being started. `blobs` is `None` for a session with no store (then earlier
     /// images are unavailable, and say so).
-    pub fn select(blobs: Option<&Blobs>, earlier: &[Turn], staged: &[Staged]) -> Self {
+    pub fn select<T: std::borrow::Borrow<Turn>>(
+        blobs: Option<&Blobs>,
+        earlier: &[T],
+        staged: &[Staged],
+    ) -> Self {
         let mut order: Vec<&str> = earlier
             .iter()
-            .flat_map(|t| t.images.iter().map(|i| i.sha256.as_str()))
+            .flat_map(|t| t.borrow().images.iter().map(|i| i.sha256.as_str()))
             .chain(staged.iter().map(|s| s.info.sha256.as_str()))
             .collect();
         // Newest first, each image once.
@@ -91,13 +95,17 @@ impl Images {
         Self { slots }
     }
 
-    fn load(blobs: Option<&Blobs>, earlier: &[Turn], sha: &str) -> Slot {
+    fn load<T: std::borrow::Borrow<Turn>>(
+        blobs: Option<&Blobs>,
+        earlier: &[T],
+        sha: &str,
+    ) -> Slot {
         let Some(blobs) = blobs else {
             return Slot::Unavailable("this session has no image store".into());
         };
         let Some(recorded) = earlier
             .iter()
-            .flat_map(|t| &t.images)
+            .flat_map(|t| &t.borrow().images)
             .find(|i| i.sha256 == sha)
         else {
             return Slot::Unavailable("it is not in the record".into());
@@ -160,16 +168,55 @@ pub fn image_parts(block: &Value) -> Option<(&str, &str)> {
     Some((media_type, block["source"]["data"].as_str()?))
 }
 
+struct ByteCounter(usize);
+
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 += buf.len();
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Serialized JSON byte length of `value` without allocating a `String`.
+pub(super) fn serialized_len(value: &Value) -> usize {
+    let mut counter = ByteCounter(0);
+    if serde_json::to_writer(&mut counter, value).is_ok() {
+        counter.0
+    } else {
+        0
+    }
+}
+
 /// The serialized length of a message for the context estimate: its bytes, with each image's
 /// base64 replaced by the length that [`REQUEST_TOKENS`] stands for (the estimator counts
 /// three bytes per token).
 pub fn wire_len(message: &Value) -> usize {
-    let mut len = serde_json::to_string(message).map_or(0, |s| s.len());
+    let mut len = serialized_len(message);
     let charge = REQUEST_TOKENS as usize * 3;
     for block in message["content"].as_array().into_iter().flatten() {
         if let Some((_, data)) = image_parts(block) {
             len = len.saturating_sub(data.len()) + charge;
         }
+    }
+    len
+}
+
+/// Serialized length of `{"role":"user","content":[...]}` using the same image charge as
+/// [`wire_len`], without cloning `blocks`.
+pub(super) fn wire_len_blocks(blocks: &[Value]) -> usize {
+    const PREFIX_LEN: usize = r#"{"role":"user","content":["# .len();
+    const SUFFIX_LEN: usize = "]}" .len();
+    let charge = REQUEST_TOKENS as usize * 3;
+    let mut len = PREFIX_LEN + SUFFIX_LEN + blocks.len().saturating_sub(1);
+    for block in blocks {
+        let mut block_len = serialized_len(block);
+        if let Some((_, data)) = image_parts(block) {
+            block_len = block_len.saturating_sub(data.len()) + charge;
+        }
+        len += block_len;
     }
     len
 }

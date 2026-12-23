@@ -48,7 +48,7 @@ fn texts(blocks: &[Value]) -> Vec<String> {
 fn a_staged_image_is_sent_as_a_labelled_base64_block() {
     let s = staged(1);
     let turn = turn_with(&[&s]);
-    let images = Images::select(None, &[], std::slice::from_ref(&s));
+    let images = Images::select::<Turn>(None, &[], std::slice::from_ref(&s));
     let blocks = images.blocks(&turn);
     assert_eq!(blocks.len(), 2);
     assert_eq!(
@@ -126,6 +126,18 @@ fn images_are_charged_a_fixed_cost_not_their_bytes() {
     let charged = wire_len(&message);
     assert!(charged < plain + 400 + REQUEST_TOKENS as usize * 3);
     assert!(charged > plain + REQUEST_TOKENS as usize * 3);
+}
+
+#[test]
+fn wire_len_blocks_matches_wire_len_of_user_message() {
+    let blocks = vec![
+        json!({"type": "text", "text": "hello \"world\"\n"}),
+        json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}),
+        json!({"type": "tool_result", "tool_use_id": "t1", "content": "ok", "is_error": false}),
+    ];
+    let message = json!({"role": "user", "content": blocks.clone()});
+    assert_eq!(wire_len_blocks(&blocks), wire_len(&message));
+    assert_eq!(wire_len_blocks(&[]), wire_len(&json!({"role": "user", "content": []})));
 }
 
 #[test]

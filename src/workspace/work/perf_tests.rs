@@ -166,7 +166,7 @@ fn perf_turn_start_copies_earlier_turns(_cx: &mut TestAppContext) {
         let mut samples: Vec<Duration> = (0..20)
             .map(|_| {
                 let start = Instant::now();
-                let earlier: Vec<_> = s.steps().iter().filter_map(|st| st.turn().cloned()).collect();
+                let earlier: Vec<_> = s.steps().iter().filter_map(|st| st.turn_arc()).collect();
                 let took = start.elapsed();
                 assert_eq!(earlier.len(), units / 4);
                 took

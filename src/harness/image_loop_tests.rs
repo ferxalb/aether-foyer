@@ -51,12 +51,12 @@ fn world(name: &str, replies: usize) -> World {
 
 impl World {
     fn turn(&mut self, text: &str, images: Vec<Staged>) -> Turn {
-        let earlier: Vec<Turn> = self
+        let earlier = self
             .journal
             .session
             .steps()
             .iter()
-            .filter_map(|s| s.turn().cloned())
+            .filter_map(|s| s.turn_arc())
             .collect();
         let setup = TurnSetup {
             attachments: Attached {

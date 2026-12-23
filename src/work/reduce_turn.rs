@@ -128,7 +128,7 @@ impl WorkSession {
         } = event
         {
             let turn = Turn::new(text.clone(), provider.clone(), model.clone());
-            let kind = StepKind::Turn(Box::new(turn));
+            let kind = StepKind::Turn(std::sync::Arc::new(turn));
             self.steps
                 .push(Step::new(*step, kind, StepState::Running, at_ms));
             return;

@@ -220,8 +220,18 @@ fn spawn_reader(
                 Ok(0) | Err(_) => break,
                 Ok(n) => n,
             };
-            carry.extend_from_slice(&buf[..n]);
-            let text = take_utf8(&mut carry);
+            let text = if carry.is_empty() {
+                match std::str::from_utf8(&buf[..n]) {
+                    Ok(valid) => valid.to_owned(),
+                    Err(_) => {
+                        carry.extend_from_slice(&buf[..n]);
+                        take_utf8(&mut carry)
+                    }
+                }
+            } else {
+                carry.extend_from_slice(&buf[..n]);
+                take_utf8(&mut carry)
+            };
             if !text.is_empty() && tx.send_blocking(RunMsg::Output(stream, text)).is_err() {
                 break;
             }
@@ -240,25 +250,31 @@ fn spawn_reader(
 /// Decodes the complete UTF-8 prefix of `bytes`, leaving an incomplete trailing sequence for
 /// the next read. Invalid bytes become U+FFFD.
 fn take_utf8(bytes: &mut Vec<u8>) -> String {
-    let mut out = String::new();
-    loop {
-        match std::str::from_utf8(bytes) {
-            Ok(text) => {
-                out.push_str(text);
-                bytes.clear();
-                return out;
-            }
-            Err(e) => {
-                let valid = e.valid_up_to();
-                out.push_str(std::str::from_utf8(&bytes[..valid]).unwrap_or_default());
-                match e.error_len() {
-                    None => {
-                        bytes.drain(..valid);
+    match String::from_utf8(std::mem::take(bytes)) {
+        Ok(text) => text,
+        Err(err) => {
+            *bytes = err.into_bytes();
+            let mut out = String::new();
+            loop {
+                match std::str::from_utf8(bytes) {
+                    Ok(text) => {
+                        out.push_str(text);
+                        bytes.clear();
                         return out;
                     }
-                    Some(bad) => {
-                        out.push('\u{fffd}');
-                        bytes.drain(..valid + bad);
+                    Err(e) => {
+                        let valid = e.valid_up_to();
+                        out.push_str(std::str::from_utf8(&bytes[..valid]).unwrap_or_default());
+                        match e.error_len() {
+                            None => {
+                                bytes.drain(..valid);
+                                return out;
+                            }
+                            Some(bad) => {
+                                out.push('\u{fffd}');
+                                bytes.drain(..valid + bad);
+                            }
+                        }
                     }
                 }
             }

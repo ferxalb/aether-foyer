@@ -29,8 +29,14 @@ pub struct PreparedEdit {
 }
 
 pub fn fingerprint(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     let hash = Sha256::digest(bytes);
-    hash.iter().map(|b| format!("{b:02x}")).collect()
+    let mut out = String::with_capacity(64);
+    for b in hash {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
 }
 
 fn current(file: &Path) -> Result<Option<Vec<u8>>, String> {
@@ -61,16 +67,26 @@ pub fn prepare(root: &Root, path: &str, old: &str, new: &str) -> Result<Prepared
             ));
         }
         (Some(bytes), false) => {
-            let text = String::from_utf8(bytes.clone())
-                .map_err(|_| format!("{path} is not UTF-8 text."))?;
-            let count = text.matches(old).count();
-            if count != 1 {
+            let fp = fingerprint(&bytes);
+            let text =
+                String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8 text."))?;
+            let Some(pos) = text.find(old) else {
+                return Err(format!(
+                    "old_text occurs 0 times in {path}; it must occur exactly once. Include more surrounding lines."
+                ));
+            };
+            let rest = &text[pos + old.len()..];
+            if rest.contains(old) {
+                let count = 1 + rest.matches(old).count();
                 return Err(format!(
                     "old_text occurs {count} times in {path}; it must occur exactly once. Include more surrounding lines."
                 ));
             }
-            let after = text.replacen(old, new, 1);
-            (Some(fingerprint(&bytes)), text, after)
+            let mut after = String::with_capacity(text.len() - old.len() + new.len());
+            after.push_str(&text[..pos]);
+            after.push_str(new);
+            after.push_str(rest);
+            (Some(fp), text, after)
         }
     };
     if after.len() as u64 > MAX_FILE {

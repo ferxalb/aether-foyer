@@ -15,7 +15,7 @@ use super::turn_loop::{Ask, Decider, Decision, Ended};
 use crate::work::event::{Event, StepId};
 
 pub enum ToOwner {
-    Record(Event),
+    Record(Box<Event>),
     /// Answer once every record sent so far is durable (or say why not).
     Durable(async_channel::Sender<Result<(), String>>),
     NextStep(async_channel::Sender<StepId>),
@@ -37,7 +37,7 @@ impl ChannelJournal {
 
 impl Journal for ChannelJournal {
     fn record(&mut self, event: Event) -> Result<(), String> {
-        self.send(ToOwner::Record(event))
+        self.send(ToOwner::Record(Box::new(event)))
     }
 
     fn durable(&mut self, cancel: &Cancel) -> Result<(), String> {
